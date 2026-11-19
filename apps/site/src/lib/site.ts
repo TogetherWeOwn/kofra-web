@@ -71,3 +71,7 @@ export const STATUS_NOTE = [
 ]
 	.filter(Boolean)
 	.join(' ');
+
+/** Whether the early-access form is shown (build time; the endpoints check again at run time). */
+export const WAITLIST: boolean = __KOFRA_WAITLIST__;
+export const TURNSTILE_SITE_KEY: string = __KOFRA_TURNSTILE_SITE_KEY__;
