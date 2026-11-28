@@ -3,7 +3,7 @@ import type { Block } from '#lib/blocks.js';
 import plexSans from '#lib/licences/ibm-plex-sans.txt?raw';
 import plexMono from '#lib/licences/ibm-plex-mono.txt?raw';
 import lucide from '#lib/licences/lucide.txt?raw';
-import { PRICES_FINAL, SIGN_IN_URL, SIGN_UP_URL, SIGNUP_OPEN } from '#lib/site.js';
+import { PRICES_FINAL, SIGN_IN_URL, SIGN_UP_URL, SIGNUP_OPEN, WAITLIST } from '#lib/site.js';
 
 export const FAQ_PAGE = {
 	heading: 'Questions and answers',
@@ -37,7 +37,9 @@ export const EARLY = SIGNUP_OPEN
 	: {
 			heading: 'Early access',
 			description: 'Kofra is in early access and not yet open for sign-ups.',
-			lead: 'Kofra is not open for sign-ups yet.'
+			lead: WAITLIST
+				? 'Kofra is not open for sign-ups yet. Join the list and we will email you once when it opens.'
+				: 'Kofra is not open for sign-ups yet.'
 		};
 
 export const EARLY_BLOCKS: Block[] = [

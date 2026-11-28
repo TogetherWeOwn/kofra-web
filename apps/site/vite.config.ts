@@ -1,6 +1,15 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
+
+/** wrangler.jsonc vars (full-line // comments only, no trailing commas). */
+const vars: Record<string, string> =
+	JSON.parse(readFileSync('wrangler.jsonc', 'utf8').replace(/^\s*\/\/.*$/gm, '')).vars ?? {};
+const waitlistOn =
+	process.env.KOFRA_SIGNUP_OPEN !== 'true' &&
+	vars.WAITLIST_ENABLED === 'true' &&
+	Boolean(vars.TURNSTILE_SITE_KEY);
 
 export default defineConfig({
 	plugins: [
@@ -18,7 +27,10 @@ export default defineConfig({
 		__KOFRA_INDEXABLE__: JSON.stringify(process.env.KOFRA_INDEXABLE === 'true'),
 		// See src/lib/site.ts: the launch switches. Both off unless the build sets them to true.
 		__KOFRA_SIGNUP_OPEN__: JSON.stringify(process.env.KOFRA_SIGNUP_OPEN === 'true'),
-		__KOFRA_STATUS_LIVE__: JSON.stringify(process.env.KOFRA_STATUS_LIVE === 'true')
+		__KOFRA_STATUS_LIVE__: JSON.stringify(process.env.KOFRA_STATUS_LIVE === 'true'),
+		// The waitlist form: one switch in wrangler.jsonc for both the page and the endpoints.
+		__KOFRA_WAITLIST__: JSON.stringify(waitlistOn),
+		__KOFRA_TURNSTILE_SITE_KEY__: JSON.stringify(waitlistOn ? vars.TURNSTILE_SITE_KEY : '')
 	},
 	build: {
 		// Never inline scripts as data: URLs: the CSP allows scripts from this origin only.
