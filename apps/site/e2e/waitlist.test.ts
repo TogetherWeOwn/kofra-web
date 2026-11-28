@@ -6,9 +6,11 @@ import { WAITLIST_RESULT_PAGES } from './pages';
 
 const ORIGIN = 'http://127.0.0.1:4173';
 const TOKEN = 'A'.repeat(43);
+const enabled = process.env.KOFRA_E2E_WAITLIST === '1';
 
 test('the sign-up endpoint does not exist while the waitlist is off', async ({ request }) => {
 	// A same-origin form post, so the framework's cross-site check is not what answers.
+	test.skip(enabled, 'Requires the default waitlist-off build');
 	const response = await request.post('/early-access/join', {
 		headers: { origin: ORIGIN },
 		form: { email: 'someone@example.com', 'cf-turnstile-response': 'x' },
@@ -43,6 +45,7 @@ test('a cross-site form post is refused before it reaches the endpoint', async (
 test('the early access page shows no form and loads nothing from another origin', async ({
 	page
 }) => {
+	test.skip(enabled, 'Requires the default waitlist-off build');
 	const foreign: string[] = [];
 	page.on('request', (r) => {
 		if (!r.url().startsWith(ORIGIN)) foreign.push(r.url());
@@ -87,4 +90,39 @@ test('the retention cron handler exists and does nothing without a database', as
 	// wrangler dev runs the scheduled handler of the built entry Worker at this path.
 	const response = await request.get('/cdn-cgi/handler/scheduled');
 	expect(response.status()).toBe(200);
+});
+
+test('the enabled waitlist serves the challenge policy and preserves an early submission', async ({
+	page
+}) => {
+	test.skip(!enabled, 'Requires an enabled local build');
+	await page.route('https://challenges.cloudflare.com/turnstile/v0/api.js', (route) =>
+		route.fulfill({ contentType: 'text/javascript', body: '' })
+	);
+	await page.route('**/early-access/join', (route) => route.fulfill({ status: 204 }));
+	const response = await page.goto('/early-access');
+	const csp = response?.headers()['content-security-policy'];
+	expect(csp).toContain("script-src 'self' https://challenges.cloudflare.com");
+	expect(csp).toContain('frame-src https://challenges.cloudflare.com');
+	const email = page.getByLabel('Email address', { exact: true });
+	await email.fill('subscriber@bücher.example');
+	await page.getByRole('button', { name: 'Join the list' }).click();
+	await expect(page.getByRole('status')).toHaveText('Complete the security check and try again.');
+	await expect(email).toHaveValue('subscriber@bücher.example');
+
+	await page.evaluate(() => {
+		const input = document.createElement('input');
+		input.type = 'hidden';
+		input.name = 'cf-turnstile-response';
+		input.value = 'mock-token';
+		document.querySelector('.cf-turnstile')?.appendChild(input);
+	});
+	const post = page.waitForRequest(
+		(r) => r.method() === 'POST' && r.url().endsWith('/early-access/join')
+	);
+	await page.getByRole('button', { name: 'Join the list' }).click();
+	expect((await post).postData()).toContain('cf-turnstile-response=mock-token');
+
+	const home = await page.request.get('/');
+	expect(home.headers()['content-security-policy']).not.toContain('challenges.cloudflare.com');
 });

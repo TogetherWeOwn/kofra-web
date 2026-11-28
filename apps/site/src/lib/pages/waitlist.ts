@@ -2,7 +2,7 @@
 export const RESULTS = {
 	sent: {
 		heading: 'Check your email',
-		lead: 'If the address is valid, we have sent it a confirmation link. The link expires in 24 hours. Nothing there? Check your spam folder, or try again in an hour.'
+		lead: 'If this address can receive a new confirmation link, it will arrive shortly. The link expires in 24 hours. Nothing there? Check your spam folder, or try again in an hour.'
 	},
 	'try-again': {
 		heading: 'Please try again',
@@ -14,7 +14,7 @@ export const RESULTS = {
 	},
 	'link-expired': {
 		heading: 'This link has expired',
-		lead: 'Confirmation links work once and expire after 24 hours. Join the list again to get a new one.'
+		lead: 'Confirmation links work once and expire after 24 hours. You can try joining again if you still need to confirm.'
 	}
 } as const;
 

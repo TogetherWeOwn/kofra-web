@@ -26,17 +26,19 @@ list.
 ## Limits on confirmation emails
 
 Anyone can type anyone's address into the form, so the number of emails is capped. All checks
-are one atomic database statement: requests that arrive together cannot each pass and each send.
+run in one atomic D1 transaction: requests that arrive together cannot each pass and each send.
 
-- **Per address:** one email an hour, and 3 in total for a sign-up. After the third, the address
+- **Per address:** one attempt an hour, and 3 in total for a sign-up. After the third, the address
   gets nothing more until it confirms or its row is deleted.
 - **No late links:** no email is sent if its 24-hour link would outlive the row (see Retention).
-- **All addresses together:** 50 emails in any 24 hours by default; set `WAITLIST_DAILY_SEND_CAP`
+- **All addresses together:** 50 email attempts in any 24 hours by default; set `WAITLIST_DAILY_SEND_CAP`
   (a whole number, 1 to 100000) to change it. Above the cap, sign-ups get the usual answer but are
   **not stored and not emailed**, and the Worker logs `waitlist: daily send cap reached` (no
   address). The cap protects the shared email quota (see Cost); pick it so that 30 days at the cap
   stay inside what the account can afford. Someone who can pass Turnstile repeatedly can use up
   the cap and block sign-ups for a day; that is the accepted trade-off against an unbounded bill.
+- Provider errors still count toward both caps because the provider may have accepted the send.
+  A failed resend does not invalidate an earlier link.
 - A malformed cap value switches the waitlist off (fail closed).
 
 ## Which addresses are accepted, and what counts as the same address
@@ -45,7 +47,8 @@ are one atomic database statement: requests that arrive together cannot each pas
   characters (zero-width, bidirectional marks); `, ; : ( ) [ ] \ < > "`; a local part that starts
   or ends with a dot or has two dots in a row; a domain that is not dot-separated letter, digit
   and hyphen labels (so no IP addresses and no `[...]` literals).
-- The address is trimmed, lower-cased and Unicode-normalised (NFC). The domain is converted to its
+- The address is trimmed and lower-cased. The part before the @ uses ASCII dot-atom syntax
+  and is limited to 64 bytes. The domain is converted to its
   one ASCII (IDNA) spelling, so `ｅxample.com` and `example.com`, or `bücher.example` and
   `xn--bcher-kva.example`, are the same address.
 - **Plus- and dot-variants are different addresses.** `ada+one@example.com`, `a.da@example.com`
@@ -56,15 +59,15 @@ are one atomic database statement: requests that arrive together cannot each pas
 
 ## What is stored
 
-One row per address in a D1 table (`apps/site/migrations/0001_waitlist.sql`). No plaintext
-address is stored, and none is written to logs.
+The `waitlist` table holds one row per address, and `waitlist_send` holds one row per email
+attempt (`apps/site/migrations/0001_waitlist.sql`). No plaintext address is stored or logged.
 
-| Column                             | Content                                                                                                                                   |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `email_hash`                       | HMAC-SHA-256 of the normalised address, keyed with `WAITLIST_HMAC_KEY`                                                                    |
-| `email_enc`                        | AES-256-GCM of the address padded to 256 bytes, keyed with `WAITLIST_ENC_KEY`, random nonce, bound to `email_hash`; empty once suppressed |
-| `token_hash`, `token_expires_at`   | SHA-256 of the confirmation token (256 random bits) and its expiry                                                                        |
-| `status`, timestamps, `send_count` | `pending`, `confirmed` or `suppressed`; first request, confirmed, last email sent; emails sent                                            |
+| Column                                              | Content                                                                                                                           |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `waitlist.email_hash`                               | HMAC-SHA-256 of the normalised address, keyed with `WAITLIST_HMAC_KEY`                                                            |
+| `waitlist.email_enc`                                | AES-256-GCM of the padded address, with a random nonce and `email_hash` authenticated as associated data                          |
+| `waitlist.status`, `created_at`, `confirmed_at`     | `pending`, `confirmed` or `suppressed`, with first request and confirmation times                                                 |
+| `waitlist_send.email_hash`, `token_hash`, `sent_at` | Address lookup, SHA-256 of the 256-bit confirmation token, and the attempt time used for send limits and the 24-hour token expiry |
 
 A copy of the database without the Worker secrets reveals no address, not even its length, and
 cannot be searched for one. The two keys are separate secrets; the Worker refuses to run if they are equal, missing or
@@ -72,11 +75,14 @@ not 32 bytes.
 
 ## Retention
 
-- **Unconfirmed** rows lose the encrypted address and the token 7 days after the **first** sign-up
+- **Unconfirmed** rows lose the encrypted address and all tokens 7 days after the **first** sign-up
   request for that address. Asking again later sends a new link but does not move that date.
-- What is left is the keyed hash alone (`suppressed`). It stays 30 more days, so the same address
+- The suppressed row keeps the keyed hash and the original request time for expiration. It stays 30 more days, so the same address
   cannot be emailed again immediately, and is then deleted. The hash cannot be turned back into
   an address without the Worker secret.
+- Confirming, suppressing or deleting an address clears the address and token hashes from its
+  send records. Anonymous timestamps stay for up to 24 hours plus the next cleanup to enforce
+  the global cap.
 - **Confirmed** rows are kept until the launch invitation has been sent or the person asks to be
   removed, then deleted. After the invitation, delete the table contents.
 
@@ -126,14 +132,15 @@ repository, or in CI logs.
 
    Add to `wrangler.jsonc`, with the `database_id` the command printed:
 
+   <!-- prettier-ignore -->
    ```jsonc
    "d1_databases": [
-   	{
-   		"binding": "WAITLIST_DB",
-   		"database_name": "kofra-waitlist",
-   		"database_id": "<id from the command>",
-   		"migrations_dir": "migrations"
-   	}
+     {
+       "binding": "WAITLIST_DB",
+       "database_name": "kofra-waitlist",
+       "database_id": "<id from the command>",
+       "migrations_dir": "migrations"
+     }
    ]
    ```
 
@@ -163,15 +170,17 @@ repository, or in CI logs.
 
    The two keys must be two separate `openssl rand` runs. Worker secrets cannot be read back. If
    you need a backup of `WAITLIST_ENC_KEY` (without it the stored addresses cannot be decrypted),
-   write it to a private file first and feed the file to wrangler:
+   use this alternative to the encryption-key command above. Create a private temporary file
+   outside the checkout and pass it to Wrangler on standard input:
 
    ```sh
-   (umask 077 && openssl rand -base64 32 > waitlist-enc.key)
-   npx wrangler secret put WAITLIST_ENC_KEY < waitlist-enc.key
+   key_dir=$(mktemp -d /tmp/kofra-waitlist.XXXXXXXX) &&
+     (umask 077 && openssl rand -base64 32 > "$key_dir/waitlist-enc.key") &&
+     npx wrangler secret put WAITLIST_ENC_KEY < "$key_dir/waitlist-enc.key"
    ```
 
-   Move that file into a password manager or other secret store and delete it from disk. Do not
-   commit it.
+   Save the key in a password manager or other secret store, then delete the temporary file and
+   directory with `rm -- "$key_dir/waitlist-enc.key"` and `rmdir -- "$key_dir"`.
 
 6. **Switch it on.** In `wrangler.jsonc` `vars`:
 
@@ -198,9 +207,18 @@ incomplete.
 
 ## Switch it off
 
-Set `WAITLIST_ENABLED` to `"false"`, build and deploy. The form, the Turnstile script and the
+Set `WAITLIST_ENABLED` to `"false"`, build and deploy. A build with `KOFRA_SIGNUP_OPEN=true`
+also hides the form and disables the endpoints. The form, the Turnstile script and the
 wider policy disappear, and the endpoints answer 404 again. Confirmed rows stay until deleted;
 unconfirmed ones keep expiring on schedule as long as the database binding stays in place.
+
+## Local browser smoke test
+
+In a local-only build config, set `WAITLIST_ENABLED` to `"true"` and
+`TURNSTILE_SITE_KEY` to a nonempty placeholder. From `apps/site`, run
+`KOFRA_E2E_WAITLIST=1 pnpm run test:e2e waitlist.test.ts`. The test stubs the widget and
+the form POST inside the browser. It checks the served CSP and form behavior without external
+calls, secrets or a real database. Revert the local config changes when finished.
 
 ## Content-Security-Policy
 

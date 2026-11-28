@@ -1,5 +1,6 @@
 // Turns the Worker environment into waitlist dependencies, or null when the waitlist must not run.
 // Fail closed: the flag off, any binding or secret missing, or a malformed key all give null.
+import { SIGNUP_OPEN } from '#lib/site.js';
 import {
 	DEFAULT_DAILY_SEND_CAP,
 	confirmationEmail,
@@ -33,7 +34,7 @@ export interface WaitlistRuntime {
 }
 
 export function waitlistRuntime(env: WaitlistEnv): WaitlistRuntime | null {
-	if (env.WAITLIST_ENABLED !== 'true') return null;
+	if (SIGNUP_OPEN || env.WAITLIST_ENABLED !== 'true' || !env.TURNSTILE_SITE_KEY) return null;
 	const { WAITLIST_FROM, TURNSTILE_SECRET_KEY, WAITLIST_HMAC_KEY, WAITLIST_ENC_KEY } = env;
 	const { WAITLIST_DB, EMAIL, WAITLIST_RATE } = env;
 	if (!WAITLIST_FROM || !TURNSTILE_SECRET_KEY || !WAITLIST_HMAC_KEY || !WAITLIST_ENC_KEY)

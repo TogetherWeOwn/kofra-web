@@ -11,6 +11,7 @@ export const PENDING_RETENTION_S = 7 * 24 * 60 * 60;
  * cannot be sent confirmation emails again straight away. Then the row is deleted.
  */
 export const SUPPRESSION_S = 30 * 24 * 60 * 60;
+export const TOKEN_TTL_S = 24 * 60 * 60;
 
 /**
  * @typedef {{ prepare(sql: string): { bind(...values: unknown[]): { run(): Promise<unknown> } } }} PurgeDb
@@ -25,8 +26,7 @@ export const SUPPRESSION_S = 30 * 24 * 60 * 60;
 export async function purgeExpired(db, now) {
 	await db
 		.prepare(
-			`UPDATE waitlist SET status = 'suppressed', email_enc = NULL, token_hash = NULL,
-			   token_expires_at = NULL
+			`UPDATE waitlist SET status = 'suppressed', email_enc = NULL
 			 WHERE status = 'pending' AND created_at < ?`
 		)
 		.bind(now - PENDING_RETENTION_S)
@@ -34,6 +34,10 @@ export async function purgeExpired(db, now) {
 	await db
 		.prepare("DELETE FROM waitlist WHERE status = 'suppressed' AND created_at < ?")
 		.bind(now - PENDING_RETENTION_S - SUPPRESSION_S)
+		.run();
+	await db
+		.prepare('DELETE FROM waitlist_send WHERE sent_at < ? AND email_hash IS NULL')
+		.bind(now - TOKEN_TTL_S)
 		.run();
 }
 

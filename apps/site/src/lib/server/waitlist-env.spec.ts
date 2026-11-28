@@ -13,7 +13,7 @@ const full = (): Required<WaitlistEnv> => ({
 	TURNSTILE_SECRET_KEY: 'turnstile-secret',
 	WAITLIST_HMAC_KEY: key(1),
 	WAITLIST_ENC_KEY: key(2),
-	WAITLIST_DB: { prepare: vi.fn() },
+	WAITLIST_DB: { prepare: vi.fn(), batch: vi.fn() },
 	EMAIL: { send: vi.fn(async () => ({})) },
 	WAITLIST_RATE: { limit: vi.fn(async () => ({ success: true })) }
 });
@@ -57,6 +57,7 @@ describe('waitlistRuntime', () => {
 
 	const NEEDED = [
 		'WAITLIST_FROM',
+		'TURNSTILE_SITE_KEY',
 		'TURNSTILE_SECRET_KEY',
 		'WAITLIST_HMAC_KEY',
 		'WAITLIST_ENC_KEY',
@@ -73,6 +74,7 @@ describe('waitlistRuntime', () => {
 
 	it.each([
 		'WAITLIST_FROM',
+		'TURNSTILE_SITE_KEY',
 		'TURNSTILE_SECRET_KEY',
 		'WAITLIST_HMAC_KEY',
 		'WAITLIST_ENC_KEY'

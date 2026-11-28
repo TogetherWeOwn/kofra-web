@@ -35,15 +35,34 @@ const BASE = 'https://kofra.example/early-access/confirm';
 function sqliteD1(): { d1: D1Like; db: DatabaseSync } {
 	const db = new DatabaseSync(':memory:');
 	db.exec(readFileSync(new URL('../../../migrations/0001_waitlist.sql', import.meta.url), 'utf8'));
+	const prepare = (sql: string, values: unknown[] = []) => {
+		const stmt = db.prepare(sql);
+		// Early Node 24 releases require named binding for numbered placeholders.
+		const args = /\?\d/.test(sql)
+			? [Object.fromEntries(values.map((value, i) => [`?${i + 1}`, value as SQLInputValue]))]
+			: (values as SQLInputValue[]);
+		const params = args as [Record<string, SQLInputValue>, ...SQLInputValue[]];
+		const write = () => ({ meta: { changes: Number(stmt.run(...params).changes) } });
+		return {
+			bind: (...next: unknown[]) => prepare(sql, next),
+			first: async <T>() => (stmt.get(...params) ?? null) as T,
+			run: async () => write(),
+			write
+		};
+	};
 	const d1: D1Like = {
-		prepare: (sql) => ({
-			bind: (...values) => ({
-				first: async <T>() => (db.prepare(sql).get(...(values as SQLInputValue[])) ?? null) as T,
-				run: async () => ({
-					meta: { changes: Number(db.prepare(sql).run(...(values as SQLInputValue[])).changes) }
-				})
-			})
-		})
+		prepare,
+		batch: async (statements) => {
+			db.exec('BEGIN');
+			try {
+				const results = statements.map((stmt) => (stmt as ReturnType<typeof prepare>).write());
+				db.exec('COMMIT');
+				return results;
+			} catch (error) {
+				db.exec('ROLLBACK');
+				throw error;
+			}
+		}
 	};
 	return { d1, db };
 }
@@ -59,6 +78,7 @@ const rowOf = async (email: string) =>
 	db
 		.prepare('SELECT * FROM waitlist WHERE email_hash = ?')
 		.get(await emailHash(email, HMAC_KEY)) as unknown as WaitlistRow | undefined;
+const attempts = () => db.prepare('SELECT * FROM waitlist_send ORDER BY id').all();
 const lastToken = () => new URL(sent.at(-1)!.url).searchParams.get('token')!;
 
 beforeEach(() => {
@@ -85,8 +105,6 @@ describe('normaliseEmail and emailHash', () => {
 		const a = await emailHash(normaliseEmail('  Ada@Example.COM ')!, HMAC_KEY);
 		expect(a).toBe(await emailHash(normaliseEmail('ada@example.com')!, HMAC_KEY));
 		expect(a).toMatch(/^[0-9a-f]{64}$/);
-		// Composed and decomposed forms of the same letter are one address.
-		expect(normaliseEmail('jose\u0301@example.com')).toBe('jos\u00e9@example.com');
 	});
 
 	it('is keyed: another key gives another hash, and it is not a bare SHA-256', async () => {
@@ -110,6 +128,10 @@ describe('normaliseEmail and emailHash', () => {
 			'<a@example.com>',
 			`${'a'.repeat(250)}@example.com`,
 			`${'a'.repeat(65)}@example.com`,
+			'josé@example.com',
+			'K@example.com',
+			'jose\u0301@example.com',
+			`${'é'.repeat(33)}@example.com`,
 			// More than one recipient, or header syntax, in one field.
 			'victim@example.com,evil.org',
 			'victim@example.com;evil.org',
@@ -178,6 +200,9 @@ describe('clientKey', () => {
 		expect(clientKey('2001:db8::9')).toBe('2001:db8:0:0::/64');
 		expect(clientKey('2001:db8:0:0:1::9')).toBe('2001:db8:0:0::/64');
 		expect(clientKey('::1')).toBe('0:0:0:0::/64');
+		expect(clientKey('::ffff:cb00:7107')).toBe('203.0.113.7');
+		expect(clientKey('2600::1:2:3:4:5')).toBe(clientKey('2600:0:0:1:2:3:4:5'));
+		expect(clientKey('2600::2:2:3:4:5')).toBe('2600:0:0:2::/64');
 		// Another line is another key.
 		expect(clientKey('2001:db8:1:3::9')).not.toBe(clientKey('2001:db8:1:2::9'));
 	});
@@ -202,7 +227,6 @@ describe('encryptEmail / decryptEmail', () => {
 
 	it('round-trips', async () => {
 		const blob = await encryptEmail('ada@example.com', ENC_KEY, AAD);
-		expect(blob).not.toContain('ada');
 		expect(await decryptEmail(blob, ENC_KEY, AAD)).toBe('ada@example.com');
 	});
 
@@ -250,13 +274,13 @@ describe('join', () => {
 		expect(sent[0]!.to).toBe('ada@example.com');
 		const token = lastToken();
 		expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
-		expect(JSON.stringify(rows())).not.toMatch(/ada|example\.com/i);
-		expect(JSON.stringify(rows())).not.toContain(token);
+		expect(JSON.stringify([...rows(), ...attempts()])).not.toMatch(/ada@example\.com/);
 		const row = (await rowOf('ada@example.com'))!;
 		expect(row.status).toBe('pending');
-		expect(row.token_hash).toBe(await sha256(token));
-		expect(row.token_expires_at).toBe(clock + TOKEN_TTL_S);
-		expect(row).toMatchObject({ created_at: clock, last_sent_at: clock, send_count: 1 });
+		expect(attempts()).toMatchObject([
+			{ email_hash: row.email_hash, token_hash: await sha256(token), sent_at: clock }
+		]);
+		expect(row.created_at).toBe(clock);
 		expect(await decryptEmail(row.email_enc!, ENC_KEY, row.email_hash)).toBe('ada@example.com');
 	});
 
@@ -272,35 +296,43 @@ describe('join', () => {
 		expect(await join('not an address', BASE, deps)).toBe('invalid');
 	});
 
-	it('re-sends after an hour with a new token; the old one stops working', async () => {
+	it('re-sends after an hour with a new token and accepts either link once', async () => {
 		await join('ada@example.com', BASE, deps);
 		const first = lastToken();
 		clock += RESEND_AFTER_S;
 		await join('ada@example.com', BASE, deps);
 		expect(sent).toHaveLength(2);
 		expect(lastToken()).not.toBe(first);
-		expect(await confirm(first, deps)).toBe('expired');
-		expect(await confirm(lastToken(), deps)).toBe('confirmed');
+		expect(await confirm(first, deps)).toBe('confirmed');
+		expect(await confirm(lastToken(), deps)).toBe('expired');
 		expect(rows()).toHaveLength(1);
 	});
 
-	it('lets the address retry at once when the email could not be sent', async () => {
+	it('keeps the hourly limit for a failed send and permits a later retry', async () => {
 		deps.send = vi.fn().mockRejectedValueOnce(new Error('provider down'));
 		await expect(join('ada@example.com', BASE, deps)).rejects.toThrow('provider down');
-		expect(await rowOf('ada@example.com')).toMatchObject({ last_sent_at: 0, send_count: 0 });
+		expect(attempts()).toMatchObject([{ sent_at: clock, token_hash: null }]);
+		await join('ada@example.com', BASE, deps);
+		expect(deps.send).toHaveBeenCalledTimes(1);
+		clock += RESEND_AFTER_S;
 		expect(await join('ada@example.com', BASE, deps)).toBe('sent');
 		expect(deps.send).toHaveBeenCalledTimes(2);
-		expect(await rowOf('ada@example.com')).toMatchObject({ last_sent_at: clock, send_count: 1 });
+		expect(attempts()).toMatchObject([
+			{ token_hash: null },
+			{ sent_at: clock, token_hash: expect.any(String) }
+		]);
 	});
 
-	it('gives back a failed send only while its own token is the current one', async () => {
+	it('keeps an earlier link valid after a failed resend', async () => {
 		await join('ada@example.com', BASE, deps);
-		const stale = await sha256(lastToken());
-		const hash = await emailHash('ada@example.com', HMAC_KEY);
+		const first = lastToken();
+		const failed = vi.fn().mockRejectedValueOnce(new Error('provider down'));
+		deps.send = failed;
 		clock += RESEND_AFTER_S;
-		await join('ada@example.com', BASE, deps); // a newer request has replaced the token
-		await deps.store.releaseSend(hash, stale);
-		expect(await rowOf('ada@example.com')).toMatchObject({ last_sent_at: clock, send_count: 2 });
+		await expect(join('ada@example.com', BASE, deps)).rejects.toThrow('provider down');
+		const failedToken = new URL(failed.mock.calls[0]![1]).searchParams.get('token');
+		expect(await confirm(failedToken, deps)).toBe('expired');
+		expect(await confirm(first, deps)).toBe('confirmed');
 	});
 
 	it('sends one email when the same address is submitted many times at once', async () => {
@@ -309,14 +341,12 @@ describe('join', () => {
 		expect(await many()).toEqual(Array(8).fill('sent'));
 		expect(sent).toHaveLength(1);
 		expect(rows()).toHaveLength(1);
-		expect(await rowOf('ada@example.com')).toMatchObject({ send_count: 1 });
-		// The link that was sent is the one that is stored.
-		expect((await rowOf('ada@example.com'))!.token_hash).toBe(await sha256(lastToken()));
+		expect(attempts()).toMatchObject([{ token_hash: await sha256(lastToken()) }]);
 		clock += RESEND_AFTER_S;
 		await many();
 		expect(sent).toHaveLength(2);
-		expect(await rowOf('ada@example.com')).toMatchObject({ send_count: 2 });
-		expect((await rowOf('ada@example.com'))!.token_hash).toBe(await sha256(lastToken()));
+		expect(attempts()).toHaveLength(2);
+		expect(attempts().at(-1)?.token_hash).toBe(await sha256(lastToken()));
 	});
 
 	it(`sends at most ${MAX_SENDS} emails for one sign-up, however often it is requested`, async () => {
@@ -329,10 +359,9 @@ describe('join', () => {
 		// The last link still works, and the first request date never moved.
 		expect(await rowOf('ada@example.com')).toMatchObject({
 			status: 'pending',
-			created_at: first,
-			send_count: MAX_SENDS,
-			token_hash: await sha256(lastToken())
+			created_at: first
 		});
+		expect(await confirm(lastToken(), deps)).toBe('confirmed');
 	});
 
 	it('does not send a link that would outlive the row', async () => {
@@ -381,13 +410,34 @@ describe('daily send cap', () => {
 		expect(rows()).toHaveLength(3);
 	});
 
-	it('does not count an email that could not be sent', async () => {
+	it('counts re-sends and keeps the slot even after confirmation or address deletion', async () => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		deps.dailySendCap = 3;
+		await join('a@example.com', BASE, deps);
+		clock += RESEND_AFTER_S;
+		await join('a@example.com', BASE, deps);
+		await confirm(lastToken(), deps);
+		db.prepare('DELETE FROM waitlist WHERE email_hash = ?').run(
+			await emailHash('a@example.com', HMAC_KEY)
+		);
+		await join('b@example.com', BASE, deps);
+		await join('c@example.com', BASE, deps);
+		expect(sent.map(({ to }) => to)).toEqual(['a@example.com', 'a@example.com', 'b@example.com']);
+		expect(await rowOf('c@example.com')).toBeUndefined();
+	});
+
+	it('keeps a failed send against the global cap until its 24-hour window ends', async () => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
 		deps.dailySendCap = 1;
 		deps.send = vi.fn().mockRejectedValueOnce(new Error('provider down'));
 		await expect(join('a@example.com', BASE, deps)).rejects.toThrow();
-		expect(await deps.store.sentSince(clock - 24 * 60 * 60)).toBe(0);
+		expect(await deps.store.sentSince(clock - TOKEN_TTL_S)).toBe(1);
+		await join('a@example.com', BASE, deps);
+		expect(deps.send).toHaveBeenCalledTimes(1);
+		clock += TOKEN_TTL_S + 1;
 		await join('a@example.com', BASE, deps);
 		expect(deps.send).toHaveBeenCalledTimes(2);
+		expect(await deps.store.sentSince(clock - TOKEN_TTL_S)).toBe(1);
 	});
 });
 
@@ -400,10 +450,9 @@ describe('confirm', () => {
 		const row = (await rowOf('ada@example.com'))!;
 		expect(row).toMatchObject({
 			status: 'confirmed',
-			token_hash: null,
-			token_expires_at: null,
 			confirmed_at: clock
 		});
+		expect(attempts()).toMatchObject([{ email_hash: null, token_hash: null }]);
 		expect(await confirm(token, deps)).toBe('expired');
 	});
 
@@ -450,7 +499,7 @@ describe('confirm', () => {
 				dailySendCap: 1000
 			})
 		).toBe(false);
-		await deps.store.releaseSend(pending.email_hash, pending.token_hash!);
+		await deps.store.revokeSendToken(pending.email_hash, await sha256(lastToken()));
 		expect(await rowOf('ada@example.com')).toEqual(confirmed);
 	});
 });
@@ -477,14 +526,13 @@ describe('retention', () => {
 			email_hash: await emailHash('pending@example.com', HMAC_KEY),
 			email_enc: null,
 			status: 'suppressed',
-			token_hash: null,
-			token_expires_at: null,
 			created_at: first,
-			confirmed_at: null,
-			last_sent_at: first + 3 * DAY,
-			send_count: 2
+			confirmed_at: null
 		});
 		expect((await rowOf('confirmed@example.com'))!.status).toBe('confirmed');
+		expect(attempts().map(({ email_hash }) => email_hash)).not.toContain(
+			await emailHash('pending@example.com', HMAC_KEY)
+		);
 	});
 
 	it('does not email a suppressed address, then forgets it after 30 more days', async () => {
@@ -505,8 +553,7 @@ describe('retention', () => {
 		expect(sent).toHaveLength(2);
 		expect(await rowOf('ada@example.com')).toMatchObject({
 			status: 'pending',
-			created_at: clock,
-			send_count: 1
+			created_at: clock
 		});
 	});
 

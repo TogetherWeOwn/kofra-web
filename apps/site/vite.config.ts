@@ -6,7 +6,10 @@ import { sveltekit } from '@sveltejs/kit/vite';
 /** wrangler.jsonc vars (full-line // comments only, no trailing commas). */
 const vars: Record<string, string> =
 	JSON.parse(readFileSync('wrangler.jsonc', 'utf8').replace(/^\s*\/\/.*$/gm, '')).vars ?? {};
-const waitlistOn = process.env.KOFRA_SIGNUP_OPEN !== 'true' && vars.WAITLIST_ENABLED === 'true' && Boolean(vars.TURNSTILE_SITE_KEY);
+const waitlistOn =
+	process.env.KOFRA_SIGNUP_OPEN !== 'true' &&
+	vars.WAITLIST_ENABLED === 'true' &&
+	Boolean(vars.TURNSTILE_SITE_KEY);
 
 export default defineConfig({
 	plugins: [

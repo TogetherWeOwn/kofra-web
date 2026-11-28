@@ -9,7 +9,7 @@ runs as a demo with sample data, ahead of sign-in and the management API. Pages,
 
 | Path              | Package          | What it is                                                       |
 | ----------------- | ---------------- | ---------------------------------------------------------------- |
-| `apps/site`       | `@kofra/site`    | Marketing site; prerendered, with the waitlist off by default                       |
+| `apps/site`       | `@kofra/site`    | Marketing site; prerendered, with the waitlist off by default    |
 | `apps/console`    | `@kofra/console` | Customer console; server-rendered                                |
 | `packages/ui`     | `@kofra/ui`      | Shared Svelte 5 components, base styles and the theme script     |
 | `packages/tokens` | `@kofra/tokens`  | Design tokens (DTCG `tokens.json`) and generated `tokens.css`    |

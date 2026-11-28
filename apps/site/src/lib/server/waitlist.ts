@@ -15,10 +15,10 @@
 //   useful about a stored token. It expires after 24 hours and works once (one atomic UPDATE).
 //
 // Limits on confirmation emails, so the form cannot be used to pester someone or to burn the
-// account's email quota. All of them are enforced by one atomic statement (claimSend):
+// account's email quota. All of them are enforced by one atomic transaction (claimSend):
 // - one email per address per hour, MAX_SENDS in total for a sign-up;
 // - no email whose link would outlive the row;
-// - a daily cap over all addresses (Deps.dailySendCap).
+// - a daily cap on email attempts over all addresses (Deps.dailySendCap).
 //
 // Retention (src/lib/waitlist-purge.js; on every sign-up and from an hourly cron trigger):
 // - an unconfirmed row loses its address 7 days after the FIRST request for it; later requests do
@@ -26,17 +26,21 @@
 //   emailed again at once, then the row is deleted;
 // - confirmed rows are kept until the launch invitation is sent or the person asks to be removed
 //   (docs/waitlist.md).
-import { PENDING_RETENTION_S, SUPPRESSION_S, purgeExpired } from '#lib/waitlist-purge.js';
+import {
+	PENDING_RETENTION_S,
+	SUPPRESSION_S,
+	TOKEN_TTL_S,
+	purgeExpired
+} from '#lib/waitlist-purge.js';
 
-export { PENDING_RETENTION_S, SUPPRESSION_S };
-export const TOKEN_TTL_S = 24 * 60 * 60;
+export { PENDING_RETENTION_S, SUPPRESSION_S, TOKEN_TTL_S };
 /** At most one confirmation email per address per hour. */
 export const RESEND_AFTER_S = 60 * 60;
 /** Confirmation emails per sign-up (until the row is confirmed or deleted). */
 export const MAX_SENDS = 3;
-/** Default for Deps.dailySendCap: confirmation emails a day over all addresses. */
+/** Default for Deps.dailySendCap: confirmation email attempts a day over all addresses. */
 export const DEFAULT_DAILY_SEND_CAP = 50;
-const DAY_S = 24 * 60 * 60;
+
 /** UTF-8 bytes; also the fixed plaintext size of email_enc minus its 2-byte length prefix. */
 const MAX_EMAIL = 254;
 const MAX_LOCAL = 64;
@@ -46,12 +50,8 @@ export interface WaitlistRow {
 	email_hash: string;
 	email_enc: string | null;
 	status: 'pending' | 'confirmed' | 'suppressed';
-	token_hash: string | null;
-	token_expires_at: number | null;
 	created_at: number;
 	confirmed_at: number | null;
-	last_sent_at: number;
-	send_count: number;
 }
 
 /** What claimSend writes for a sign-up request. */
@@ -66,22 +66,21 @@ export interface SendClaim {
 /** Storage operations; d1Store() is the only implementation (tests run it on SQLite). */
 export interface WaitlistStore {
 	/**
-	 * Decides and records, in one atomic statement, whether a confirmation email may be sent now:
+	 * Decides and records, in one atomic transaction, whether a confirmation email may be sent now:
 	 * a new address, or a pending one within the per-address limits, and the daily cap not
 	 * reached. True means "send exactly one email"; of concurrent calls for one address only one
 	 * gets true. A confirmed or suppressed row is never changed.
 	 */
 	claimSend(claim: SendClaim): Promise<boolean>;
-	/** Undoes the limits of a claim whose email could not be sent, if its token is still current. */
-	releaseSend(emailHash: string, tokenHash: string): Promise<void>;
+	/** Revokes a failed delivery token and keeps the attempt against both send limits. */
+	revokeSendToken(emailHash: string, tokenHash: string): Promise<void>;
 	/**
-	 * Confirms the pending row that holds this token hash, if the token has not expired at `now`,
-	 * and clears the token. One atomic statement: of two concurrent calls only one returns true.
+	 * Confirms the pending address for an unexpired token at `now`, and clears all its tokens. One atomic statement: of two concurrent calls only one returns true.
 	 */
 	confirmToken(tokenHash: string, now: number): Promise<boolean>;
 	/** Applies the retention rules at `now`. Confirmed rows are never touched. */
 	purge(now: number): Promise<void>;
-	/** Number of addresses with a confirmation email sent after `since`. */
+	/** Number of confirmation email attempts recorded after `since`. */
 	sentSince(since: number): Promise<number>;
 }
 
@@ -90,7 +89,7 @@ export interface Deps {
 	/** Base64 of 32 random bytes each. Missing or short keys disable the waitlist. */
 	hmacKey: string;
 	encKey: string;
-	/** Confirmation emails a day over all addresses; above it, sign-ups are dropped silently. */
+	/** Confirmation email attempts a day over all addresses; above it, sign-ups are dropped silently. */
 	dailySendCap: number;
 	/** Sends the confirmation email. */
 	send(to: string, confirmUrl: string): Promise<void>;
@@ -106,6 +105,7 @@ const enc = new TextEncoder();
 // Never valid in either part: spaces, control and invisible format characters (zero-width, bidi),
 // and everything that separates addresses or starts a comment, route or literal in a mail header.
 const FORBIDDEN = /[\s\p{Cc}\p{Cf},;:()[\]\\<>"@]/u;
+const LOCAL_PART = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+$/;
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /** The domain in its one ASCII (IDNA) spelling, or null if it is not a plain host name. */
@@ -127,20 +127,20 @@ function normaliseDomain(input: string): string | null {
 }
 
 /**
- * The one spelling of an address that is hashed, stored and written to: trimmed, lower-cased,
- * NFC, domain in IDNA ASCII form. Plus- and dot-variants of a mailbox stay distinct addresses
+ * The one spelling of an address that is hashed, stored and written to: trimmed, lower-cased, with an ASCII
+ * local part and a domain in IDNA ASCII form. Plus- and dot-variants of a mailbox stay distinct addresses
  * (docs/waitlist.md). Returns null for anything that is not a plain `local@domain` address.
  */
 export function normaliseEmail(input: unknown): string | null {
 	if (typeof input !== 'string' || input.length > 4 * MAX_EMAIL) return null;
 	const parts = input.trim().split('@');
 	if (parts.length !== 2) return null;
-	const local = parts[0]!.toLowerCase().normalize('NFC');
-	if (local.length === 0 || local.length > MAX_LOCAL || FORBIDDEN.test(local)) return null;
+	const local = parts[0]!;
+	if (local.length > MAX_LOCAL || !LOCAL_PART.test(local)) return null;
 	if (local.startsWith('.') || local.endsWith('.') || local.includes('..')) return null;
 	const domain = normaliseDomain(parts[1]!);
 	if (!domain) return null;
-	const email = `${local}@${domain}`;
+	const email = `${local.toLowerCase()}@${domain}`;
 	return enc.encode(email).length <= MAX_EMAIL ? email : null;
 }
 
@@ -149,19 +149,32 @@ export function normaliseEmail(input: unknown): string | null {
  * (one customer line usually owns a whole /64, so the full address would be no limit at all).
  */
 export function clientKey(ip: string | null): string {
-	if (!ip) return 'unknown';
-	const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
-	if (mapped) return mapped[1]!;
-	if (!ip.includes(':')) return ip;
-	const [head = '', tail] = ip.toLowerCase().split('::') as [string, string | undefined];
-	const groups = head === '' ? [] : head.split(':');
-	if (tail === undefined && groups.length !== 8) return 'unknown';
-	while (groups.length < 4) groups.push('0'); // inside the "::" gap, or a short head
-	if (!groups.slice(0, 4).every((g) => /^[0-9a-f]{1,4}$/.test(g))) return 'unknown';
-	return `${groups
-		.slice(0, 4)
-		.map((g) => g.replace(/^0+(?=.)/, ''))
-		.join(':')}::/64`;
+	if (!ip || !/^[0-9a-f:.]+$/i.test(ip)) return 'unknown';
+	if (!ip.includes(':')) {
+		return /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/.test(ip) &&
+			ip.split('.').every((octet) => Number(octet) <= 255)
+			? ip
+			: 'unknown';
+	}
+	let host: string;
+	try {
+		// The URL parser validates IPv6 and canonicalizes any embedded IPv4 address to hextets.
+		host = new URL(`http://[${ip}]`).hostname.slice(1, -1);
+	} catch {
+		return 'unknown';
+	}
+	const [head, tail] = host.split('::');
+	const left = head ? head.split(':') : [];
+	const right = tail ? tail.split(':') : [];
+	const gap = tail === undefined ? [] : Array<string>(8 - left.length - right.length).fill('0');
+	const groups = [...left, ...gap, ...right];
+	// Normalize both IPv4-mapped spellings to the same key as the underlying IPv4 address.
+	if (groups.slice(0, 6).join(':') === '0:0:0:0:0:ffff') {
+		const high = Number.parseInt(groups[6]!, 16);
+		const low = Number.parseInt(groups[7]!, 16);
+		return [high >> 8, high & 255, low >> 8, low & 255].join('.');
+	}
+	return `${groups.slice(0, 4).join(':')}::/64`;
 }
 
 const hex = (buf: ArrayBuffer) =>
@@ -285,7 +298,7 @@ export async function join(
 	});
 	if (!claimed) {
 		// Fixed text, no address: the operator must be able to see that sign-ups are being dropped.
-		if ((await deps.store.sentSince(now - DAY_S)) >= deps.dailySendCap)
+		if ((await deps.store.sentSince(now - TOKEN_TTL_S)) >= deps.dailySendCap)
 			console.warn('waitlist: daily send cap reached; sign-ups are not stored until it clears');
 		return 'sent';
 	}
@@ -294,8 +307,9 @@ export async function join(
 	try {
 		await deps.send(email, url.href);
 	} catch (err) {
-		// Nothing was sent: give the attempt back, so the person can retry at once.
-		await deps.store.releaseSend(hash, tokenHash);
+		// The provider may have accepted the message before failing. Keep this attempt
+		// against the send limits and revoke only its own token.
+		await deps.store.revokeSendToken(hash, tokenHash);
 		throw err;
 	}
 	return 'sent';
@@ -309,74 +323,84 @@ export async function confirm(rawToken: unknown, deps: Deps): Promise<ConfirmRes
 }
 
 /** Minimal D1 surface used here (structurally compatible with Cloudflare's D1Database). */
+interface WriteResult {
+	meta: { changes?: number };
+}
+interface D1Statement {
+	bind(...values: unknown[]): D1Statement;
+	first<T>(): Promise<T | null>;
+	run(): Promise<WriteResult>;
+}
+
 export interface D1Like {
-	prepare(sql: string): {
-		bind(...values: unknown[]): {
-			first<T>(): Promise<T | null>;
-			run(): Promise<{ meta: { changes?: number } }>;
-		};
-	};
+	prepare(sql: string): D1Statement;
+	batch(statements: D1Statement[]): Promise<WriteResult[]>;
 }
 
 export function d1Store(db: D1Like): WaitlistStore {
 	return {
 		claimSend: async (c) => {
-			// One statement, so two requests cannot both pass a check and then both send.
-			// Insert: a new address, unless the daily cap is reached. On conflict: only a pending
-			// row that is due for a re-send, under its send limit, and old enough to keep
-			// (created_at is never moved) for the whole life of the new link.
-			const res = await db
-				.prepare(
-					`INSERT INTO waitlist (email_hash, email_enc, status, token_hash, token_expires_at,
-					   created_at, confirmed_at, last_sent_at, send_count)
-					 SELECT ?1, ?2, 'pending', ?3, ?4 + ?5, ?4, NULL, ?4, 1
-					 WHERE (SELECT COUNT(*) FROM waitlist WHERE last_sent_at > ?4 - ?6) < ?7
-					 ON CONFLICT (email_hash) DO UPDATE SET email_enc = excluded.email_enc,
-					   token_hash = excluded.token_hash, token_expires_at = excluded.token_expires_at,
-					   last_sent_at = excluded.last_sent_at, send_count = waitlist.send_count + 1
-					 WHERE waitlist.status = 'pending' AND waitlist.last_sent_at <= ?4 - ?8
-					   AND waitlist.send_count < ?9
-					   AND waitlist.created_at + ?10 >= excluded.token_expires_at`
-				)
-				.bind(
-					c.email_hash,
-					c.email_enc,
-					c.token_hash,
-					c.now,
-					TOKEN_TTL_S,
-					DAY_S,
-					c.dailySendCap,
-					RESEND_AFTER_S,
-					MAX_SENDS,
-					PENDING_RETENTION_S
-				)
-				.run();
-			return res.meta.changes === 1;
+			// D1 executes the batch as a transaction. A new address is stored only if budget is
+			// available, and every allowed send reserves its own slot before contacting email.
+			const cutoff = c.now - TOKEN_TTL_S;
+			const withinBudget = '(SELECT COUNT(*) FROM waitlist_send WHERE sent_at > ?4) < ?5';
+			const [, reservation] = await db.batch([
+				db
+					.prepare(
+						`INSERT INTO waitlist (email_hash, email_enc, status, created_at)
+						 SELECT ?1, ?2, 'pending', ?3 WHERE ${withinBudget}
+						 ON CONFLICT (email_hash) DO NOTHING`
+					)
+					.bind(c.email_hash, c.email_enc, c.now, cutoff, c.dailySendCap),
+				db
+					.prepare(
+						`INSERT INTO waitlist_send (email_hash, token_hash, sent_at)
+						 SELECT email_hash, ?2, ?3 FROM waitlist
+						 WHERE email_hash = ?1 AND status = 'pending' AND created_at >= ?6
+						   AND ${withinBudget}
+						   AND NOT EXISTS (
+						     SELECT 1 FROM waitlist_send WHERE email_hash = ?1 AND sent_at > ?7
+						   )
+						   AND (SELECT COUNT(*) FROM waitlist_send WHERE email_hash = ?1) < ?8`
+					)
+					.bind(
+						c.email_hash,
+						c.token_hash,
+						c.now,
+						cutoff,
+						c.dailySendCap,
+						c.now + TOKEN_TTL_S - PENDING_RETENTION_S,
+						c.now - RESEND_AFTER_S,
+						MAX_SENDS
+					)
+			]);
+			return reservation?.meta.changes === 1;
 		},
-		releaseSend: async (emailHash, tokenHash) => {
+		revokeSendToken: async (emailHash, tokenHash) => {
 			await db
 				.prepare(
-					`UPDATE waitlist SET last_sent_at = 0, send_count = MAX(send_count - 1, 0)
-					 WHERE email_hash = ?1 AND token_hash = ?2 AND status = 'pending'`
+					`UPDATE waitlist_send SET token_hash = NULL
+					 WHERE token_hash = ?1 AND email_hash = ?2`
 				)
-				.bind(emailHash, tokenHash)
+				.bind(tokenHash, emailHash)
 				.run();
 		},
 		confirmToken: async (tokenHash, now) => {
 			const res = await db
 				.prepare(
-					`UPDATE waitlist SET status = 'confirmed', token_hash = NULL, token_expires_at = NULL,
-					   confirmed_at = ?1
-					 WHERE token_hash = ?2 AND status = 'pending' AND token_expires_at >= ?1`
+					`UPDATE waitlist SET status = 'confirmed', confirmed_at = ?1
+					 WHERE status = 'pending' AND email_hash = (
+					   SELECT email_hash FROM waitlist_send WHERE token_hash = ?2 AND sent_at >= ?3
+					 )`
 				)
-				.bind(now, tokenHash)
+				.bind(now, tokenHash, now - TOKEN_TTL_S)
 				.run();
-			return res.meta.changes === 1;
+			return (res.meta.changes ?? 0) > 0;
 		},
 		purge: (now) => purgeExpired(db, now),
 		sentSince: async (since) => {
 			const row = await db
-				.prepare('SELECT COUNT(*) AS n FROM waitlist WHERE last_sent_at > ?')
+				.prepare('SELECT COUNT(*) AS n FROM waitlist_send WHERE sent_at > ?')
 				.bind(since)
 				.first<{ n: number }>();
 			return row?.n ?? 0;

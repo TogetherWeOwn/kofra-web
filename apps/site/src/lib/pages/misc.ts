@@ -1,6 +1,5 @@
 // Copy for the FAQ, security, early access and licences pages.
 import type { Block } from '#lib/blocks.js';
-import { WAITLIST } from '#lib/site.js';
 import plexSans from '#lib/licences/ibm-plex-sans.txt?raw';
 import plexMono from '#lib/licences/ibm-plex-mono.txt?raw';
 import lucide from '#lib/licences/lucide.txt?raw';
