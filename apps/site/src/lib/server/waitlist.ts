@@ -427,6 +427,16 @@ export function confirmationEmail(confirmUrl: string) {
 	};
 }
 
+/** Rejects missing or oversized form bodies before parsing them. */
+export async function readWaitlistForm(
+	request: Request,
+	maxBytes: number
+): Promise<FormData | null> {
+	const length = request.headers.get('content-length');
+	if (!length || !/^[0-9]+$/.test(length) || Number(length) > maxBytes) return null;
+	return request.formData().catch(() => null);
+}
+
 /** Verifies a Cloudflare Turnstile token. Any failure (network, timeout, mismatch) is false. */
 export async function verifyTurnstile(
 	token: unknown,

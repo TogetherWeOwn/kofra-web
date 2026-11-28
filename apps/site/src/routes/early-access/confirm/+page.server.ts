@@ -2,10 +2,11 @@
 // so mail scanners that fetch links cannot confirm an address on the owner's behalf.
 import { error, redirect } from '@sveltejs/kit';
 import { env } from 'cloudflare:workers';
-import { clientKey, confirm } from '#lib/server/waitlist.js';
+import { clientKey, confirm, readWaitlistForm } from '#lib/server/waitlist.js';
 import { waitlistRuntime, type WaitlistEnv } from '#lib/server/waitlist-env.js';
 
 export const prerender = false;
+const MAX_BODY = 1024;
 
 export function load({ url, setHeaders }) {
 	if (!waitlistRuntime(env as WaitlistEnv)) error(404, 'Not found');
@@ -24,8 +25,9 @@ export const actions = {
 		const ip = request.headers.get('cf-connecting-ip');
 		const { success } = await rt.rate.limit({ key: `confirm:${clientKey(ip)}` });
 		if (!success) redirect(303, '/early-access/try-again');
-		const form = await request.formData().catch(() => null);
-		const result = await confirm(form?.get('token'), rt.deps);
+		const form = await readWaitlistForm(request, MAX_BODY);
+		if (!form) redirect(303, '/early-access/try-again');
+		const result = await confirm(form.get('token'), rt.deps);
 		redirect(
 			303,
 			result === 'confirmed' ? '/early-access/confirmed' : '/early-access/link-expired'

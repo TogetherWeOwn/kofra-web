@@ -121,8 +121,8 @@ Run the commands in `apps/site`. Never put a secret value on a command line, in 
 repository, or in CI logs.
 
 1. **Prerequisites.** The legal entity and the privacy policy are approved and published. The
-   policy mentions the waitlist, the retention above and Turnstile (the draft says the site loads
-   no third-party scripts; that sentence must change).
+   policy covers the waitlist, its retention and Cloudflare Turnstile. Verify the address removal
+   tool against a test database before collecting personal data.
 
 2. **Database.** Create it, add the binding, apply the migration:
 
@@ -190,14 +190,16 @@ repository, or in CI logs.
    "TURNSTILE_SITE_KEY": "<site key>"
    ```
 
-   Optionally set `"WAITLIST_DAILY_SEND_CAP"` (see Limits). The build reads the first three too: the form is rendered only when the flag is `"true"` and a site key
-   is set. Build and deploy the site as usual.
+   Optionally set `"WAITLIST_DAILY_SEND_CAP"` (see Limits). Put the flag and site key in the
+   Wrangler config before building so the form and Worker use the same settings. Release through
+   the protected workflow.
 
 7. **Check.**
    - The build log ends with `waitlist=true`.
    - `/early-access` shows the form, and its `Content-Security-Policy` header lists
      `https://challenges.cloudflare.com` in `script-src` and `frame-src`. Every other page still
-     has `script-src 'self'` only.
+     has `script-src 'self'` only. On staging, verify that the actual Turnstile widget loads
+     and completes the challenge without CSP errors.
    - Sign up with your own address, confirm from the email, and see "You are on the list".
    - The Worker's settings show the hourly cron trigger.
 

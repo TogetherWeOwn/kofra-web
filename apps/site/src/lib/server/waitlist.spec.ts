@@ -18,6 +18,7 @@ import {
 	join,
 	keyBytes,
 	normaliseEmail,
+	readWaitlistForm,
 	sha256,
 	verifyTurnstile,
 	type D1Like,
@@ -596,6 +597,29 @@ describe('confirmationEmail', () => {
 		expect(mail.text).toContain(`${BASE}?token=abc`);
 		expect(mail.text).toContain('deleted after 7 days');
 	});
+});
+
+describe('readWaitlistForm', () => {
+	const request = (length?: string) =>
+		new Request(BASE, {
+			method: 'POST',
+			headers: length === undefined ? {} : { 'content-length': length },
+			body: new URLSearchParams({ token: 'test' })
+		});
+
+	it('reads a bounded URL-encoded form', async () => {
+		expect((await readWaitlistForm(request('10'), 1024))?.get('token')).toBe('test');
+	});
+
+	it.each([undefined, '-1', '1e3', '1025'])(
+		'rejects invalid length %s before parsing',
+		async (length) => {
+			const post = request(length);
+			const parse = vi.spyOn(post, 'formData');
+			expect(await readWaitlistForm(post, 1024)).toBeNull();
+			expect(parse).not.toHaveBeenCalled();
+		}
+	);
 });
 
 describe('verifyTurnstile', () => {

@@ -9,7 +9,8 @@ CREATE TABLE waitlist (
 	CHECK ((status = 'suppressed') = (email_enc IS NULL))
 ) STRICT;
 
-CREATE INDEX waitlist_unconfirmed_created ON waitlist (status, created_at) WHERE status <> 'confirmed';
+CREATE INDEX waitlist_pending_created ON waitlist (created_at) WHERE status = 'pending';
+CREATE INDEX waitlist_suppressed_created ON waitlist (created_at) WHERE status = 'suppressed';
 
 -- One row per email attempt. The address and token hashes are only needed while the
 -- address is pending. Anonymous timestamps continue to enforce the global cap.
