@@ -1,5 +1,6 @@
 // Copy for the home page. The page template and its Markdown twin both read from here.
 import { ENDPOINT, PROFILE, REGION } from '#lib/content.js';
+import { PRICE } from '#lib/pricing-config.js';
 import { PRICES_FINAL, SIGNUP_OPEN } from '#lib/site.js';
 
 export const HOME = {
@@ -10,7 +11,11 @@ export const HOME = {
 		eyebrow: 'Kofra Object Storage',
 		heading: 'S3-compatible cloud storage for backups, media and archives',
 		lead: 'Keep any amount of data in buckets you reach with aws-cli, rclone, restic or any S3 SDK. One price per TB, with downloads and API requests included.',
-		proof: ['$6 per TB a month', 'No fees for API requests', '25 GB free, no card needed'],
+		proof: [
+			`$${PRICE.perTB} per TB a month`,
+			'No fees for API requests',
+			'25 GB free, no card needed'
+		],
 		fine: [!PRICES_FINAL && 'Example prices.', !SIGNUP_OPEN && 'Kofra is in early access.']
 			.filter(Boolean)
 			.join(' ')

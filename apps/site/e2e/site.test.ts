@@ -21,11 +21,14 @@ for (const path of PAGES) {
 		expect((await page.title()).length).toBeGreaterThan(5);
 		const description = await page.locator('meta[name="description"]').getAttribute('content');
 		expect(description?.length ?? 0).toBeGreaterThan(50);
-		// The only script is the theme switch (CSP violations also surface as console errors).
+		// The calculator adds a standalone module. Every page loads the theme switch.
 		const scripts = await page
 			.locator('script[src]')
 			.evaluateAll((els) => els.map((e) => e.getAttribute('src')));
-		expect(scripts).toHaveLength(1);
+		expect(scripts).toHaveLength(path === '/calculator' ? 2 : 1);
+		if (path === '/calculator') {
+			expect(scripts[1]).toMatch(/\/_app\/immutable\/assets\/calculator\.[\w-]+\.js$/);
+		}
 		expect(scripts[0]).toMatch(/\/_app\/immutable\/assets\/theme\.[\w-]+\.js$/);
 		// Inline scripts: only the JSON-LD data block, which browsers never execute.
 		await expect(page.locator('script:not([src]):not([type="application/ld+json"])')).toHaveCount(

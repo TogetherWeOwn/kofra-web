@@ -17,7 +17,15 @@ import ScrollText from '@lucide/svelte/icons/scroll-text';
 import ShieldCheck from '@lucide/svelte/icons/shield-check';
 import Smartphone from '@lucide/svelte/icons/smartphone';
 import Terminal from '@lucide/svelte/icons/terminal';
-import { SIGN_IN_URL, SIGN_UP_URL, SIGNUP_OPEN, STATUS_LIVE, STATUS_URL } from '#lib/site.js';
+import { GB_PER_TB, PRICE } from '#lib/pricing-config.js';
+import {
+	PRICES_FINAL,
+	SIGN_IN_URL,
+	SIGN_UP_URL,
+	SIGNUP_OPEN,
+	STATUS_LIVE,
+	STATUS_URL
+} from '#lib/site.js';
 
 /** The S3 endpoint every example uses. */
 export const ENDPOINT = 'https://s3.kofra.io';
@@ -55,13 +63,16 @@ export const PRIMARY_CTA: NavItem = SIGNUP_OPEN
 	: { label: 'Get early access', href: EARLY_ACCESS };
 
 /** Shown next to every price until the owner sets real prices. */
-export const EXAMPLE_NOTE = SIGNUP_OPEN
-	? 'Example prices and plans. They are not an offer and may change.'
-	: 'Example prices and plans. They are not an offer and may change before Kofra opens for sign-ups.';
+export const EXAMPLE_NOTE = PRICES_FINAL
+	? ''
+	: SIGNUP_OPEN
+		? 'Example prices and plans. They are not an offer and may change.'
+		: 'Example prices and plans. They are not an offer and may change before Kofra opens for sign-ups.';
 
 export const NAV: NavItem[] = [
 	{ label: 'Product', href: '/' },
 	{ label: 'Pricing', href: '/pricing' },
+	{ label: 'Calculator', href: '/calculator' },
 	{ label: 'Docs', href: '/docs' },
 	{ label: 'Security', href: '/security' }
 ];
@@ -72,6 +83,7 @@ export const FOOTER: FooterColumn[] = [
 		links: [
 			{ label: 'Overview', href: '/' },
 			{ label: 'Pricing', href: '/pricing' },
+			{ label: 'Savings calculator', href: '/calculator' },
 			{ label: 'Security', href: '/security' }
 		]
 	},
@@ -107,8 +119,6 @@ export const FOOTER: FooterColumn[] = [
 ];
 
 /* ---------------- Prices (examples) ---------------- */
-
-export const PRICE = { perTB: 6, teamPerTB: 9, extraPerGB: 0.01, downloadMultiple: 3 };
 
 const blockPrice = new Intl.NumberFormat('en-US', {
 	style: 'currency',
@@ -157,14 +167,14 @@ export const PLANS: Plan[] = [
 	{
 		id: 'storage',
 		name: 'Storage',
-		price: '$6',
+		price: `$${PRICE.perTB}`,
 		unit: 'per TB a month',
 		blurb: 'Pay for what you store, billed monthly.',
 		cta,
 		featured: true,
 		features: [
 			'Billed per TB stored, averaged over the month',
-			'Downloads free up to 3× what you store',
+			`Downloads free up to ${PRICE.downloadMultiple}× what you store`,
 			'No fees for API requests',
 			'No minimum storage duration',
 			'Email support'
@@ -173,7 +183,7 @@ export const PLANS: Plan[] = [
 	{
 		id: 'team',
 		name: 'Team',
-		price: '$9',
+		price: `$${PRICE.teamPerTB}`,
 		unit: 'per TB a month',
 		blurb: 'For businesses with several people and roles.',
 		cta,
@@ -191,19 +201,30 @@ export const PLANS: Plan[] = [
 export const COMPARE: CompareRow[] = [
 	{
 		label: 'Storage price',
-		values: ['Included up to 25 GB', '$6 per TB a month', '$9 per TB a month']
+		values: [
+			'Included up to 25 GB',
+			`$${PRICE.perTB} per TB a month`,
+			`$${PRICE.teamPerTB} per TB a month`
+		]
 	},
 	{
 		label: 'Downloads (egress)',
-		values: ['75 GB a month', 'Free up to 3× stored', 'Free up to 3× stored']
+		values: [
+			'75 GB a month',
+			`Free up to ${PRICE.downloadMultiple}× stored`,
+			`Free up to ${PRICE.downloadMultiple}× stored`
+		]
 	},
 	{
 		label: 'Downloads beyond the allowance',
-		values: ['Not available', '$0.01 per GB', '$0.01 per GB']
+		values: ['Not available', `$${PRICE.extraPerGB} per GB`, `$${PRICE.extraPerGB} per GB`]
 	},
 	{ label: 'API requests', values: ['No charge', 'No charge', 'No charge'] },
 	{ label: 'Minimum storage duration', values: ['None', 'None', 'None'] },
-	{ label: 'Smallest monthly bill', values: ['$0', '$1', '$9 (1 TB)'] },
+	{
+		label: 'Smallest monthly bill',
+		values: ['$0', `$${PRICE.minimumMonthly}`, `$${PRICE.teamPerTB} (1 TB)`]
+	},
 	{ label: 'Trash and versions (planned for launch)', values: ['30 days', '30 days', '90 days'] },
 	{ label: 'Members', values: ['1', '1', 'Unlimited'] },
 	{ label: 'Scoped access keys (planned for launch)', values: [true, true, true] },
@@ -223,11 +244,21 @@ export const PLAN_SUMMARY: CompareRow[] = [
 	{ label: 'Free', values: ['25 GB included', '75 GB a month', 'No charge', '$0'] },
 	{
 		label: 'Storage',
-		values: ['$6 per TB a month', 'Free up to 3× stored', 'No charge', '$1 a month']
+		values: [
+			`$${PRICE.perTB} per TB a month`,
+			`Free up to ${PRICE.downloadMultiple}× stored`,
+			'No charge',
+			`$${PRICE.minimumMonthly} a month`
+		]
 	},
 	{
 		label: 'Team',
-		values: ['$9 per TB a month', 'Free up to 3× stored', 'No charge', '$9 a month (1 TB)']
+		values: [
+			`$${PRICE.teamPerTB} per TB a month`,
+			`Free up to ${PRICE.downloadMultiple}× stored`,
+			'No charge',
+			`$${PRICE.teamPerTB} a month (1 TB)`
+		]
 	}
 ];
 
@@ -242,13 +273,17 @@ export const EXAMPLE_BILL = (() => {
 	const storedTB = 2.4;
 	const downloadsGB = 310;
 	const storage = Math.round(storedTB * PRICE.perTB * 100) / 100;
-	const allowanceGB = storedTB * PRICE.downloadMultiple * 1000;
+	const allowanceGB = storedTB * PRICE.downloadMultiple * GB_PER_TB;
 	const extra = Math.round(Math.max(0, downloadsGB - allowanceGB) * PRICE.extraPerGB * 100) / 100;
 	const lines: BillLine[] = [
-		{ item: 'Storage', usage: `${storedTB.toFixed(2)} TB average × $6.00 per TB`, amount: storage },
+		{
+			item: 'Storage',
+			usage: `${storedTB.toFixed(2)} TB average × $${PRICE.perTB.toFixed(2)} per TB`,
+			amount: storage
+		},
 		{
 			item: 'Downloads',
-			usage: `${downloadsGB} GB used of ${(allowanceGB / 1000).toFixed(1)} TB included`,
+			usage: `${downloadsGB} GB used of ${(allowanceGB / GB_PER_TB).toFixed(1)} TB included`,
 			amount: extra
 		},
 		{ item: 'API requests', usage: '1.9 million requests', amount: 0 }
@@ -256,7 +291,10 @@ export const EXAMPLE_BILL = (() => {
 	return {
 		title: 'Example: a 2.4 TB backup archive on Storage',
 		lines,
-		total: Math.round(lines.reduce((sum, l) => sum + l.amount, 0) * 100) / 100
+		total: Math.max(
+			PRICE.minimumMonthly,
+			Math.round(lines.reduce((sum, l) => sum + l.amount, 0) * 100) / 100
+		)
 	};
 })();
 
@@ -273,7 +311,7 @@ export const FEATURES: Feature[] = [
 	{
 		icon: ReceiptText,
 		title: 'One price per TB',
-		body: 'Storage is billed per TB a month. Downloads up to 3× what you store and all API requests are included.'
+		body: `Storage is billed per TB a month. Downloads up to ${PRICE.downloadMultiple}× what you store and all API requests are included.`
 	},
 	{
 		icon: ShieldCheck,
@@ -410,11 +448,11 @@ export const FAQ_GENERAL: FaqItem[] = [
 export const FAQ_PRICING: FaqItem[] = [
 	{
 		q: 'How is storage billed?',
-		a: 'On Storage and Team, Kofra records how much you store each day and bills the monthly average at your plan’s price per TB. At the example price of $6 per TB, 2.4 TB comes to $14.40 for the month.'
+		a: `On Storage and Team, Kofra records how much you store each day and bills the monthly average at your plan’s price per TB. On Storage, 2.4 TB comes to $${(2.4 * PRICE.perTB).toFixed(2)} for the month${PRICES_FINAL ? '' : ' (example price)'}.`
 	},
 	{
 		q: 'Do downloads or API requests cost extra?',
-		a: 'API requests are included. Storage and Team include downloads up to three times your average storage each month. The planned allowance for Founding Storage Blocks is three times your vault capacity each month. Extra downloads cost $0.01 per GB on these paid plans (example price).'
+		a: `API requests are included. Storage and Team include downloads up to ${PRICE.downloadMultiple}× your average storage each month. The planned allowance for Founding Storage Blocks is ${PRICE.downloadMultiple}× your vault capacity each month. Extra downloads cost $${PRICE.extraPerGB} per GB on these paid plans${PRICES_FINAL ? '' : ' (example price)'}.`
 	},
 	{
 		q: 'Is there a minimum storage duration?',

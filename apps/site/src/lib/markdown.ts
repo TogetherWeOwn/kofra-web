@@ -1,4 +1,4 @@
-// Markdown twins of the structured pages (home, pricing, FAQ, security, licences). Prose pages use
+// Markdown twins of the structured pages. Prose pages use
 // toMarkdown(blocks) directly. Everything reads the same content modules as the HTML templates.
 import { absolutise, cell as escapeCell, toMarkdown, type Block, type Tone } from '#lib/blocks.js';
 import {
@@ -19,6 +19,20 @@ import {
 	TOOLS,
 	money
 } from '#lib/content.js';
+import { formatCost } from '#lib/calculator.js';
+import {
+	BUCKET_FORMAT,
+	CALCULATOR,
+	DOWNLOAD_RANGE,
+	ESTIMATE_NOTES,
+	ESTIMATE_ROWS,
+	INITIAL_ESTIMATE,
+	MIGRATION_METHODS,
+	MIGRATION_NOTES,
+	MIGRATION_SOURCES,
+	STORAGE_RANGE,
+	USAGE
+} from '#lib/pages/calculator.js';
 import { HOME } from '#lib/pages/home.js';
 import { FAQ_PAGE, LICENCES, SECURITY_BLOCKS, SECURITY_PAGE } from '#lib/pages/misc.js';
 import { PRICING } from '#lib/pages/pricing.js';
@@ -83,6 +97,7 @@ export function pricingMarkdown(): string {
 		PRICING.lead,
 		[
 			...(!PRICES_FINAL ? [`> ${EXAMPLE_NOTE}`] : []),
+			`[${CALCULATOR.label}](${O}/calculator)`,
 			'## Plans',
 			PLANS.map(
 				(p) =>
@@ -112,6 +127,56 @@ export function pricingMarkdown(): string {
 			`## ${PRICING.how.heading}\n\n${PRICING.how.lines.map((l) => `- ${l}`).join('\n')}`,
 			`## ${PRICING.faqHeading}\n\n${faq(FAQ_PRICING)}`
 		].join('\n\n')
+	);
+}
+
+export function calculatorMarkdown(): string {
+	return doc(
+		CALCULATOR.heading,
+		CALCULATOR.lead,
+		[
+			CALCULATOR.priceNote ? `> ${CALCULATOR.priceNote}` : '',
+			`## ${CALCULATOR.usageHeading}
+
+Example usage: ${USAGE.storage.initial} TB stored and ${USAGE.downloads.initial.toLocaleString('en-US')} GB downloaded per month.`,
+			`- Average storage: ${STORAGE_RANGE}
+- Downloads: ${DOWNLOAD_RANGE}`,
+			'## Estimated monthly bill',
+			`${CALCULATOR.kofraPlan} **${formatCost(INITIAL_ESTIMATE.kofra)}** per month.`,
+			table(
+				['Provider', 'Monthly bill', 'With Kofra'],
+				ESTIMATE_ROWS.map((row) => [row.name, row.cost, row.savings])
+			),
+			'## How the estimates work',
+			toMarkdown(ESTIMATE_NOTES, O),
+			`## ${CALCULATOR.migrationHeading}
+
+${CALCULATOR.migrationLead}`,
+			`Kofra bucket names: ${BUCKET_FORMAT}`,
+			`[${CALCULATOR.migrationLink}](${O}/calculator#migration) for your buckets.`,
+			toMarkdown(MIGRATION_NOTES, O),
+			toMarkdown(
+				[
+					{
+						type: 'ul',
+						items: MIGRATION_SOURCES.map((source) => `**${source.name}:** ${source.setup}`)
+					}
+				],
+				O
+			),
+			'The commands below show an AWS S3 source bucket as an example.',
+			toMarkdown(
+				MIGRATION_METHODS.flatMap(({ title, help, code }): Block[] => [
+					{ type: 'h3', text: title },
+					{ type: 'p', text: help },
+					{ type: 'code', lang: 'sh', code }
+				]),
+				O
+			),
+			`[${PRIMARY_CTA.label}](${link(PRIMARY_CTA.href)})`
+		]
+			.filter(Boolean)
+			.join('\n\n')
 	);
 }
 

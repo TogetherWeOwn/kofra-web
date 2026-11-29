@@ -2,6 +2,7 @@
 // the Markdown twins and llms.txt are all generated from this list.
 import { FOUNDING_BLOCKS } from '#lib/content.js';
 import {
+	calculatorMarkdown,
 	faqMarkdown,
 	homeMarkdown,
 	licencesMarkdown,
@@ -10,6 +11,7 @@ import {
 	securityMarkdown
 } from '#lib/markdown.js';
 import { AWS_CLI, AWS_CLI_BLOCKS } from '#lib/pages/aws-cli.js';
+import { CALCULATOR } from '#lib/pages/calculator.js';
 import { DOCS, DOCS_BLOCKS } from '#lib/pages/docs.js';
 import { HOME } from '#lib/pages/home.js';
 import { PRIVACY, PRIVACY_BLOCKS, TERMS, TERMS_BLOCKS } from '#lib/pages/legal.js';
@@ -73,6 +75,20 @@ export const PAGES: PageEntry[] = [
 		markdown: pricingMarkdown
 	},
 	{
+		path: '/calculator',
+		name: CALCULATOR.label,
+		title: pageTitle(CALCULATOR.heading),
+		description: CALCULATOR.description,
+		updated: '2026-11-29',
+		kind: 'page',
+		parent: '/pricing',
+		llms: {
+			section: 'Product',
+			note: 'monthly storage and download estimates, plus migration commands'
+		},
+		markdown: calculatorMarkdown
+	},
+	{
 		path: '/docs',
 		name: 'Documentation',
 		title: pageTitle(DOCS.heading),
@@ -104,7 +120,7 @@ export const PAGES: PageEntry[] = [
 		name: 'rclone',
 		title: pageTitle(RCLONE.heading),
 		description: RCLONE.description,
-		updated: '2026-11-21',
+		updated: '2026-11-29',
 		kind: 'docs',
 		parent: '/docs',
 		llms: {

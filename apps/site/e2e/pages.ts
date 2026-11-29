@@ -2,6 +2,7 @@
 export const PAGES = [
 	'/',
 	'/pricing',
+	'/calculator',
 	'/docs',
 	'/docs/aws-cli',
 	'/docs/rclone',

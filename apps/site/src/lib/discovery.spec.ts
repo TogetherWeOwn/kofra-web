@@ -64,9 +64,11 @@ describe('structured data', () => {
 
 	it('publishes no price as structured data while prices are examples', () => {
 		expect(PRICES_FINAL).toBe(false);
-		const pricing = JSON.stringify(graphFor(pageFor('/pricing')!));
-		expect(pricing).not.toMatch(/"Product"|"Offer"|"price"/);
-		expect(pricing).not.toContain('legalName');
+		for (const path of ['/pricing', '/calculator']) {
+			const graph = JSON.stringify(graphFor(pageFor(path)!));
+			expect(graph, path).not.toMatch(/"Product"|"Offer"|"price"/);
+			expect(graph, path).not.toContain('legalName');
+		}
 	});
 
 	it('builds a valid Product once prices are final', () => {

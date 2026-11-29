@@ -17,7 +17,7 @@
 </script>
 
 <svelte:head>
-	<!-- Blocking on purpose: sets the theme before the first paint. 1 KB, the only script. -->
+	<!-- Blocking on purpose: sets the theme before the first paint. -->
 	<script src={themeScript}></script>
 	<link rel="preload" href={plexLatin} as="font" type="font/woff2" crossorigin="anonymous" />
 </svelte:head>
