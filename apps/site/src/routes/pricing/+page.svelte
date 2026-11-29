@@ -2,12 +2,23 @@
 	import Check from '@lucide/svelte/icons/check';
 	import { Callout, ComparisonTable, FAQ, PricingTable } from '@kofra/ui';
 	import PageHead from '#lib/components/PageHead.svelte';
-	import { COMPARE, EXAMPLE_BILL, EXAMPLE_NOTE, FAQ_PRICING, PLANS, money } from '#lib/content.js';
+	import {
+		COMPARE,
+		EXAMPLE_BILL,
+		EXAMPLE_NOTE,
+		FAQ_PRICING,
+		FOUNDING_BLOCKS,
+		PLANS,
+		money
+	} from '#lib/content.js';
 	import { PRICING } from '#lib/pages/pricing.js';
+	import { PRICES_FINAL } from '#lib/site.js';
 </script>
 
 <PageHead heading={PRICING.heading} lead={PRICING.lead}>
-	<Callout tone="info"><p>{EXAMPLE_NOTE}</p></Callout>
+	{#if !PRICES_FINAL}
+		<Callout tone="info"><p>{EXAMPLE_NOTE}</p></Callout>
+	{/if}
 </PageHead>
 
 <section class="sec sec-tight" aria-label="Plans">
@@ -16,9 +27,27 @@
 	</div>
 </section>
 
+<section class="sec sec-tight" aria-labelledby="blocks-h">
+	<div class="wrap">
+		<h2 id="blocks-h" class="h2-sm">{FOUNDING_BLOCKS.heading}</h2>
+		<p>{FOUNDING_BLOCKS.lead} {FOUNDING_BLOCKS.availability}</p>
+		{#if !PRICES_FINAL}
+			<p><strong>Example prices</strong></p>
+		{/if}
+		<ComparisonTable
+			label="Vault prices and download allowances"
+			rowHeader={FOUNDING_BLOCKS.rowHeader}
+			showRowHeader
+			columns={FOUNDING_BLOCKS.columns}
+			rows={FOUNDING_BLOCKS.rows}
+		/>
+		<p>{FOUNDING_BLOCKS.terms}</p>
+	</div>
+</section>
+
 <section class="sec sec-tight" aria-labelledby="cmp-h">
 	<div class="wrap">
-		<h2 id="cmp-h" class="h2-sm">Compare plans</h2>
+		<h2 id="cmp-h" class="h2-sm">Compare pay-as-you-go plans</h2>
 		<ComparisonTable label="Plan comparison" columns={PLANS.map((p) => p.name)} rows={COMPARE} />
 	</div>
 </section>
