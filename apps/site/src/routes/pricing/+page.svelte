@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Check from '@lucide/svelte/icons/check';
-	import { Callout, ComparisonTable, FAQ, PricingTable } from '@kofra/ui';
+	import { Callout, ComparisonTable, FAQ, Link, PricingTable } from '@kofra/ui';
 	import PageHead from '#lib/components/PageHead.svelte';
 	import {
 		COMPARE,
@@ -11,6 +11,7 @@
 		PLANS,
 		money
 	} from '#lib/content.js';
+	import { CALCULATOR } from '#lib/pages/calculator.js';
 	import { PRICING } from '#lib/pages/pricing.js';
 	import { PRICES_FINAL } from '#lib/site.js';
 </script>
@@ -23,6 +24,7 @@
 
 <section class="sec sec-tight" aria-label="Plans">
 	<div class="wrap">
+		<p class="calculator-link"><Link href="/calculator">{CALCULATOR.label}</Link></p>
 		<PricingTable plans={PLANS} />
 	</div>
 </section>
@@ -101,6 +103,9 @@
 </section>
 
 <style>
+	.calculator-link {
+		margin: 0 0 var(--space-5);
+	}
 	.bill-grid {
 		display: grid;
 		grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);

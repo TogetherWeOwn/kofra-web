@@ -27,7 +27,7 @@ colour pair drops below its WCAG contrast minimum in either theme.
 
 ## Site quality gates
 
-The site is fully prerendered and ships no JavaScript except the theme switch. CI enforces:
+The site is fully prerendered. A small script powers the theme switch and the savings calculator loads its own script. CI enforces:
 
 - **Hard (deterministic):** axe-core in Playwright on every page, light and dark, 390 and 1440 px
   (zero serious or critical findings); `scripts/forbidden-words.mjs` over the source and the build;

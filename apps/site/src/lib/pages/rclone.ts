@@ -86,6 +86,10 @@ export const RCLONE_BLOCKS: Block[] = [
 	{ type: 'h2', text: 'Move data from another cloud', id: 'migrate' },
 	{
 		type: 'p',
+		text: 'Use the [savings calculator](/calculator#migration) to generate migration commands for AWS S3, Wasabi or Backblaze B2.'
+	},
+	{
+		type: 'p',
 		text: 'rclone can copy straight from another storage service to Kofra. Set up a remote for the other service first (`rclone config`), then copy and check. The example uses a Google Drive remote named `gdrive`.'
 	},
 	{

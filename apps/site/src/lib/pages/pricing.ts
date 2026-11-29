@@ -1,4 +1,5 @@
 // Copy for the pricing page. The page template and its Markdown twin both read from here.
+import { PRICE } from '#lib/pricing-config.js';
 import { PRICES_FINAL, SIGNUP_OPEN } from '#lib/site.js';
 
 export const PRICING = {
@@ -9,7 +10,7 @@ export const PRICING = {
 		heading: 'How pay-as-you-go billing works',
 		lines: [
 			'We record how much you store each day and bill the monthly average.',
-			'Downloads count against an allowance of 3× your average storage.',
+			`Downloads count against an allowance of ${PRICE.downloadMultiple}× your average storage.`,
 			'API requests are never charged.',
 			'Storage and Team are billed monthly. You can cancel any time.'
 		]

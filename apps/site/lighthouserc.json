@@ -8,6 +8,7 @@
 			"url": [
 				"http://127.0.0.1:4173/",
 				"http://127.0.0.1:4173/pricing",
+				"http://127.0.0.1:4173/calculator",
 				"http://127.0.0.1:4173/docs",
 				"http://127.0.0.1:4173/docs/aws-cli",
 				"http://127.0.0.1:4173/docs/rclone",
