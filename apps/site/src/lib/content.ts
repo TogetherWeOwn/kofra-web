@@ -110,6 +110,32 @@ export const FOOTER: FooterColumn[] = [
 
 export const PRICE = { perTB: 6, teamPerTB: 9, extraPerGB: 0.01, downloadMultiple: 3 };
 
+const blockPrice = new Intl.NumberFormat('en-US', {
+	style: 'currency',
+	currency: 'USD',
+	minimumFractionDigits: 0
+});
+
+export const FOUNDING_BLOCKS = {
+	heading: 'Founding Storage Blocks',
+	lead: 'Fixed-capacity backup vaults for indie SaaS teams, small studios, and self-hosters.',
+	terms: `Annual plans are paid upfront. The download allowance resets monthly on both plans. Extra downloads cost ${blockPrice.format(PRICE.extraPerGB)} per GB.`,
+	availability: 'Founding Storage Blocks are planned for a future release.',
+	rowHeader: 'Vault capacity',
+	columns: ['Monthly price', 'Annual price', 'Downloads included each month'],
+	rows: [10, 25, 50].map((tb) => {
+		const monthly = tb * PRICE.perTB;
+		return {
+			label: `${tb} TB`,
+			values: [
+				blockPrice.format(monthly),
+				blockPrice.format(monthly * 10),
+				`${tb * PRICE.downloadMultiple} TB`
+			]
+		};
+	})
+};
+
 const cta = PRIMARY_CTA;
 
 export const PLANS: Plan[] = [
@@ -384,15 +410,15 @@ export const FAQ_GENERAL: FaqItem[] = [
 export const FAQ_PRICING: FaqItem[] = [
 	{
 		q: 'How is storage billed?',
-		a: 'Kofra records how much you store each day and bills the monthly average at your plan’s price per TB. At the example price of $6 per TB, 2.4 TB comes to $14.40 for the month.'
+		a: 'On Storage and Team, Kofra records how much you store each day and bills the monthly average at your plan’s price per TB. At the example price of $6 per TB, 2.4 TB comes to $14.40 for the month.'
 	},
 	{
 		q: 'Do downloads or API requests cost extra?',
-		a: 'API requests are not charged. Downloads are free up to three times the data you store each month; beyond that they cost $0.01 per GB (example price).'
+		a: 'API requests are included. Storage and Team include downloads up to three times your average storage each month. The planned allowance for Founding Storage Blocks is three times your vault capacity each month. Extra downloads cost $0.01 per GB on these paid plans (example price).'
 	},
 	{
 		q: 'Is there a minimum storage duration?',
-		a: 'No. Delete a file whenever you like and you stop paying for it.'
+		a: 'You can delete files at any time. On Storage and Team this reduces your average usage, subject to the plan’s monthly minimum bill. A Founding Storage Block has a fixed price for the vault capacity you choose.'
 	}
 ];
 

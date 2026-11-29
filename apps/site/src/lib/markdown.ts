@@ -10,6 +10,7 @@ import {
 	FAQ_HOME,
 	FAQ_PRICING,
 	FEATURES,
+	FOUNDING_BLOCKS,
 	PLANS,
 	PLAN_SUMMARY,
 	PRIMARY_CTA,
@@ -21,7 +22,7 @@ import {
 import { HOME } from '#lib/pages/home.js';
 import { FAQ_PAGE, LICENCES, SECURITY_BLOCKS, SECURITY_PAGE } from '#lib/pages/misc.js';
 import { PRICING } from '#lib/pages/pricing.js';
-import { SITE } from '#lib/site.js';
+import { PRICES_FINAL, SITE } from '#lib/site.js';
 
 const O = SITE.origin;
 /** Absolute URL: site paths get the canonical origin, other hosts pass through. */
@@ -81,13 +82,21 @@ export function pricingMarkdown(): string {
 		PRICING.heading,
 		PRICING.lead,
 		[
-			`> ${EXAMPLE_NOTE}`,
+			...(!PRICES_FINAL ? [`> ${EXAMPLE_NOTE}`] : []),
 			'## Plans',
 			PLANS.map(
 				(p) =>
 					`### ${p.name}: ${p.price} ${p.unit}\n\n${p.blurb}\n\n[${p.cta.label}](${link(p.cta.href)})\n\n${p.features.map((f) => `- ${f}`).join('\n')}`
 			).join('\n\n'),
-			'## Compare plans',
+			`## ${FOUNDING_BLOCKS.heading}`,
+			`${FOUNDING_BLOCKS.lead} ${FOUNDING_BLOCKS.availability}`,
+			...(!PRICES_FINAL ? ['**Example prices**'] : []),
+			table(
+				[FOUNDING_BLOCKS.rowHeader, ...FOUNDING_BLOCKS.columns],
+				FOUNDING_BLOCKS.rows.map((r) => [r.label, ...r.values.map(cell)])
+			),
+			FOUNDING_BLOCKS.terms,
+			'## Compare pay-as-you-go plans',
 			table(
 				['Feature', ...PLANS.map((p) => p.name)],
 				COMPARE.map((r) => [r.label, ...r.values.map(cell)])

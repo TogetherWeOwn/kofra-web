@@ -3,15 +3,15 @@ import { PRICES_FINAL, SIGNUP_OPEN } from '#lib/site.js';
 
 export const PRICING = {
 	heading: 'Pricing',
-	description: `Kofra pricing: pay per TB stored, with downloads up to 3× what you store and all API requests included.${PRICES_FINAL ? '' : SIGNUP_OPEN ? ' Example prices.' : ' Example prices for early access.'}`,
-	lead: 'Pay per TB stored. Downloads up to 3× what you store and all API requests are included.',
+	description: `Kofra pricing for pay-as-you-go storage and planned monthly or annual backup vaults.${PRICES_FINAL ? '' : SIGNUP_OPEN ? ' Example prices.' : ' Example prices for early access.'}`,
+	lead: 'Pay for the storage you use, or plan ahead with a fixed-capacity backup vault. All plans include API requests and a monthly download allowance.',
 	how: {
-		heading: 'How billing works',
+		heading: 'How pay-as-you-go billing works',
 		lines: [
 			'We record how much you store each day and bill the monthly average.',
 			'Downloads count against an allowance of 3× your average storage.',
 			'API requests are never charged.',
-			'Invoices are issued on the 1st of each month. Cancel any time.'
+			'Storage and Team are billed monthly. You can cancel any time.'
 		]
 	},
 	faqHeading: 'Pricing questions'
