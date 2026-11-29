@@ -1,7 +1,7 @@
-# Rank 8b Stripe billing specification
+# Stripe billing specification
 
 This specification describes planned billing. All amounts below are USD examples. Production
-checkout stays off until Rank 8, Rank 8a, and Rank 8b activate.
+checkout stays off until the release gates below are met.
 
 ## Products, prices, and allowances
 
@@ -107,10 +107,10 @@ service ends.
   entitlement changes, and usage submission on the server. Missing or invalid configuration fails
   closed. The marketing site gates account links with `SIGNUP_OPEN`, labels examples while
   `PRICES_FINAL` is false, and displays the planned blocks without a purchase link.
-- Enable live billing only after Rank 8 production service readiness, Rank 8a cost and usage
-  telemetry, and Rank 8b billing validation are active. Validate the approved catalog, bind Stripe
-  customers to signed-in workspaces, and verify prices and allowances before publishing final
-  prices.
+- Enable live billing only when the production storage service is ready, cost and usage telemetry
+  is running, and the billing integration has passed validation in Stripe's sandbox. Validate the
+  approved catalog, bind Stripe customers to signed-in workspaces, and verify prices and allowances
+  before publishing final prices.
 - Rehearse all six block prices plus Storage and Team in Stripe's sandbox. Verify webhook delivery
   before and after payment, duplicates and out-of-order events, zero and excess usage, invoice
   totals, dunning and recovery, cancellation, and rollback. To roll back, stop new Checkout
