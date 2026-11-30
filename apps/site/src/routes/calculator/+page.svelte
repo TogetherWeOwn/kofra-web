@@ -1,11 +1,7 @@
 <script lang="ts">
 	import { Button, Callout, CodeBlock } from '@kofra/ui';
 	import calculatorScript from '#lib/calculator.js?url';
-	import {
-		DESTINATION_BUCKET_PATTERN,
-		SOURCE_BUCKET_PATTERN,
-		formatCost
-	} from '#lib/calculator.js';
+	import { DESTINATION_BUCKET_PATTERN, SOURCE_BUCKET_PATTERN } from '#lib/calculator.js';
 	import Blocks from '#lib/components/Blocks.svelte';
 	import Inline from '#lib/components/Inline.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';

@@ -1,6 +1,6 @@
 // Markdown twins of the structured pages. Prose pages use
 // toMarkdown(blocks) directly. Everything reads the same content modules as the HTML templates.
-import { absolutise, cell as escapeCell, toMarkdown, type Block, type Tone } from '#lib/blocks.js';
+import { absolutise, toMarkdown, type Block, type Tone } from '#lib/blocks.js';
 import {
 	FAQ_DATA,
 	FAQ_GENERAL,
