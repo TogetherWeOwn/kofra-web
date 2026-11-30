@@ -11,19 +11,20 @@ storage tier, and an account needs a paid plan or an initial payment before any 
 
 The approved catalog can contain any mix of metered and fixed-capacity plans. A metered plan
 has a monthly price per TB and a monthly minimum. A fixed plan has a monthly list price for
-its capacity and one or more configured terms. Fixed terms may be monthly, one year, two years
-or three years. Each term is paid up front and maps to its own recurring licensed Stripe Price.
+its capacity and one or more configured terms. Fixed terms may be one year, two years or three years. Each term is paid up front and maps to its own recurring licensed Stripe Price.
 
-Each term can discount its list price in basis points. An optional first-term-only discount is
+Set `TERM_DISCOUNT_PCT` on each term, with a larger discount for each longer term. An optional first-term-only discount is
 applied on top of the term discount and must match a Stripe coupon that applies once to the base
 product. Renewal uses the term price without the first-term discount. A Founders cap applies
-to each configured plan across all its terms. Active subscriptions and open Checkout
-reservations use slots. A confirmed end releases a slot for another workspace.
+to each configured plan across all its terms. The console counts spots from active Founders subscriptions. Open Checkout reservations hold
+slots for admission to prevent overselling. A confirmed end releases a slot for another
+workspace. Stripe keeps the subscribed rate while the plan stays active.
 
 The release reads `KOFRA_BILLING_CATALOG`. Each entry in `PLANS` supplies `id`, `label`,
-`monthly_cents`, and its `terms`. Fixed plans supply `capacity_tb` and may supply `founders_cap`.
+`monthly_cents`, and its `terms`. Fixed plans supply `capacity_tb` and may supply `FOUNDERS_LIMIT` and `FOUNDERS_DISCOUNT_PCT`.
 Metered plans supply `minimum_monthly_cents` and use one monthly term. A term supplies `months`
-and may supply `discount_bps` and a `first_term` object with `discount_bps` and `coupon_id`.
+and may supply `TERM_DISCOUNT_PCT` and a `first_term` object with
+`FIRST_TERM_DISCOUNT_PCT` and `coupon_id`.
 The catalog also supplies `PRICE_EXTRA_PER_GB` and `DOWNLOAD_MULTIPLE`.
 
 Provide `STRIPE_PRICE_<PLAN>_<MONTHS>M` and the matching tax-inclusive variant in
@@ -40,7 +41,7 @@ prior purchases on their agreed rate.
   Use the Portal for payment methods and invoices. Apply plan changes and cancellation in the
   console so they follow the committed base term and capacity limits.
 - For pay-as-you-go, create the subscription in hosted Checkout with the storage meter and
-  monthly download overage meter. For longer fixed blocks, Checkout starts the licensed base
+  monthly download overage meter. For fixed blocks, Checkout starts the licensed base
   in flexible billing mode. After the first invoice is paid, attach the monthly overage item
   idempotently to that subscription. Stripe Checkout currently requires aligned intervals when
   creating a subscription. Use the overage item's monthly period boundaries for downloads, including
@@ -105,6 +106,9 @@ a verified tenant-scoped implementation before launch.
 - Require the seller legal name, address, support email, and a verified backup purge window before
   enabling billing. Rehearse prices, tax, consent, withdrawal, and the storage lifecycle in Stripe’s
   sandbox and verify invoice reconciliation before enabling the meter event flag.
+- Require measured fixed, variable storage, ingest and download costs. The first charge and renewal
+  for each offer must meet the configured margin floor, including each discount and the full
+  included-download allowance. The minimum allowed floor is 50%.
 - Rehearse every approved fixed-term and usage-based price in Stripe's sandbox. Verify webhook delivery
   before and after payment, duplicates and out-of-order events, zero and excess usage, invoice
   totals, dunning and recovery, cancellation, and rollback. To roll back, stop new Checkout

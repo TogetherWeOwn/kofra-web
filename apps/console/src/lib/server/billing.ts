@@ -14,6 +14,7 @@ export interface BillingState {
 		amount: number;
 		first_term_amount: number | null;
 		minimum_monthly: number | null;
+		founders_spots_left: number | null;
 		interval: 'month' | 'year';
 		interval_count: number;
 		capacity_tb: number | null;

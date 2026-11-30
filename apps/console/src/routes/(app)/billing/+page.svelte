@@ -71,7 +71,7 @@
 					>
 						<option value="">Select a plan</option>
 						{#each live.options as plan (plan.id)}
-							<option value={plan.id}>
+							<option value={plan.id} disabled={plan.founders_spots_left === 0}>
 								{plan.label} — {dollars.format(plan.amount)} per {plan.capacity_tb
 									? ''
 									: 'TB per '}{plan.interval_count === 1
@@ -80,6 +80,11 @@
 								{plan.first_term_amount === null
 									? ''
 									: `(${dollars.format(plan.first_term_amount)} for the first term)`}
+								{plan.founders_spots_left === null
+									? ''
+									: plan.founders_spots_left === 0
+										? '· Founders sold out'
+										: `· ${count(plan.founders_spots_left)} Founders spots left`}
 							</option>
 						{/each}
 					</select>
