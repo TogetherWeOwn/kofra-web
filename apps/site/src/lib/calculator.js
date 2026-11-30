@@ -21,15 +21,10 @@ const cents = (amount) => Math.round((amount + Number.EPSILON) * 100);
 
 /** @param {number} storedTB @param {number} downloadsGB @param {Rates} rates */
 export function estimateMonthly(storedTB, downloadsGB, rates) {
-	const { kofra, aws, wasabi, b2, gbPerTB } = rates;
+	const { aws, wasabi, b2, gbPerTB } = rates;
 	const storedGB = storedTB * gbPerTB;
 	const awsDownloads = downloadsGB / aws.decimalGBPerBillingGB;
-	const kofraCost =
-		storedTB * kofra.perTB +
-		Math.max(0, downloadsGB - storedGB * kofra.downloadMultiple) * kofra.extraPerGB;
-
 	return {
-		kofra: cents(kofraCost > 0 ? Math.max(kofra.minimumMonthly, kofraCost) : 0),
 		aws:
 			awsDownloads > aws.maxDownloadGB
 				? null
@@ -55,14 +50,6 @@ const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'U
 
 /** @param {number} amount in cents */
 export const formatCost = (amount) => dollars.format(amount / 100);
-
-/** @param {number | null} other @param {number} kofra */
-export function formatSavings(other, kofra) {
-	if (other === null) return '—';
-	const difference = other - kofra;
-	if (!difference) return 'Same cost';
-	return `${formatCost(Math.abs(difference))} ${difference > 0 ? 'less' : 'more'}`;
-}
 
 export const SOURCE_BUCKET_PATTERN = '[A-Za-z0-9][A-Za-z0-9._\\-]{1,61}[A-Za-z0-9]';
 export const DESTINATION_BUCKET_PATTERN = '[a-z0-9][a-z0-9\\-]{1,61}[a-z0-9]';
@@ -96,7 +83,6 @@ if (typeof document !== 'undefined') {
 	const storage = /** @type {HTMLInputElement} */ (document.getElementById('storage-tb'));
 	const downloads = /** @type {HTMLInputElement} */ (document.getElementById('downloads-gb'));
 	const rates = /** @type {Rates} */ (JSON.parse(usage.dataset.rates ?? '{}'));
-	const total = /** @type {HTMLOutputElement} */ (document.getElementById('kofra-total'));
 	const rows = document.querySelectorAll('[data-estimate-provider]');
 	const usageStatus = /** @type {HTMLElement} */ (document.getElementById('usage-status'));
 
@@ -110,20 +96,17 @@ if (typeof document !== 'undefined') {
 		const estimate = valid
 			? estimateMonthly(storage.valueAsNumber, downloads.valueAsNumber, rates)
 			: null;
-		total.textContent = estimate ? formatCost(estimate.kofra) : '—';
 		for (const row of rows) {
 			const provider = /** @type {'aws' | 'wasabi' | 'b2'} */ (
 				row.getAttribute('data-estimate-provider')
 			);
 			const amount = estimate?.[provider] ?? null;
 			const cost = row.querySelector('[data-cost]');
-			const savings = row.querySelector('[data-savings]');
-			if (!cost || !savings) continue;
+			if (!cost) continue;
 			cost.textContent =
 				amount !== null
 					? formatCost(amount)
 					: (estimate && row.getAttribute('data-unavailable')) || '—';
-			savings.textContent = estimate ? formatSavings(amount, estimate.kofra) : '—';
 		}
 	};
 	usage.addEventListener('input', updateEstimate);

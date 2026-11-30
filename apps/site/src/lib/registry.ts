@@ -58,7 +58,7 @@ export const PAGES: PageEntry[] = [
 		description: HOME.description,
 		updated: '2026-11-21',
 		kind: 'home',
-		llms: { section: 'Product', note: 'what Kofra is, features, S3 settings and a plan summary' },
+		llms: { section: 'Product', note: 'what Kofra is, features, and S3 settings' },
 		markdown: homeMarkdown
 	},
 	{
@@ -70,7 +70,7 @@ export const PAGES: PageEntry[] = [
 		kind: 'page',
 		llms: {
 			section: 'Product',
-			note: `pay-as-you-go plans and planned ${FOUNDING_BLOCKS.heading} (${FOUNDING_BLOCKS.rows.map((row) => row.label).join(', ')} monthly and annual backup vaults)`
+			note: `pay-as-you-go plans and planned ${FOUNDING_BLOCKS.heading}`
 		},
 		markdown: pricingMarkdown
 	},

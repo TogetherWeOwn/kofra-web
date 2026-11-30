@@ -9,7 +9,8 @@
 	let { data, form } = $props();
 	const l = $derived(data.limits);
 	const live = $derived(data.live);
-	let selectedPlan = $state('');
+	let planChoice = $state<string | undefined>();
+	const selectedPlan = $derived(planChoice ?? live?.preferred_plan ?? '');
 	let region = $state('');
 	const option = $derived(live?.options.find((entry) => entry.id === selectedPlan));
 	const inclusive = $derived(live?.pricing.tax_inclusive_regions.includes(region));
@@ -31,7 +32,13 @@
 {#if form?.problem}<ProblemNotice problem={form.problem} />{/if}
 {#if live}
 	{#if form?.received}
-		<Notice tone="info" title="Request received" live>
+		<Notice
+			tone="info"
+			title={form.received === 'cancel'
+				? 'Cancellation request received'
+				: 'Withdrawal request received'}
+			live
+		>
 			<p>Refresh Billing to check the subscription status.</p>
 		</Notice>
 	{/if}
@@ -47,17 +54,32 @@
 			<h2 id="live-plan-h">Plan</h2>
 			<p class="big">{live.plan ?? 'No paid plan'}</p>
 			<p>{live.status.replaceAll('_', ' ')}</p>
+			{#if live.plan && live.capacity_status === 'awaiting_payment'}
+				<p>Storage access starts after your payment is confirmed.</p>
+			{:else if live.capacity_status === 'paused'}
+				<p>Paid storage capacity is paused.</p>
+			{/if}
 			{#if live.checkout && live.options.length}
 				<form method="POST" action="?/checkout" aria-labelledby="live-plan-h">
 					<Csrf />
 					<label for="plan">Choose a plan</label>
-					<select id="plan" name="plan" bind:value={selectedPlan} required>
+					<select
+						id="plan"
+						name="plan"
+						bind:value={() => selectedPlan, (value) => (planChoice = value)}
+						required
+					>
 						<option value="">Select a plan</option>
 						{#each live.options as plan (plan.id)}
 							<option value={plan.id}>
 								{plan.label} — {dollars.format(plan.amount)} per {plan.capacity_tb
 									? ''
-									: 'TB per '}{plan.interval}
+									: 'TB per '}{plan.interval_count === 1
+									? plan.interval
+									: `${plan.interval_count} ${plan.interval}s`}
+								{plan.first_term_amount === null
+									? ''
+									: `(${dollars.format(plan.first_term_amount)} for the first term)`}
 							</option>
 						{/each}
 					</select>

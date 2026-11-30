@@ -3,14 +3,18 @@ import type { Upstream } from './config.js';
 export interface BillingState {
 	plan: string | null;
 	status: string;
+	capacity_status: 'awaiting_payment' | 'paid' | 'paused';
 	checkout: boolean;
 	checkout_unavailable: boolean;
+	preferred_plan: string | null;
 	portal: boolean;
 	options: {
 		id: string;
 		label: string;
 		amount: number;
+		first_term_amount: number | null;
 		interval: 'month' | 'year';
+		interval_count: number;
 		capacity_tb: number | null;
 		downloads_tb: number | null;
 	}[];
@@ -28,8 +32,6 @@ export interface BillingState {
 		annual_auto_renew: boolean;
 		refund_window_days: number;
 		tax_inclusive_regions: string[];
-		free_storage_gb: number;
-		free_download_gb: number;
 	};
 	actions: { cancel: boolean; withdraw: boolean; pending: boolean; ends_at?: number | null };
 	usage: { stored_bytes: number | null; stored_gb_month: number | null; requests: number | null };

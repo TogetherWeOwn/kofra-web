@@ -1,23 +1,21 @@
 import type { Block } from '#lib/blocks.js';
-import { estimateMonthly, formatCost, formatSavings, migrationCommands } from '#lib/calculator.js';
+import { estimateMonthly, formatCost, migrationCommands } from '#lib/calculator.js';
 import { PROFILE } from '#lib/content.js';
 import {
 	COMPARISON_PRICE_LABEL,
 	COMPETITOR_PRICES,
 	ESTIMATE_RATES,
-	GB_PER_TB,
-	PRICE
+	GB_PER_TB
 } from '#lib/pricing-config.js';
 
 export const CALCULATOR = {
-	heading: 'S3 bill savings calculator',
-	label: 'Savings calculator',
+	heading: 'S3 storage cost calculator',
+	label: 'Storage cost calculator',
 	description:
-		'Estimate your monthly Kofra S3 bill against AWS S3, Wasabi and Backblaze B2, then get commands to copy your files to Kofra.',
+		'Estimate monthly storage and download bills for AWS S3, Wasabi and Backblaze B2, then get migration commands.',
 	lead: 'Compare monthly storage and download costs, then get commands to copy your files to Kofra.',
 	priceNote: COMPARISON_PRICE_LABEL,
 	usageHeading: 'Your monthly usage',
-	kofraPlan: 'Kofra S3 · Storage plan',
 	migrationHeading: '1-Click Migration',
 	migrationLead:
 		'Choose your source and destination buckets, then copy a command to run in your terminal.',
@@ -50,7 +48,6 @@ export const ESTIMATE_ROWS = (
 		provider,
 		name: COMPETITOR_PRICES[provider].name,
 		cost: amount === null ? unavailable : formatCost(amount),
-		savings: formatSavings(amount, INITIAL_ESTIMATE.kofra),
 		unavailable
 	};
 });
@@ -64,10 +61,9 @@ export const ESTIMATE_NOTES: Block[] = [
 	{
 		type: 'ul',
 		items: [
-			`[Kofra Storage](/pricing) includes downloads up to ${PRICE.downloadMultiple}× average storage, with a ${formatCost(PRICE.minimumMonthly * 100)} minimum bill when there are charges. This estimate covers the pay-as-you-go Storage plan.`,
-			`AWS S3 Standard (US region) uses US East (N. Virginia) storage rates and internet download tiers. The estimate assumes all ${aws.freeDownloadGB} GB of the shared monthly download allowance are available. AWS quotes downloads above 500 TB separately.`,
-			`Wasabi pay-as-you-go has a ${wasabi.minimumBillingTB} TB monthly minimum and a ${wasabi.minimumStorageDays}-day minimum storage duration. Downloads above active storage fall outside its free download policy. The comparison uses average storage as an estimate of active storage.`,
-			`Backblaze B2 includes the first ${b2.freeStorageGB} GB of storage and downloads up to ${b2.downloadMultiple}× average storage.`
+			`AWS S3 Standard (US region) uses US East (N. Virginia) storage rates and internet download tiers. The estimate assumes all ${aws.freeDownloadGB} GB of the shared monthly download allowance are available. AWS quotes downloads above 500 TB separately. [Pricing source](${aws.source}).`,
+			`Wasabi pay-as-you-go has a ${wasabi.minimumBillingTB} TB monthly minimum and a ${wasabi.minimumStorageDays}-day minimum storage duration. Downloads above active storage fall outside its free download policy. The comparison uses average storage as an estimate of active storage. [Pricing source](${wasabi.source}).`,
+			`Backblaze B2 includes the first ${b2.freeStorageGB} GB of storage and downloads up to ${b2.downloadMultiple}× average storage. [Pricing source](${b2.source}).`
 		]
 	}
 ];

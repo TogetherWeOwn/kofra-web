@@ -4,14 +4,6 @@ declare const __KOFRA_BILLING_DEFAULTS__: typeof defaults;
 
 export const PLANS_CONFIG: typeof defaults = __KOFRA_BILLING_DEFAULTS__;
 
-export const PRICE = {
-	perTB: PLANS_CONFIG.PRICE_STORAGE_PER_TB,
-	teamPerTB: PLANS_CONFIG.PRICE_TEAM_PER_TB,
-	extraPerGB: PLANS_CONFIG.PRICE_EXTRA_PER_GB,
-	downloadMultiple: PLANS_CONFIG.DOWNLOAD_MULTIPLE,
-	minimumMonthly: PLANS_CONFIG.MINIMUM_MONTHLY
-};
-
 export const COMPARISON_PRICE_LABEL = `Public list prices as of ${PLANS_CONFIG.COMPARISON_PRICES_CHECKED_ON}, from each provider's pricing page`;
 
 export const GB_PER_TB = 1000;
@@ -69,4 +61,4 @@ export const COMPETITOR_PRICES = {
 	}
 } as const;
 
-export const ESTIMATE_RATES = { kofra: PRICE, ...COMPETITOR_PRICES, gbPerTB: GB_PER_TB };
+export const ESTIMATE_RATES = { ...COMPETITOR_PRICES, gbPerTB: GB_PER_TB };

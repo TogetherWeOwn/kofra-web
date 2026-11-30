@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PAGES as E2E_PAGES } from '../../e2e/pages';
 import { llmsFullTxt, llmsTxt, robotsTxt, sitemapXml } from './discovery';
 import { readFileSync } from 'node:fs';
-import { graphFor, organization, product } from './jsonld';
+import { graphFor } from './jsonld';
 import { DRAFT_NOTICE } from './pages/legal';
 import { PAGES, pageFor, twinDocument, twinPath } from './registry';
 import { checkJsonLd } from './schema-check';
@@ -62,19 +62,13 @@ describe('structured data', () => {
 		});
 	}
 
-	it('publishes approved pricing without placeholder legal details', () => {
-		expect(PRICES_FINAL).toBe(true);
-		const pricing = JSON.stringify(graphFor(pageFor('/pricing')!));
-		expect(pricing).toContain('"Offer"');
-		expect(pricing).not.toContain('legalName');
-		const calculator = JSON.stringify(graphFor(pageFor('/calculator')!));
-		expect(calculator).not.toMatch(/"Product"|"Offer"|"price"/);
-	});
-
-	it('builds a valid Product once prices are final', () => {
-		const node = product(pageFor('/pricing')!);
-		const graph = { '@context': 'https://schema.org', '@graph': [organization(), node] };
-		expect(checkJsonLd(graph)).toEqual([]);
+	it('withholds price offers and seller details while the catalog is pending', () => {
+		expect(PRICES_FINAL).toBe(false);
+		for (const path of ['/pricing', '/calculator']) {
+			const graph = JSON.stringify(graphFor(pageFor(path)!));
+			expect(graph).not.toMatch(/"Product"|"Offer"|"price"/);
+			expect(graph).not.toContain('legalName');
+		}
 	});
 
 	it('rejects typos, unknown types, dangling references and placeholders', () => {

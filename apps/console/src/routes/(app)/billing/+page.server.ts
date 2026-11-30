@@ -93,7 +93,7 @@ async function customerAction(locals: App.Locals, action: 'cancel' | 'withdraw')
 			problem: { message: 'The request could not be recorded.' }
 		});
 	}
-	return { received: true };
+	return { received: action };
 }
 
 export const actions: Actions = {

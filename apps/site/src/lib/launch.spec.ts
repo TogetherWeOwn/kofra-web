@@ -2,15 +2,7 @@
 // The switches are compile-time constants; this suite checks the default (staging) build. The
 // switched-on build is checked in CI by scripts/check-launch.mjs.
 import { describe, expect, it } from 'vitest';
-import {
-	EARLY_ACCESS,
-	ENDPOINT,
-	FOOTER,
-	PLANS,
-	PRIMARY_CTA,
-	PROFILE,
-	TOOL_EXAMPLES
-} from './content';
+import { EARLY_ACCESS, ENDPOINT, FOOTER, PRIMARY_CTA, PROFILE, TOOL_EXAMPLES } from './content';
 import { llmsTxt } from './discovery';
 import { PAGES } from './registry';
 import { AWS_CLI_BLOCKS } from './pages/aws-cli';
@@ -35,9 +27,8 @@ describe('launch switches, default build', () => {
 		expect(STATUS_LIVE).toBe(false);
 	});
 
-	it('points the main call to action and every plan at early access', () => {
+	it('points the main call to action at early access', () => {
 		expect(PRIMARY_CTA).toEqual({ label: 'Get early access', href: EARLY_ACCESS });
-		for (const p of PLANS) expect(p.cta.href, p.id).toBe(EARLY_ACCESS);
 		expect(links.some((l) => l.href === SIGN_UP_URL)).toBe(false);
 	});
 

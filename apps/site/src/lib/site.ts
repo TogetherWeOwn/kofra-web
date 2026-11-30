@@ -26,8 +26,8 @@ export const ORGANISATION_FACTS: { legalName?: string; email?: string; address?:
 /** Title for <title>: the page name, then the brand. */
 export const pageTitle = (name: string) => `${name} | ${SITE.name}`;
 
-/** The approved rates are published while early access remains independently gated. */
-export const PRICES_FINAL = true;
+/** Publication waits for the final catalog. */
+export const PRICES_FINAL = false;
 
 /* ---------------- Launch switches and other Kofra hosts ---------------- */
 

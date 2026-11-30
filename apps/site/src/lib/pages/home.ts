@@ -1,21 +1,16 @@
 // Copy for the home page. The page template and its Markdown twin both read from here.
 import { ENDPOINT, PROFILE, REGION } from '#lib/content.js';
-import { PLANS_CONFIG, PRICE } from '#lib/pricing-config.js';
 import { SIGNUP_OPEN } from '#lib/site.js';
 
 export const HOME = {
 	title: 'Kofra: S3-compatible cloud storage',
 	description:
-		'S3-compatible cloud object storage for backups, media and archives. One price per TB, with downloads and API requests included. Works with aws-cli, rclone and restic.',
+		'S3-compatible cloud object storage for backups, media and archives. Choose usage-based storage or reserve fixed capacity. Works with aws-cli, rclone and restic.',
 	hero: {
 		eyebrow: 'Kofra Object Storage',
 		heading: 'S3-compatible cloud storage for backups, media and archives',
-		lead: 'Keep any amount of data in buckets you reach with aws-cli, rclone, restic or any S3 SDK. One price per TB, with downloads and API requests included.',
-		proof: [
-			`$${PRICE.perTB} per TB a month`,
-			'No fees for API requests',
-			`${PLANS_CONFIG.FREE_STORAGE_GB} GB free, no card needed`
-		],
+		lead: 'Keep any amount of data in buckets you reach with aws-cli, rclone, restic or any S3 SDK. Choose usage-based storage or reserve fixed capacity.',
+		proof: ['Usage-based storage', 'Fixed-capacity backup vaults'],
 		fine: SIGNUP_OPEN ? '' : 'Kofra is in early access.'
 	},
 	features: {
@@ -35,7 +30,7 @@ export const HOME = {
 	},
 	pricing: {
 		heading: 'Simple, predictable pricing',
-		lead: 'Pay per TB stored.',
+		lead: 'Plan prices will be announced before purchases open.',
 		more: 'Compare plans in detail'
 	},
 	security: {
@@ -48,7 +43,7 @@ export const HOME = {
 	},
 	cta: SIGNUP_OPEN
 		? {
-				heading: 'Start with 25 GB free',
+				heading: 'Choose a paid storage plan',
 				lead: 'Create an account, make a bucket and connect your tools in a few minutes. No card needed.'
 			}
 		: {

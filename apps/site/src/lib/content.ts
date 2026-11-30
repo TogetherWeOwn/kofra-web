@@ -1,6 +1,5 @@
-// Site copy and data. Every price here is an EXAMPLE and is labelled as one wherever it is shown,
-// until real prices are set. Customer-facing vocabulary only: storage, bucket, file, download allowance.
-import type { CompareRow, FaqItem, Feature, FooterColumn, NavItem, Plan, Tool } from '@kofra/ui';
+// Customer-facing product and documentation copy.
+import type { FaqItem, Feature, FooterColumn, NavItem, Tool } from '@kofra/ui';
 import Archive from '@lucide/svelte/icons/archive';
 import Code from '@lucide/svelte/icons/code';
 import DatabaseBackup from '@lucide/svelte/icons/database-backup';
@@ -17,7 +16,6 @@ import ScrollText from '@lucide/svelte/icons/scroll-text';
 import ShieldCheck from '@lucide/svelte/icons/shield-check';
 import Smartphone from '@lucide/svelte/icons/smartphone';
 import Terminal from '@lucide/svelte/icons/terminal';
-import { GB_PER_TB, PLANS_CONFIG, PRICE } from '#lib/pricing-config.js';
 import { SIGN_IN_URL, SIGN_UP_URL, SIGNUP_OPEN, STATUS_LIVE, STATUS_URL } from '#lib/site.js';
 
 /** The S3 endpoint every example uses. */
@@ -69,7 +67,7 @@ export const FOOTER: FooterColumn[] = [
 		links: [
 			{ label: 'Overview', href: '/' },
 			{ label: 'Pricing', href: '/pricing' },
-			{ label: 'Savings calculator', href: '/calculator' },
+			{ label: 'Storage cost calculator', href: '/calculator' },
 			{ label: 'Security', href: '/security' }
 		]
 	},
@@ -106,188 +104,11 @@ export const FOOTER: FooterColumn[] = [
 
 /* ---------------- Prices ---------------- */
 
-const blockPrice = new Intl.NumberFormat('en-US', {
-	style: 'currency',
-	currency: 'USD',
-	minimumFractionDigits: 0
-});
-
 export const FOUNDING_BLOCKS = {
 	heading: 'Founding Storage Blocks',
-	lead: 'Fixed-capacity backup vaults for indie SaaS teams, small studios, and self-hosters.',
-	terms: `Annual plans are paid upfront. The download allowance resets monthly on both plans. Extra downloads cost ${blockPrice.format(PRICE.extraPerGB)} per GB.`,
-	availability: 'Founding Storage Blocks are planned for a future release.',
-	rowHeader: 'Vault capacity',
-	columns: ['Monthly price', 'Annual price', 'Downloads included each month'],
-	rows: PLANS_CONFIG.FOUNDING_BLOCK_SIZES_TB.map((tb) => {
-		const monthly = tb * PRICE.perTB;
-		return {
-			label: `${tb} TB`,
-			values: [
-				blockPrice.format(monthly),
-				blockPrice.format(monthly * PLANS_CONFIG.FOUNDING_ANNUAL_MONTHS),
-				`${tb * PRICE.downloadMultiple} TB`
-			]
-		};
-	})
+	lead: 'Fixed-capacity backup vaults paid up front.',
+	availability: 'Capacity and pricing will be announced before purchase opens.'
 };
-
-const cta = PRIMARY_CTA;
-
-export const PLANS: Plan[] = [
-	{
-		id: 'free',
-		name: 'Free',
-		price: '$0',
-		unit: `up to ${PLANS_CONFIG.FREE_STORAGE_GB} GB`,
-		blurb: 'Try Kofra with real files. No card needed.',
-		cta,
-		features: [
-			`${PLANS_CONFIG.FREE_STORAGE_GB} GB of storage`,
-			`${PLANS_CONFIG.FREE_DOWNLOAD_GB} GB of downloads a month`,
-			'One member',
-			'30-day trash and versions (planned for launch)',
-			'Community support'
-		]
-	},
-	{
-		id: 'storage',
-		name: 'Storage',
-		price: `$${PRICE.perTB}`,
-		unit: 'per TB a month',
-		blurb: 'Pay for what you store, billed monthly.',
-		cta,
-		featured: true,
-		features: [
-			'Billed per TB stored, averaged over the month',
-			`Downloads free up to ${PRICE.downloadMultiple}× what you store`,
-			'No fees for API requests',
-			'No minimum storage duration',
-			'Email support'
-		]
-	},
-	{
-		id: 'team',
-		name: 'Team',
-		price: `$${PRICE.teamPerTB}`,
-		unit: 'per TB a month',
-		blurb: 'For businesses with several people and roles.',
-		cta,
-		features: [
-			'Everything in Storage',
-			'Members with roles and permissions',
-			'Two-factor sign-in required for everyone (planned for launch)',
-			'Audit log and data export (planned for launch)',
-			'90-day trash and versions (planned for launch)',
-			'Priority support'
-		]
-	}
-];
-
-export const COMPARE: CompareRow[] = [
-	{
-		label: 'Storage price',
-		values: [
-			`Included up to ${PLANS_CONFIG.FREE_STORAGE_GB} GB`,
-			`$${PRICE.perTB} per TB a month`,
-			`$${PRICE.teamPerTB} per TB a month`
-		]
-	},
-	{
-		label: 'Downloads (egress)',
-		values: [
-			`${PLANS_CONFIG.FREE_DOWNLOAD_GB} GB a month`,
-			`Free up to ${PRICE.downloadMultiple}× stored`,
-			`Free up to ${PRICE.downloadMultiple}× stored`
-		]
-	},
-	{
-		label: 'Downloads beyond the allowance',
-		values: ['Not available', `$${PRICE.extraPerGB} per GB`, `$${PRICE.extraPerGB} per GB`]
-	},
-	{ label: 'API requests', values: ['No charge', 'No charge', 'No charge'] },
-	{ label: 'Minimum storage duration', values: ['None', 'None', 'None'] },
-	{
-		label: 'Smallest monthly bill',
-		values: ['$0', `$${PRICE.minimumMonthly}`, `$${PRICE.teamPerTB} (1 TB)`]
-	},
-	{ label: 'Trash and versions (planned for launch)', values: ['30 days', '30 days', '90 days'] },
-	{ label: 'Members', values: ['1', '1', 'Unlimited'] },
-	{ label: 'Scoped access keys (planned for launch)', values: [true, true, true] },
-	{
-		label: 'Two-factor sign-in (planned for launch)',
-		values: ['Optional', 'Optional', 'Required for all members']
-	},
-	{ label: 'Audit log (planned for launch)', values: [false, false, true] },
-	{
-		label: 'Support',
-		values: ['Community', 'Email, next business day', 'Email, same business day']
-	}
-];
-
-/** Plan summary on the home page: [plan, storage, downloads, API requests, smallest bill]. */
-export const PLAN_SUMMARY: CompareRow[] = [
-	{
-		label: 'Free',
-		values: ['25 GB included', `${PLANS_CONFIG.FREE_DOWNLOAD_GB} GB a month`, 'No charge', '$0']
-	},
-	{
-		label: 'Storage',
-		values: [
-			`$${PRICE.perTB} per TB a month`,
-			`Free up to ${PRICE.downloadMultiple}× stored`,
-			'No charge',
-			`$${PRICE.minimumMonthly} a month`
-		]
-	},
-	{
-		label: 'Team',
-		values: [
-			`$${PRICE.teamPerTB} per TB a month`,
-			`Free up to ${PRICE.downloadMultiple}× stored`,
-			'No charge',
-			`$${PRICE.teamPerTB} a month (1 TB)`
-		]
-	}
-];
-
-export interface BillLine {
-	item: string;
-	usage: string;
-	amount: number;
-}
-
-/** Worked example bill. Totals are computed, never typed. */
-export const EXAMPLE_BILL = (() => {
-	const storedTB = 2.4;
-	const downloadsGB = 310;
-	const storage = Math.round(storedTB * PRICE.perTB * 100) / 100;
-	const allowanceGB = storedTB * PRICE.downloadMultiple * GB_PER_TB;
-	const extra = Math.round(Math.max(0, downloadsGB - allowanceGB) * PRICE.extraPerGB * 100) / 100;
-	const lines: BillLine[] = [
-		{
-			item: 'Storage',
-			usage: `${storedTB.toFixed(2)} TB average × $${PRICE.perTB.toFixed(2)} per TB`,
-			amount: storage
-		},
-		{
-			item: 'Downloads',
-			usage: `${downloadsGB} GB used of ${(allowanceGB / GB_PER_TB).toFixed(1)} TB included`,
-			amount: extra
-		},
-		{ item: 'API requests', usage: '1.9 million requests', amount: 0 }
-	];
-	return {
-		title: 'Example: a 2.4 TB backup archive on Storage',
-		lines,
-		total: Math.max(
-			PRICE.minimumMonthly,
-			Math.round(lines.reduce((sum, l) => sum + l.amount, 0) * 100) / 100
-		)
-	};
-})();
-
-export const money = (n: number) => `$${n.toFixed(2)}`;
 
 /* ---------------- Features, security, tools ---------------- */
 
@@ -299,8 +120,8 @@ export const FEATURES: Feature[] = [
 	},
 	{
 		icon: ReceiptText,
-		title: 'One price per TB',
-		body: `Storage is billed per TB a month. Downloads up to ${PRICE.downloadMultiple}× what you store and all API requests are included.`
+		title: 'Pay for storage',
+		body: 'Choose usage-based storage or reserve capacity with an upfront term.'
 	},
 	{
 		icon: ShieldCheck,
@@ -414,7 +235,7 @@ export const FAQ_GENERAL: FaqItem[] = [
 	SIGNUP_OPEN
 		? {
 				q: 'How do I sign up?',
-				a: 'Create an account in the Kofra console. The Free plan needs no card. Then create a bucket and an access key, and follow the guide for your tool.'
+				a: 'Create an account in the Kofra console. After payment, create a bucket and an access key, and follow the guide for your tool.'
 			}
 		: {
 				q: 'Can I sign up now?',
@@ -437,11 +258,11 @@ export const FAQ_GENERAL: FaqItem[] = [
 export const FAQ_PRICING: FaqItem[] = [
 	{
 		q: 'How is storage billed?',
-		a: `On Storage and Team, Kofra records how much you store each day and bills the monthly average at your plan’s price per TB. On Storage, 2.4 TB comes to $${(2.4 * PRICE.perTB).toFixed(2)} for the month.`
+		a: `Metered usage is billed monthly in arrears. Fixed-capacity blocks are paid up front.`
 	},
 	{
 		q: 'Do downloads or API requests cost extra?',
-		a: `API requests are included. Storage and Team include downloads up to ${PRICE.downloadMultiple}× your average storage each month. The planned allowance for Founding Storage Blocks is ${PRICE.downloadMultiple}× your vault capacity each month. Extra downloads cost $${PRICE.extraPerGB} per GB on these paid plans.`
+		a: `Plan details and download allowances will be published before purchases open.`
 	},
 	{
 		q: 'Is there a minimum storage duration?',

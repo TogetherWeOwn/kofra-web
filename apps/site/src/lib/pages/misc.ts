@@ -46,7 +46,7 @@ export const EARLY_BLOCKS: Block[] = [
 	SIGNUP_OPEN
 		? {
 				type: 'p',
-				text: `[Create an account](${SIGN_UP_URL}) in the Kofra console. The Free plan needs no card. If you already have an account, [sign in](${SIGN_IN_URL}).`
+				text: `[Create an account](${SIGN_UP_URL}) in the Kofra console. A paid plan or initial payment is required before uploading. If you already have an account, [sign in](${SIGN_IN_URL}).`
 			}
 		: {
 				type: 'p',

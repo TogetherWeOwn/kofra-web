@@ -1,7 +1,7 @@
 // schema.org structured data (JSON-LD) for each page, built from the registry and content.
-import { FAQ_DATA, FAQ_GENERAL, FAQ_PRICING, PLANS } from '#lib/content.js';
+import { FAQ_DATA, FAQ_GENERAL, FAQ_PRICING } from '#lib/content.js';
 import { canonical, pageFor, type PageEntry } from '#lib/registry.js';
-import { ORGANISATION_FACTS, PRICES_FINAL, SITE } from '#lib/site.js';
+import { ORGANISATION_FACTS, SITE } from '#lib/site.js';
 
 type Node = Record<string, unknown>;
 
@@ -66,37 +66,6 @@ export function faqPage(entry: PageEntry): Node {
 	};
 }
 
-/** Product and offers. Emitted only once PRICES_FINAL is true (see site.ts). */
-export function product(entry: PageEntry): Node {
-	return {
-		'@type': 'Product',
-		name: 'Kofra Object Storage',
-		description: entry.description,
-		url: canonical(entry.path),
-		brand: { '@id': ORG_ID },
-		offers: PLANS.map((p) => {
-			const price = p.price.replace(/[^0-9.]/g, '');
-			return {
-				'@type': 'Offer',
-				name: p.name,
-				price,
-				priceCurrency: 'USD',
-				url: canonical(entry.path),
-				...(p.id === 'free'
-					? {}
-					: {
-							priceSpecification: {
-								'@type': 'UnitPriceSpecification',
-								price,
-								priceCurrency: 'USD',
-								unitText: 'TB per month'
-							}
-						})
-			};
-		})
-	};
-}
-
 export function techArticle(entry: PageEntry): Node {
 	return {
 		'@type': 'TechArticle',
@@ -116,7 +85,6 @@ export function graphFor(entry: PageEntry): Node {
 	const nodes: Node[] = [organization(), website()];
 	if (entry.kind !== 'home') nodes.push(breadcrumbs(entry));
 	if (entry.path === '/faq') nodes.push(faqPage(entry));
-	if (entry.path === '/pricing' && PRICES_FINAL) nodes.push(product(entry));
 	if (entry.kind === 'docs') nodes.push(techArticle(entry));
 	return { '@context': 'https://schema.org', '@graph': nodes };
 }

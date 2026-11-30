@@ -1,16 +1,15 @@
 // Copy for the pricing page. The page template and its Markdown twin both read from here.
-import { PRICE } from '#lib/pricing-config.js';
 
 export const PRICING = {
 	heading: 'Pricing',
 	description:
 		'Kofra pricing for pay-as-you-go storage and planned monthly or annual backup vaults.',
-	lead: 'Pay for the storage you use, or plan ahead with a fixed-capacity backup vault. All plans include API requests and a monthly download allowance.',
+	lead: 'Pay for the storage you use or reserve capacity with a fixed-term backup vault. Plan prices will be announced before purchasing opens.',
 	how: {
 		heading: 'How pay-as-you-go billing works',
 		lines: [
 			'We record how much you store each day and bill the monthly average.',
-			`Downloads count against an allowance of ${PRICE.downloadMultiple}× your average storage.`,
+			'A paid plan or initial payment is required before uploading.',
 			'API requests are never charged.',
 			'Storage and Team are billed monthly. You can cancel any time.'
 		]
