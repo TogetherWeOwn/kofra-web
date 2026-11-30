@@ -128,13 +128,13 @@ describe('Footer', () => {
 describe('PricingTable', () => {
 	const plans: Plan[] = [
 		{
-			id: 'free',
-			name: 'Free',
-			price: '$0',
-			unit: 'up to 25 GB',
-			blurb: 'Try it.',
+			id: 'vault',
+			name: 'Vault',
+			price: '$180',
+			unit: 'per year',
+			blurb: 'Reserve storage.',
 			cta: { label: 'Get early access', href: '/early-access' },
-			features: ['25 GB of storage']
+			features: ['2 TB of storage']
 		},
 		{
 			id: 'storage',
@@ -151,8 +151,8 @@ describe('PricingTable', () => {
 	it('gives each plan a heading, its price with the unit and a named check list', async () => {
 		const a = await audit(PricingTable, { plans });
 		expect(a.violations).toEqual([]);
-		expect(all(a.document, 'h2').map(text)).toEqual(['Free', 'Storage']);
-		expect(all(a.document, '.price').map(text)).toEqual(['$0 up to 25 GB', '$6 per TB a month']);
+		expect(all(a.document, 'h2').map(text)).toEqual(['Vault', 'Storage']);
+		expect(all(a.document, '.price').map(text)).toEqual(['$180 per year', '$6 per TB a month']);
 		expect(q(a.document, 'ul[aria-label="Included in Storage"]').children).toHaveLength(2);
 	});
 
@@ -200,12 +200,12 @@ describe('ComparisonTable options', () => {
 			rowHeader: 'Plan',
 			showRowHeader: true,
 			columns: ['Storage', 'Smallest bill'],
-			rows: [{ label: 'Free', values: ['25 GB', '$0'] }],
+			rows: [{ label: 'Vault', values: ['2 TB', '$180'] }],
 			secondary: [1]
 		});
 		expect(a.violations).toEqual([]);
 		expect(text(q(a.document, 'thead th'))).toBe('Plan');
-		expect(all(a.document, '.hs').map(text)).toEqual(['Smallest bill', '$0']);
+		expect(all(a.document, '.hs').map(text)).toEqual(['Smallest bill', '$180']);
 	});
 });
 

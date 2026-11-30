@@ -9,17 +9,27 @@ until the release gates below are met.
 Pay-as-you-go storage and excess downloads are billed monthly in arrears. There is no free
 storage tier, and an account needs a paid plan or an initial payment before any upload.
 
-Founding Storage Blocks reserve fixed capacity. Configure each one-, two-, or three-year term
-with its approved upfront amount and a distinct recurring licensed Stripe Price. The one-year
-term is the default choice. An offer counts against the Founding cap when reserved at Checkout
-and after sale. Capacity is available only after collection for the licensed period.
+The approved catalog can contain any mix of metered and fixed-capacity plans. A metered plan
+has a monthly price per TB and a monthly minimum. A fixed plan has a monthly list price for
+its capacity and one or more configured terms. Fixed terms may be monthly, one year, two years
+or three years. Each term is paid up front and maps to its own recurring licensed Stripe Price.
 
-The release reads the approved commercial catalog from `KOFRA_BILLING_CATALOG` and Stripe
-Price IDs for its offers from `STRIPE_PRICE_IDS`. Set a different recurring amount for each
-term. An optional first-term amount must match a one-use Stripe coupon scoped to that offer's
-base product. Rates, accepted discounts, and allowances
-must be approved before a catalog can be supplied. Prices and terms are versioned, and a new
-price must preserve purchases made under an earlier offer.
+Each term can discount its list price in basis points. An optional first-term-only discount is
+applied on top of the term discount and must match a Stripe coupon that applies once to the base
+product. Renewal uses the term price without the first-term discount. A Founders cap applies
+to each configured plan across all its terms. Active subscriptions and open Checkout
+reservations use slots. A confirmed end releases a slot for another workspace.
+
+The release reads `KOFRA_BILLING_CATALOG`. Each entry in `PLANS` supplies `id`, `label`,
+`monthly_cents`, and its `terms`. Fixed plans supply `capacity_tb` and may supply `founders_cap`.
+Metered plans supply `minimum_monthly_cents` and use one monthly term. A term supplies `months`
+and may supply `discount_bps` and a `first_term` object with `discount_bps` and `coupon_id`.
+The catalog also supplies `PRICE_EXTRA_PER_GB` and `DOWNLOAD_MULTIPLE`.
+
+Provide `STRIPE_PRICE_<PLAN>_<MONTHS>M` and the matching tax-inclusive variant in
+`STRIPE_PRICE_IDS`. Metered plans also require `STRIPE_METER_PLAN_<PLAN>`. The one-year fixed term is
+the default picker choice. Each Checkout stores its quote so a later catalog change leaves
+prior purchases on their agreed rate.
 
 ## Checkout and provisioning
 
@@ -30,7 +40,7 @@ price must preserve purchases made under an earlier offer.
   Use the Portal for payment methods and invoices. Apply plan changes and cancellation in the
   console so they follow the committed base term and capacity limits.
 - For pay-as-you-go, create the subscription in hosted Checkout with the storage meter and
-  monthly download overage meter. For fixed blocks, Checkout starts the licensed base
+  monthly download overage meter. For longer fixed blocks, Checkout starts the licensed base
   in flexible billing mode. After the first invoice is paid, attach the monthly overage item
   idempotently to that subscription. Stripe Checkout currently requires aligned intervals when
   creating a subscription. Use the overage item's monthly period boundaries for downloads, including
@@ -40,7 +50,9 @@ price must preserve purchases made under an earlier offer.
   durably by event ID before acknowledging it. Treat `checkout.session.completed` as a signal to
   reconcile the server-created session and its workspace mapping. In every case verify the active
   subscription, matching customer, approved prices, and ready subscription items. Blocks require a collected base invoice. Metered plans require a completed session, a saved
-  payment method, and a verified first payment before allowing uploads. The Checkout return page shows the status while confirmation is pending.
+  payment method, and a verified first payment before allowing uploads. The API denies requests
+  for a new upload-capable key without verified payment. The S3 data plane must also enforce
+  payment per request before activation. The Checkout return page shows the status while confirmation is pending.
 - On `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`, and
   `customer.subscription.deleted`, fetch the current Stripe state for the mapped subscription.
   Serialize changes per workspace and apply each entitlement transition idempotently so duplicate
