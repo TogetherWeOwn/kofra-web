@@ -52,8 +52,8 @@ export const CONSOLE_ORIGIN = 'https://console.kofra.app';
 export const SIGN_IN_URL = `${CONSOLE_ORIGIN}/sign-in`;
 export const SIGN_UP_URL = `${CONSOLE_ORIGIN}/sign-up`;
 
-/** The public status page (served by a separate service). */
-export const STATUS_URL = 'https://status.kofra.app';
+/** The public status page on the marketing site. */
+export const STATUS_URL = '/status';
 
 /** The launch status for llms.txt, or '' once accounts are open and prices final. */
 export const LLMS_STATUS = SIGNUP_OPEN

@@ -92,11 +92,18 @@ with the sitemap line.
 | Variable            | On                                                                                                                                                                                 |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `KOFRA_SIGNUP_OPEN` | The main call to action, the plan buttons and the footer link the console sign-up (`https://console.kofra.app/sign-up`) instead of `/early-access`; the early-access wording goes. |
-| `KOFRA_STATUS_LIVE` | The footer links the status page (`https://status.kofra.app`).                                                                                                                     |
+| `KOFRA_STATUS_LIVE` | The marketing site serves `/status` and links it in the footer.                                                                                                                    |
 
 "Sign in" (`https://console.kofra.app/sign-in`) is linked in every build. CI builds the site once
 with both switches on and checks the result (`scripts/check-launch.mjs`). Turn `KOFRA_SIGNUP_OPEN` on only once the console
-serves `/sign-up`, and `KOFRA_STATUS_LIVE` only once the status page answers.
+serves `/sign-up`. Verify the status page on staging before setting `KOFRA_STATUS_LIVE=true`
+for a public build.
+
+The site Worker reads `KOFRA_SERVICE_STATUS` at request time. Set it to a JSON object with
+`updatedAt` (UTC, in `YYYY-MM-DDTHH:MM:SSZ` format) and one state each for `uploads`,
+`downloads`, `console` and `billing`. The states are `operational`, `degraded`, `unavailable`
+and `maintenance`. Publish a new timestamp and all four states after checking the services.
+If the setting is missing or invalid, the page shows each service as unknown.
 
 ## Development
 

@@ -47,7 +47,7 @@ describe('launch switches, default build', () => {
 	});
 
 	it('does not link the status page until it is live', () => {
-		expect(STATUS_URL).toBe('https://status.kofra.app');
+		expect(STATUS_URL).toBe('/status');
 		expect(links.some((l) => l.href === STATUS_URL)).toBe(false);
 	});
 
