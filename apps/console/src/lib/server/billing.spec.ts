@@ -23,13 +23,20 @@ describe('live billing transport', () => {
 			.mockResolvedValueOnce(Response.json({ status: 'none' }))
 			.mockResolvedValueOnce(Response.json({ url: 'https://checkout.stripe.com/test' }));
 		expect(await getBilling(fetch)).toEqual({ status: 'none' });
-		expect(await openBilling(fetch, 'checkout', 'block_10_annual')).toBe(
+		const selection = {
+			plan: 'block_10_annual',
+			auto_renew_consent: true,
+			terms_revision: 'a'.repeat(64),
+			start_now: false,
+			tax_region: 'UK'
+		};
+		expect(await openBilling(fetch, 'checkout', selection)).toBe(
 			'https://checkout.stripe.com/test'
 		);
 		expect(fetch.mock.calls[0]?.[0]).toBe('/billing/v1/state');
 		expect(fetch.mock.calls[1]).toEqual([
 			'/billing/v1/checkout',
-			expect.objectContaining({ method: 'POST', body: '{"plan":"block_10_annual"}' })
+			expect.objectContaining({ method: 'POST', body: JSON.stringify(selection) })
 		]);
 	});
 

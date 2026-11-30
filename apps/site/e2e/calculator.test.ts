@@ -3,7 +3,9 @@ import { expect, test } from '@playwright/test';
 test('compares monthly bills and refreshes estimates as usage changes', async ({ page }) => {
 	await page.goto('/pricing');
 	await page.locator('main').getByRole('link', { name: 'Savings calculator' }).click();
-	await expect(page.getByText('Example prices and plans.', { exact: false })).toBeVisible();
+	await expect(
+		page.getByText('Public list prices as of 2026-11-30', { exact: false })
+	).toBeVisible();
 	const storage = page.getByLabel('Average storage (TB)');
 	const downloads = page.getByLabel('Downloads (GB)');
 	const total = page.getByLabel('Kofra S3 · Storage plan');

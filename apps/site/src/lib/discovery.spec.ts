@@ -62,13 +62,13 @@ describe('structured data', () => {
 		});
 	}
 
-	it('publishes no price as structured data while prices are examples', () => {
-		expect(PRICES_FINAL).toBe(false);
-		for (const path of ['/pricing', '/calculator']) {
-			const graph = JSON.stringify(graphFor(pageFor(path)!));
-			expect(graph, path).not.toMatch(/"Product"|"Offer"|"price"/);
-			expect(graph, path).not.toContain('legalName');
-		}
+	it('publishes approved pricing without placeholder legal details', () => {
+		expect(PRICES_FINAL).toBe(true);
+		const pricing = JSON.stringify(graphFor(pageFor('/pricing')!));
+		expect(pricing).toContain('"Offer"');
+		expect(pricing).not.toContain('legalName');
+		const calculator = JSON.stringify(graphFor(pageFor('/calculator')!));
+		expect(calculator).not.toMatch(/"Product"|"Offer"|"price"/);
 	});
 
 	it('builds a valid Product once prices are final', () => {

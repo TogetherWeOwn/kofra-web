@@ -26,11 +26,8 @@ export const ORGANISATION_FACTS: { legalName?: string; email?: string; address?:
 /** Title for <title>: the page name, then the brand. */
 export const pageTitle = (name: string) => `${name} | ${SITE.name}`;
 
-/**
- * Prices on the site are examples until the owner sets real ones. While false, no price is
- * published as structured data (no schema.org Product or Offer), only as labelled page text.
- */
-export const PRICES_FINAL = false;
+/** The approved rates are published while early access remains independently gated. */
+export const PRICES_FINAL = true;
 
 /* ---------------- Launch switches and other Kofra hosts ---------------- */
 
@@ -56,21 +53,9 @@ export const SIGN_UP_URL = `${CONSOLE_ORIGIN}/sign-up`;
 export const STATUS_URL = 'https://status.kofra.app';
 
 /** The launch status for llms.txt, or '' once accounts are open and prices final. */
-export const LLMS_STATUS = SIGNUP_OPEN
-	? PRICES_FINAL
-		? ''
-		: 'The prices shown are examples.'
-	: PRICES_FINAL
-		? 'It is in early access: not yet open for sign-ups.'
-		: 'It is in early access: not yet open for sign-ups, and the prices shown are examples.';
+export const LLMS_STATUS = SIGNUP_OPEN ? '' : 'It is in early access: not yet open for sign-ups.';
 
-/** The footer's one-line status: early access and example prices, until each is switched off. */
-export const STATUS_NOTE = [
-	!SIGNUP_OPEN && 'Kofra is in early access.',
-	!PRICES_FINAL && 'Prices shown are examples.'
-]
-	.filter(Boolean)
-	.join(' ');
+export const STATUS_NOTE = SIGNUP_OPEN ? '' : 'Kofra is in early access.';
 
 /** Whether the early-access form is shown (build time; the endpoints check again at run time). */
 export const WAITLIST: boolean = __KOFRA_WAITLIST__;

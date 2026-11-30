@@ -1,11 +1,10 @@
 <script lang="ts">
 	import Check from '@lucide/svelte/icons/check';
-	import { Callout, ComparisonTable, FAQ, Link, PricingTable } from '@kofra/ui';
+	import { ComparisonTable, FAQ, Link, PricingTable } from '@kofra/ui';
 	import PageHead from '#lib/components/PageHead.svelte';
 	import {
 		COMPARE,
 		EXAMPLE_BILL,
-		EXAMPLE_NOTE,
 		FAQ_PRICING,
 		FOUNDING_BLOCKS,
 		PLANS,
@@ -13,14 +12,9 @@
 	} from '#lib/content.js';
 	import { CALCULATOR } from '#lib/pages/calculator.js';
 	import { PRICING } from '#lib/pages/pricing.js';
-	import { PRICES_FINAL } from '#lib/site.js';
 </script>
 
-<PageHead heading={PRICING.heading} lead={PRICING.lead}>
-	{#if !PRICES_FINAL}
-		<Callout tone="info"><p>{EXAMPLE_NOTE}</p></Callout>
-	{/if}
-</PageHead>
+<PageHead heading={PRICING.heading} lead={PRICING.lead} />
 
 <section class="sec sec-tight" aria-label="Plans">
 	<div class="wrap">
@@ -33,9 +27,6 @@
 	<div class="wrap">
 		<h2 id="blocks-h" class="h2-sm">{FOUNDING_BLOCKS.heading}</h2>
 		<p>{FOUNDING_BLOCKS.lead} {FOUNDING_BLOCKS.availability}</p>
-		{#if !PRICES_FINAL}
-			<p><strong>Example prices</strong></p>
-		{/if}
 		<ComparisonTable
 			label="Vault prices and download allowances"
 			rowHeader={FOUNDING_BLOCKS.rowHeader}

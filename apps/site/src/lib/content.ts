@@ -17,15 +17,8 @@ import ScrollText from '@lucide/svelte/icons/scroll-text';
 import ShieldCheck from '@lucide/svelte/icons/shield-check';
 import Smartphone from '@lucide/svelte/icons/smartphone';
 import Terminal from '@lucide/svelte/icons/terminal';
-import { GB_PER_TB, PRICE } from '#lib/pricing-config.js';
-import {
-	PRICES_FINAL,
-	SIGN_IN_URL,
-	SIGN_UP_URL,
-	SIGNUP_OPEN,
-	STATUS_LIVE,
-	STATUS_URL
-} from '#lib/site.js';
+import { GB_PER_TB, PLANS_CONFIG, PRICE } from '#lib/pricing-config.js';
+import { SIGN_IN_URL, SIGN_UP_URL, SIGNUP_OPEN, STATUS_LIVE, STATUS_URL } from '#lib/site.js';
 
 /** The S3 endpoint every example uses. */
 export const ENDPOINT = 'https://s3.kofra.io';
@@ -61,13 +54,6 @@ export const EARLY_ACCESS = '/early-access';
 export const PRIMARY_CTA: NavItem = SIGNUP_OPEN
 	? { label: 'Create account', href: SIGN_UP_URL }
 	: { label: 'Get early access', href: EARLY_ACCESS };
-
-/** Shown next to every price until the owner sets real prices. */
-export const EXAMPLE_NOTE = PRICES_FINAL
-	? ''
-	: SIGNUP_OPEN
-		? 'Example prices and plans. They are not an offer and may change.'
-		: 'Example prices and plans. They are not an offer and may change before Kofra opens for sign-ups.';
 
 export const NAV: NavItem[] = [
 	{ label: 'Product', href: '/' },
@@ -118,7 +104,7 @@ export const FOOTER: FooterColumn[] = [
 	}
 ];
 
-/* ---------------- Prices (examples) ---------------- */
+/* ---------------- Prices ---------------- */
 
 const blockPrice = new Intl.NumberFormat('en-US', {
 	style: 'currency',
@@ -133,13 +119,13 @@ export const FOUNDING_BLOCKS = {
 	availability: 'Founding Storage Blocks are planned for a future release.',
 	rowHeader: 'Vault capacity',
 	columns: ['Monthly price', 'Annual price', 'Downloads included each month'],
-	rows: [10, 25, 50].map((tb) => {
+	rows: PLANS_CONFIG.FOUNDING_BLOCK_SIZES_TB.map((tb) => {
 		const monthly = tb * PRICE.perTB;
 		return {
 			label: `${tb} TB`,
 			values: [
 				blockPrice.format(monthly),
-				blockPrice.format(monthly * 10),
+				blockPrice.format(monthly * PLANS_CONFIG.FOUNDING_ANNUAL_MONTHS),
 				`${tb * PRICE.downloadMultiple} TB`
 			]
 		};
@@ -153,12 +139,12 @@ export const PLANS: Plan[] = [
 		id: 'free',
 		name: 'Free',
 		price: '$0',
-		unit: 'up to 25 GB',
+		unit: `up to ${PLANS_CONFIG.FREE_STORAGE_GB} GB`,
 		blurb: 'Try Kofra with real files. No card needed.',
 		cta,
 		features: [
-			'25 GB of storage',
-			'75 GB of downloads a month',
+			`${PLANS_CONFIG.FREE_STORAGE_GB} GB of storage`,
+			`${PLANS_CONFIG.FREE_DOWNLOAD_GB} GB of downloads a month`,
 			'One member',
 			'30-day trash and versions (planned for launch)',
 			'Community support'
@@ -202,7 +188,7 @@ export const COMPARE: CompareRow[] = [
 	{
 		label: 'Storage price',
 		values: [
-			'Included up to 25 GB',
+			`Included up to ${PLANS_CONFIG.FREE_STORAGE_GB} GB`,
 			`$${PRICE.perTB} per TB a month`,
 			`$${PRICE.teamPerTB} per TB a month`
 		]
@@ -210,7 +196,7 @@ export const COMPARE: CompareRow[] = [
 	{
 		label: 'Downloads (egress)',
 		values: [
-			'75 GB a month',
+			`${PLANS_CONFIG.FREE_DOWNLOAD_GB} GB a month`,
 			`Free up to ${PRICE.downloadMultiple}× stored`,
 			`Free up to ${PRICE.downloadMultiple}× stored`
 		]
@@ -241,7 +227,10 @@ export const COMPARE: CompareRow[] = [
 
 /** Plan summary on the home page: [plan, storage, downloads, API requests, smallest bill]. */
 export const PLAN_SUMMARY: CompareRow[] = [
-	{ label: 'Free', values: ['25 GB included', '75 GB a month', 'No charge', '$0'] },
+	{
+		label: 'Free',
+		values: ['25 GB included', `${PLANS_CONFIG.FREE_DOWNLOAD_GB} GB a month`, 'No charge', '$0']
+	},
 	{
 		label: 'Storage',
 		values: [
@@ -448,11 +437,11 @@ export const FAQ_GENERAL: FaqItem[] = [
 export const FAQ_PRICING: FaqItem[] = [
 	{
 		q: 'How is storage billed?',
-		a: `On Storage and Team, Kofra records how much you store each day and bills the monthly average at your plan’s price per TB. On Storage, 2.4 TB comes to $${(2.4 * PRICE.perTB).toFixed(2)} for the month${PRICES_FINAL ? '' : ' (example price)'}.`
+		a: `On Storage and Team, Kofra records how much you store each day and bills the monthly average at your plan’s price per TB. On Storage, 2.4 TB comes to $${(2.4 * PRICE.perTB).toFixed(2)} for the month.`
 	},
 	{
 		q: 'Do downloads or API requests cost extra?',
-		a: `API requests are included. Storage and Team include downloads up to ${PRICE.downloadMultiple}× your average storage each month. The planned allowance for Founding Storage Blocks is ${PRICE.downloadMultiple}× your vault capacity each month. Extra downloads cost $${PRICE.extraPerGB} per GB on these paid plans${PRICES_FINAL ? '' : ' (example price)'}.`
+		a: `API requests are included. Storage and Team include downloads up to ${PRICE.downloadMultiple}× your average storage each month. The planned allowance for Founding Storage Blocks is ${PRICE.downloadMultiple}× your vault capacity each month. Extra downloads cost $${PRICE.extraPerGB} per GB on these paid plans.`
 	},
 	{
 		q: 'Is there a minimum storage duration?',

@@ -3,15 +3,7 @@
 	import { Button, ComparisonTable, FAQ, FeatureGrid, Link, ToolBadges } from '@kofra/ui';
 	import ConsoleShot from '#lib/components/ConsoleShot.svelte';
 	import ToolExamples from '#lib/components/ToolExamples.svelte';
-	import {
-		EXAMPLE_NOTE,
-		FAQ_HOME,
-		FEATURES,
-		PLAN_SUMMARY,
-		PRIMARY_CTA,
-		SECURITY,
-		TOOLS
-	} from '#lib/content.js';
+	import { FAQ_HOME, FEATURES, PLAN_SUMMARY, PRIMARY_CTA, SECURITY, TOOLS } from '#lib/content.js';
 	import { HOME } from '#lib/pages/home.js';
 </script>
 
@@ -77,7 +69,7 @@
 	<div class="wrap">
 		<div class="sec-head">
 			<h2 id="price-h">{HOME.pricing.heading}</h2>
-			<p>{HOME.pricing.lead} {EXAMPLE_NOTE}</p>
+			<p>{HOME.pricing.lead}</p>
 		</div>
 		<ComparisonTable
 			label="Plan summary"

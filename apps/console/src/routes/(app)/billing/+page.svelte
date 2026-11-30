@@ -1,13 +1,19 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import Csrf from '#lib/components/account/Csrf.svelte';
 	import CreditCard from '@lucide/svelte/icons/credit-card';
 	import Notice from '#lib/components/Notice.svelte';
 	import ProblemNotice from '#lib/components/ProblemNotice.svelte';
-	import { bytes, count } from '#lib/format.js';
+	import { bytes, count, date } from '#lib/format.js';
 
 	let { data, form } = $props();
 	const l = $derived(data.limits);
 	const live = $derived(data.live);
+	let selectedPlan = $state('');
+	let region = $state('');
+	const option = $derived(live?.options.find((entry) => entry.id === selectedPlan));
+	const inclusive = $derived(live?.pricing.tax_inclusive_regions.includes(region));
+	const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 </script>
 
 <svelte:head>
@@ -24,6 +30,11 @@
 
 {#if form?.problem}<ProblemNotice problem={form.problem} />{/if}
 {#if live}
+	{#if form?.received}
+		<Notice tone="info" title="Request received" live>
+			<p>Refresh Billing to check the subscription status.</p>
+		</Notice>
+	{/if}
 	{#if data.checkout === 'done' && live.status !== 'active'}
 		<Notice tone="info" title="Checkout returned" live>
 			<p>Stripe is confirming your subscription. Refresh this page to check its status.</p>
@@ -40,17 +51,78 @@
 				<form method="POST" action="?/checkout" aria-labelledby="live-plan-h">
 					<Csrf />
 					<label for="plan">Choose a plan</label>
-					<select id="plan" name="plan" required>
+					<select id="plan" name="plan" bind:value={selectedPlan} required>
 						<option value="">Select a plan</option>
 						{#each live.options as plan (plan.id)}
-							<option value={plan.id}>{plan.label}</option>
+							<option value={plan.id}>
+								{plan.label} — {dollars.format(plan.amount)} per {plan.capacity_tb
+									? ''
+									: 'TB per '}{plan.interval}
+							</option>
 						{/each}
 					</select>
-					<button class="btn-plain" type="submit">Continue to Checkout</button>
+					<input type="hidden" name="terms_revision" value={live.terms.revision} />
+					<label for="tax-region">Where are you billed?</label>
+					<select id="tax-region" name="tax_region" bind:value={region} required>
+						<option value="">Select a billing region</option>
+						<option value="EU">European Union</option>
+						<option value="UK">United Kingdom</option>
+						<option value="other">Elsewhere</option>
+					</select>
+					<p>
+						{#if option?.capacity_tb}
+							Your block includes {option.downloads_tb} TB of downloads each month.
+						{:else}
+							Pay-as-you-go plans have a {dollars.format(live.pricing.minimum_monthly)} monthly minimum
+							and include downloads up to {live.pricing.download_multiple}× average storage.
+						{/if}
+						Extra downloads cost {dollars.format(live.pricing.extra_per_gb)} per GB.
+					</p>
+					<p>
+						{#if inclusive}Stripe Checkout displays prices with VAT included.{/if}
+						Stripe shows the full total with tax before you pay. Cancel any time in Billing.
+					</p>
+					<p>
+						Your first payment has a {live.pricing.refund_window_days}-day refund window.
+						<a href={resolve('/(app)/billing/terms')}>Read the refund and withdrawal terms</a>.
+					</p>
+					<fieldset class="consents">
+						<legend>Subscription consent</legend>
+						<label>
+							<input type="checkbox" name="renewal" value="yes" required />
+							I agree that this subscription renews automatically at the price and interval shown, unless
+							I cancel in Billing.
+						</label>
+						{#if inclusive}
+							<label>
+								<input type="checkbox" name="start_now" value="yes" />
+								I request that service starts during the withdrawal period.
+							</label>
+						{/if}
+					</fieldset>
+					<button class="btn-plain" type="submit">Subscribe and pay</button>
 				</form>
 			{:else if live.checkout_unavailable && !live.plan}
 				<p class="muted">Checkout opens when workspace usage and storage limits are available.</p>
 			{/if}
+			{#if live.actions.ends_at}
+				<p>
+					Your subscription ends on {date(new Date(live.actions.ends_at * 1000).toISOString())}.
+				</p>
+			{:else if live.actions.pending}<p>We received your subscription request.</p>{/if}
+			{#if live.actions.cancel}
+				<form method="POST" action="?/cancel" aria-label="Cancel subscription">
+					<Csrf />
+					<button class="btn-plain" type="submit">Cancel subscription</button>
+				</form>
+			{/if}
+			{#if live.actions.withdraw}
+				<form method="POST" action="?/withdraw" aria-label="Withdraw from contract">
+					<Csrf />
+					<button class="btn-plain" type="submit">Withdraw from contract</button>
+				</form>
+			{/if}
+			<p><a href={resolve('/(app)/billing/terms')}>Refund and cancellation terms</a></p>
 		</section>
 		<section class="card pad" aria-labelledby="live-pay-h">
 			<h2 id="live-pay-h">Payment details</h2>
@@ -148,6 +220,11 @@
 {/if}
 
 <style>
+	.consents {
+		display: grid;
+		gap: var(--space-2);
+		margin-block: var(--space-3);
+	}
 	select {
 		display: block;
 		min-height: 3rem;

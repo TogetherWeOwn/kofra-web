@@ -27,7 +27,7 @@ import { PRICING } from '#lib/pages/pricing.js';
 import { RCLONE, RCLONE_BLOCKS } from '#lib/pages/rclone.js';
 import { S3, S3_BLOCKS } from '#lib/pages/s3.js';
 import { WEBDAV, WEBDAV_BLOCKS } from '#lib/pages/webdav.js';
-import { PRICES_FINAL, SIGNUP_OPEN, SITE, pageTitle } from '#lib/site.js';
+import { SIGNUP_OPEN, SITE, pageTitle } from '#lib/site.js';
 
 export type PageKind = 'home' | 'page' | 'docs' | 'legal';
 export type LlmsSection = 'Docs' | 'Product' | 'Optional';
@@ -70,7 +70,7 @@ export const PAGES: PageEntry[] = [
 		kind: 'page',
 		llms: {
 			section: 'Product',
-			note: `pay-as-you-go plans and planned ${FOUNDING_BLOCKS.heading} (${FOUNDING_BLOCKS.rows.map((row) => row.label).join(', ')} monthly and annual backup vaults)${PRICES_FINAL ? '' : '. Example prices'}`
+			note: `pay-as-you-go plans and planned ${FOUNDING_BLOCKS.heading} (${FOUNDING_BLOCKS.rows.map((row) => row.label).join(', ')} monthly and annual backup vaults)`
 		},
 		markdown: pricingMarkdown
 	},

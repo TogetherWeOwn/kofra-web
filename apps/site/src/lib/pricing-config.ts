@@ -1,11 +1,18 @@
-// Public monthly rates in USD. Kofra prices are examples until PRICES_FINAL is set.
+import type defaults from '../../../../packages/billing-policy/defaults.json';
+
+declare const __KOFRA_BILLING_DEFAULTS__: typeof defaults;
+
+export const PLANS_CONFIG: typeof defaults = __KOFRA_BILLING_DEFAULTS__;
+
 export const PRICE = {
-	perTB: 6,
-	teamPerTB: 9,
-	extraPerGB: 0.01,
-	downloadMultiple: 3,
-	minimumMonthly: 1
-} as const;
+	perTB: PLANS_CONFIG.PRICE_STORAGE_PER_TB,
+	teamPerTB: PLANS_CONFIG.PRICE_TEAM_PER_TB,
+	extraPerGB: PLANS_CONFIG.PRICE_EXTRA_PER_GB,
+	downloadMultiple: PLANS_CONFIG.DOWNLOAD_MULTIPLE,
+	minimumMonthly: PLANS_CONFIG.MINIMUM_MONTHLY
+};
+
+export const COMPARISON_PRICE_LABEL = `Public list prices as of ${PLANS_CONFIG.COMPARISON_PRICES_CHECKED_ON}, from each provider's pricing page`;
 
 export const GB_PER_TB = 1000;
 const GIB_PER_TIB = 1024;
@@ -26,7 +33,7 @@ type AwsPricing = {
 
 export const COMPETITOR_PRICES = {
 	aws: {
-		name: 'AWS S3 Standard',
+		name: 'AWS S3 Standard (US region)',
 		source: 'https://aws.amazon.com/s3/pricing/',
 		decimalGBPerBillingGB: DECIMAL_GB_PER_GIB,
 		freeDownloadGB: 100,

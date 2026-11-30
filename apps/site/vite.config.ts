@@ -2,6 +2,23 @@ import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
+import defaults from '../../packages/billing-policy/defaults.json' with { type: 'json' };
+
+const overrides = JSON.parse(process.env.KOFRA_BILLING_OVERRIDES ?? '{}') as Record<
+	string,
+	unknown
+>;
+const billingDefaults = { ...defaults };
+for (const key of Object.keys(defaults) as (keyof typeof defaults)[]) {
+	const value = overrides[key];
+	if (value === undefined) continue;
+	if (
+		(Array.isArray(defaults[key]) && !Array.isArray(value)) ||
+		typeof defaults[key] !== typeof value
+	)
+		throw new Error(`Invalid billing setting ${key}`);
+	Object.assign(billingDefaults, { [key]: value });
+}
 
 /** wrangler.jsonc vars (full-line // comments only, no trailing commas). */
 const vars: Record<string, string> =
@@ -23,6 +40,7 @@ export default defineConfig({
 		})
 	],
 	define: {
+		__KOFRA_BILLING_DEFAULTS__: JSON.stringify(billingDefaults),
 		// See src/lib/site.ts: indexing is off unless the build sets KOFRA_INDEXABLE=true.
 		__KOFRA_INDEXABLE__: JSON.stringify(process.env.KOFRA_INDEXABLE === 'true'),
 		// See src/lib/site.ts: the launch switches. Both off unless the build sets them to true.

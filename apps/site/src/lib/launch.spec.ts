@@ -51,8 +51,8 @@ describe('launch switches, default build', () => {
 		expect(links.some((l) => l.href === STATUS_URL)).toBe(false);
 	});
 
-	it('says early access and example prices in the footer', () => {
-		expect(STATUS_NOTE).toBe('Kofra is in early access. Prices shown are examples.');
+	it('says early access in the footer', () => {
+		expect(STATUS_NOTE).toBe('Kofra is in early access.');
 	});
 });
 

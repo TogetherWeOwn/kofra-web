@@ -69,7 +69,7 @@ export async function handleLive(
 		event.route?.id?.startsWith('/(auth)') ||
 		accountPage ||
 		path === '/tokens/new' ||
-		(path === '/billing' && cfg.liveBilling) ||
+		((path === '/billing' || path === '/billing/terms') && cfg.liveBilling) ||
 		path === '/__fake/last-token';
 	const finish = (response: Response, resolved = false) => {
 		// Redirects and service binding responses may have immutable headers.

@@ -1,5 +1,11 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { BillingError, getBilling, openBilling } from '#lib/server/billing.js';
+import {
+	BillingError,
+	type CheckoutSelection,
+	getBilling,
+	openBilling,
+	requestBillingAction
+} from '#lib/server/billing.js';
 import { loadFailed } from '#lib/server/api.js';
 import { createCheckoutSession, createPortalSession, StripeError } from '#lib/server/stripe.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -52,10 +58,14 @@ function stripeFailed(err: unknown) {
 	});
 }
 
-async function liveAction(locals: App.Locals, operation: 'checkout' | 'portal', plan?: string) {
+async function liveAction(
+	locals: App.Locals,
+	operation: 'checkout' | 'portal',
+	selection?: CheckoutSelection
+) {
 	let target: string;
 	try {
-		target = await openBilling(locals.apiFetch!, operation, plan);
+		target = await openBilling(locals.apiFetch!, operation, selection);
 	} catch (err) {
 		if (!(err instanceof BillingError)) throw err;
 		return fail(err.status === 409 ? 409 : 503, {
@@ -71,14 +81,51 @@ async function liveAction(locals: App.Locals, operation: 'checkout' | 'portal', 
 	redirect(303, target);
 }
 
+async function customerAction(locals: App.Locals, action: 'cancel' | 'withdraw') {
+	noBilling(locals);
+	if (locals.mode !== 'live' || !locals.apiFetch)
+		error(404, { message: 'Billing is unavailable.' });
+	try {
+		await requestBillingAction(locals.apiFetch, action);
+	} catch (err) {
+		if (!(err instanceof BillingError)) throw err;
+		return fail(err.status === 409 ? 409 : 503, {
+			problem: { message: 'The request could not be recorded.' }
+		});
+	}
+	return { received: true };
+}
+
 export const actions: Actions = {
+	cancel: ({ locals }) => customerAction(locals, 'cancel'),
+	withdraw: ({ locals }) => customerAction(locals, 'withdraw'),
 	checkout: async ({ locals, url, request }) => {
 		noBilling(locals);
 		if (locals.mode === 'live') {
-			const plan = (await request.formData()).get('plan');
-			if (typeof plan !== 'string' || plan.length > 40)
-				return fail(400, { problem: { message: 'Choose a billing plan.' } });
-			return liveAction(locals, 'checkout', plan);
+			const fields = await request.formData();
+			const plan = fields.get('plan');
+			const revision = fields.get('terms_revision');
+			const region = fields.get('tax_region');
+			if (
+				typeof plan !== 'string' ||
+				!plan.length ||
+				plan.length > 40 ||
+				typeof revision !== 'string' ||
+				!/^[0-9a-f]{64}$/.test(revision) ||
+				typeof region !== 'string' ||
+				!['EU', 'UK', 'other'].includes(region) ||
+				fields.get('renewal') !== 'yes'
+			)
+				return fail(400, {
+					problem: { message: 'Choose a plan and confirm renewal before continuing.' }
+				});
+			return liveAction(locals, 'checkout', {
+				plan,
+				terms_revision: revision,
+				tax_region: region,
+				auto_renew_consent: true,
+				start_now: fields.get('start_now') === 'yes'
+			});
 		}
 		const b = locals.billing;
 		if (!b.enabled || !b.secretKey || !b.priceId)

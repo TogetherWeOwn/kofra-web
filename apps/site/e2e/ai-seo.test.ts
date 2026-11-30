@@ -72,13 +72,13 @@ for (const path of PAGES) {
 	});
 }
 
-test('Founding Storage Blocks show example prices without purchase links', async ({
+test('Founding Storage Blocks show approved prices without purchase links', async ({
 	page,
 	request
 }) => {
 	await page.goto('/pricing');
 	const blocks = page.getByRole('region', { name: 'Founding Storage Blocks', exact: true });
-	await expect(blocks.getByText('Example prices', { exact: true })).toBeVisible();
+	await expect(blocks.getByText('Example prices', { exact: true })).toHaveCount(0);
 	await expect(blocks.getByRole('link').or(blocks.getByRole('button'))).toHaveCount(0);
 
 	const rows = [
@@ -101,12 +101,12 @@ test('Founding Storage Blocks show example prices without purchase links', async
 		).toHaveText(row.slice(1));
 	}
 	const md = await (await request.get('/pricing.md')).text();
-	expect(md).toContain('**Example prices**');
+	expect(md).not.toContain('**Example prices**');
 	for (const row of rows) expect(md).toContain(`| ${row.join(' | ')} |`);
 
 	const llms = await (await request.get('/llms.txt')).text();
 	expect(llms).toContain(
-		'Founding Storage Blocks (10 TB, 25 TB, 50 TB monthly and annual backup vaults). Example prices'
+		'Founding Storage Blocks (10 TB, 25 TB, 50 TB monthly and annual backup vaults)'
 	);
 });
 

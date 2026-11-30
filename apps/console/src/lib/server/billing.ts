@@ -6,11 +6,44 @@ export interface BillingState {
 	checkout: boolean;
 	checkout_unavailable: boolean;
 	portal: boolean;
-	options: { id: string; label: string }[];
+	options: {
+		id: string;
+		label: string;
+		amount: number;
+		interval: 'month' | 'year';
+		capacity_tb: number | null;
+		downloads_tb: number | null;
+	}[];
+	terms: {
+		revision: string;
+		seller_legal_name: string;
+		seller_address: string;
+		support_email: string;
+		clauses: { title: string; text: string }[];
+	};
+	pricing: {
+		minimum_monthly: number;
+		download_multiple: number;
+		extra_per_gb: number;
+		annual_auto_renew: boolean;
+		refund_window_days: number;
+		tax_inclusive_regions: string[];
+		free_storage_gb: number;
+		free_download_gb: number;
+	};
+	actions: { cancel: boolean; withdraw: boolean; pending: boolean; ends_at?: number | null };
 	usage: { stored_bytes: number | null; stored_gb_month: number | null; requests: number | null };
 }
 
 const path = '/billing/v1/';
+export interface CheckoutSelection {
+	plan: string;
+	auto_renew_consent: boolean;
+	terms_revision: string;
+	start_now: boolean;
+	tax_region: string;
+}
+
 type ApiFetch = NonNullable<App.Locals['apiFetch']>;
 const maxWebhookBytes = 1024 * 1024;
 
@@ -36,17 +69,21 @@ export const getBilling = (fetch: ApiFetch) => call<BillingState>(fetch, 'state'
 export async function openBilling(
 	fetch: ApiFetch,
 	operation: 'checkout' | 'portal',
-	plan?: string
+	selection?: CheckoutSelection
 ): Promise<string> {
 	const { url } = await call<{ url: string }>(fetch, operation, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify(plan === undefined ? {} : { plan })
+		body: JSON.stringify(selection ?? {})
 	});
 	const host = operation === 'checkout' ? 'checkout' : 'billing';
 	if (typeof url !== 'string' || !url.startsWith(`https://${host}.stripe.com/`))
 		throw new BillingError(502);
 	return url;
+}
+
+export async function requestBillingAction(fetch: ApiFetch, action: 'cancel' | 'withdraw') {
+	await call<{ received: true }>(fetch, action, { method: 'POST' });
 }
 
 export async function forwardStripeWebhook(api: Upstream, request: Request): Promise<Response> {

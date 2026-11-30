@@ -4,7 +4,6 @@ import { absolutise, cell as escapeCell, toMarkdown, type Block, type Tone } fro
 import {
 	COMPARE,
 	EXAMPLE_BILL,
-	EXAMPLE_NOTE,
 	FAQ_DATA,
 	FAQ_GENERAL,
 	FAQ_HOME,
@@ -36,7 +35,7 @@ import {
 import { HOME } from '#lib/pages/home.js';
 import { FAQ_PAGE, LICENCES, SECURITY_BLOCKS, SECURITY_PAGE } from '#lib/pages/misc.js';
 import { PRICING } from '#lib/pages/pricing.js';
-import { PRICES_FINAL, SITE } from '#lib/site.js';
+import { SITE } from '#lib/site.js';
 
 const O = SITE.origin;
 /** Absolute URL: site paths get the canonical origin, other hosts pass through. */
@@ -78,7 +77,7 @@ export function homeMarkdown(): string {
 					(t) => `### ${t.name} (${t.kind})\n\n${t.blurb}\n\n\`\`\`sh\n${t.code}\n\`\`\``
 				).join('\n\n') +
 				`\n\nFull guides: [documentation](${O}/docs).`,
-			`## ${h.pricing.heading}\n\n${h.pricing.lead} ${EXAMPLE_NOTE}\n\n` +
+			`## ${h.pricing.heading}\n\n${h.pricing.lead}\n\n` +
 				table(
 					['Plan', 'Storage', 'Downloads', 'API requests', 'Smallest bill'],
 					PLAN_SUMMARY.map((r) => [r.label, ...r.values.map(cell)])
@@ -96,7 +95,6 @@ export function pricingMarkdown(): string {
 		PRICING.heading,
 		PRICING.lead,
 		[
-			...(!PRICES_FINAL ? [`> ${EXAMPLE_NOTE}`] : []),
 			`[${CALCULATOR.label}](${O}/calculator)`,
 			'## Plans',
 			PLANS.map(
@@ -105,7 +103,6 @@ export function pricingMarkdown(): string {
 			).join('\n\n'),
 			`## ${FOUNDING_BLOCKS.heading}`,
 			`${FOUNDING_BLOCKS.lead} ${FOUNDING_BLOCKS.availability}`,
-			...(!PRICES_FINAL ? ['**Example prices**'] : []),
 			table(
 				[FOUNDING_BLOCKS.rowHeader, ...FOUNDING_BLOCKS.columns],
 				FOUNDING_BLOCKS.rows.map((r) => [r.label, ...r.values.map(cell)])
