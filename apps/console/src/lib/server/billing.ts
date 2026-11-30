@@ -96,15 +96,39 @@ export async function forwardStripeWebhook(api: Upstream, request: Request): Pro
 	if (length !== null && (!/^\d+$/.test(length) || Number(length) > maxWebhookBytes))
 		return reply(413);
 	try {
+		const reader = request.body.getReader();
+		let bytes = new Uint8Array(4096);
+		let size = 0;
+		try {
+			for (;;) {
+				const chunk = await reader.read();
+				if (chunk.done) break;
+				const next = size + chunk.value.byteLength;
+				if (next > maxWebhookBytes) {
+					void reader.cancel().catch(() => {});
+					return reply(413);
+				}
+				if (next > bytes.byteLength) {
+					const larger = new Uint8Array(
+						Math.min(maxWebhookBytes, Math.max(next, bytes.byteLength * 2))
+					);
+					larger.set(bytes);
+					bytes = larger;
+				}
+				bytes.set(chunk.value, size);
+				size = next;
+			}
+		} finally {
+			reader.releaseLock();
+		}
 		const headers = new Headers({ 'Stripe-Signature': signature });
 		const response = await api.fetch(
 			new Request('https://api.kofra.app/billing/v1/webhook', {
 				method: 'POST',
 				headers,
-				body: request.body,
-				redirect: 'manual',
-				duplex: 'half'
-			} as RequestInit)
+				body: bytes.subarray(0, size),
+				redirect: 'manual'
+			})
 		);
 		return reply([204, 400, 404, 413, 503].includes(response.status) ? response.status : 502);
 	} catch {

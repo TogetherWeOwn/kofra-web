@@ -86,4 +86,19 @@ describe('Stripe webhook forwarding', () => {
 		).toBe(413);
 		expect(api.fetch).not.toHaveBeenCalled();
 	});
+
+	it('refuses oversized bodies with missing or understated lengths before forwarding', async () => {
+		const api = { fetch: vi.fn() };
+		for (const declared of [null, '256']) {
+			const headers = new Headers({ 'Stripe-Signature': 'fixture' });
+			if (declared) headers.set('Content-Length', declared);
+			const request = new Request(ingress, {
+				method: 'POST',
+				headers,
+				body: new Uint8Array(1024 * 1024 + 1)
+			});
+			expect((await forwardStripeWebhook(api, request)).status).toBe(413);
+		}
+		expect(api.fetch).not.toHaveBeenCalled();
+	});
 });
