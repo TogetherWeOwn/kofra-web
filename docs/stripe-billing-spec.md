@@ -23,9 +23,10 @@ coupon that applies once to the base product. Renewals use the term and Founders
 Fixed plans without Founders pricing omit both Founders settings. When configured, the cap is
 shared across the plan’s terms. The console counts spots from active Founders subscriptions.
 The picker labels this count as the spots before Checkout holds. A hold can temporarily
-reserve one of those spots. Checkout checks both active subscriptions and holds atomically. Verified expiration releases a hold
-and a confirmed subscription end releases a sold slot. Stripe keeps the subscribed rate while a Founders plan stays active. Other plans follow the
-approved price-change notice process.
+reserve one of those spots. Checkout reserves a slot atomically against active subscriptions
+and holds across all workspaces. Verified expiration releases a hold and a confirmed
+subscription end releases a sold slot. Stripe keeps the subscribed rate while a Founders
+plan stays active. Other plans follow the approved price-change notice process.
 
 The release reads `KOFRA_BILLING_CATALOG`. Each entry in `PLANS` supplies `id`, `label`,
 `monthly_cents`, and its `terms`. Fixed plans supply `capacity_tb` and may supply `FOUNDERS_LIMIT` and `FOUNDERS_DISCOUNT_PCT`.
@@ -36,9 +37,9 @@ The catalog also supplies `PRICE_EXTRA_PER_GB` and `DOWNLOAD_MULTIPLE`.
 
 Provide `STRIPE_PRICE_<PLAN>_<MONTHS>M` and the matching tax-inclusive variant in
 `STRIPE_PRICE_IDS`. Metered plans also require `STRIPE_METER_PLAN_<PLAN>`. The picker prefers a selectable one-year
-fixed term by default. If that term is unavailable, it uses the first selectable offer.
-Each Checkout stores its quote so a later catalog change leaves
-prior purchases on their agreed rate.
+fixed term by default. Otherwise it uses the first selectable offer from the API.
+If the API offers no selectable plans, the picker leaves the selection empty. Each Checkout
+stores its quote so a later catalog change leaves prior purchases on their agreed rate.
 
 ## Checkout and provisioning
 
