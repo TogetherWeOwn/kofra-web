@@ -1,10 +1,6 @@
-import type defaults from '../../../../packages/billing-policy/defaults.json';
+import defaults from '../../../../packages/billing-policy/defaults.json';
 
-declare const __KOFRA_BILLING_DEFAULTS__: typeof defaults;
-
-export const PLANS_CONFIG: typeof defaults = __KOFRA_BILLING_DEFAULTS__;
-
-export const COMPARISON_PRICE_LABEL = `Public list prices as of ${PLANS_CONFIG.COMPARISON_PRICES_CHECKED_ON}, from each provider's pricing page`;
+export const COMPARISON_PRICE_LABEL = `Public list prices as of ${defaults.COMPARISON_PRICES_CHECKED_ON}, from each provider's pricing page`;
 
 export const GB_PER_TB = 1000;
 const GIB_PER_TIB = 1024;

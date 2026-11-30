@@ -67,7 +67,7 @@ describe('structured data', () => {
 		for (const path of ['/pricing', '/calculator']) {
 			const graph = JSON.stringify(graphFor(pageFor(path)!));
 			expect(graph).not.toMatch(/"Product"|"Offer"|"price"/);
-			expect(graph).not.toContain('legalName');
+			expect(graph).not.toMatch(/\[(?:COMPANY|SELLER|SUPPORT) [A-Z ]+\]/);
 		}
 	});
 

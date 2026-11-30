@@ -10,6 +10,6 @@ export const load: PageServerLoad = async ({ locals }) => {
 		return { terms, crumbs: [{ label: 'Billing', href: '/billing' }, { label: 'Terms' }] };
 	} catch (err) {
 		if (!(err instanceof BillingError)) throw err;
-		error(503, { message: 'Billing terms are unavailable.' });
+		error(err.status === 404 ? 404 : 503, { message: 'Billing terms are unavailable.' });
 	}
 };

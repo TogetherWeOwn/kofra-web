@@ -91,15 +91,17 @@
 						<option value="UK">United Kingdom</option>
 						<option value="other">Elsewhere</option>
 					</select>
-					<p>
-						{#if option?.capacity_tb}
-							Your block includes {option.downloads_tb} TB of downloads each month.
-						{:else}
-							Pay-as-you-go plans have a {dollars.format(live.pricing.minimum_monthly)} monthly minimum
-							and include downloads up to {live.pricing.download_multiple}× average storage.
-						{/if}
-						Extra downloads cost {dollars.format(live.pricing.extra_per_gb)} per GB.
-					</p>
+					{#if option}
+						<p>
+							{#if option.capacity_tb}
+								Your block includes {option.downloads_tb} TB of downloads each month.
+							{:else}
+								Pay-as-you-go plans have a {dollars.format(live.pricing.minimum_monthly)} monthly minimum
+								and include downloads up to {live.pricing.download_multiple}× average storage.
+							{/if}
+							Extra downloads cost {dollars.format(live.pricing.extra_per_gb)} per GB.
+						</p>
+					{/if}
 					<p>
 						{#if inclusive}Stripe Checkout displays prices with VAT included.{/if}
 						Stripe shows the full total with tax before you pay. Cancel any time in Billing.

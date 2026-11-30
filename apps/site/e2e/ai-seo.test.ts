@@ -88,6 +88,7 @@ test('Founding Storage Blocks withhold prices and purchases while the catalog is
 	expect(md).not.toMatch(/[$]\d/);
 	const llms = await (await request.get('/llms.txt')).text();
 	expect(llms).toContain('Founding Storage Blocks');
+	expect(llms).not.toContain('Example prices');
 });
 
 test('llms.txt and llms-full.txt are served and every llms.txt link resolves', async ({
