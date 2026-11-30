@@ -85,6 +85,7 @@ export function pricingMarkdown(): string {
 			`## ${FOUNDING_BLOCKS.heading}\n\n${FOUNDING_BLOCKS.lead} ${FOUNDING_BLOCKS.availability}`,
 			`## ${PRICING.how.heading}\n\n${PRICING.how.lines.map((line) => `- ${line}`).join('\n')}`,
 			`## ${PRICING.faqHeading}\n\n${faq(FAQ_PRICING)}`,
+			`[${CALCULATOR.label}](${O}/calculator)`,
 			`[${PRIMARY_CTA.label}](${link(PRIMARY_CTA.href)})`
 		].join('\n\n')
 	);
