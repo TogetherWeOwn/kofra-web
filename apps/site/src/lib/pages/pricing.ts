@@ -3,7 +3,7 @@
 export const PRICING = {
 	heading: 'Pricing',
 	description:
-		'Kofra pricing for pay-as-you-go storage and planned monthly or annual backup vaults.',
+		'Kofra pricing for usage-based storage and planned fixed-term backup vaults paid up front.',
 	lead: 'Pay for the storage you use or reserve capacity with a fixed-term backup vault. Plan prices will be announced before purchasing opens.',
 	how: {
 		heading: 'How pay-as-you-go billing works',
