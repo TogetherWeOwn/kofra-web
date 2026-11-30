@@ -97,13 +97,17 @@ with the sitemap line.
 "Sign in" (`https://console.kofra.app/sign-in`) is linked in every build. CI builds the site once
 with both switches on and checks the result (`scripts/check-launch.mjs`). Turn `KOFRA_SIGNUP_OPEN` on only once the console
 serves `/sign-up`. Verify the status page on staging before setting `KOFRA_STATUS_LIVE=true`
-for a public build.
+for a public build. When checking billing on staging, confirm that an account without
+an active paid plan or successful first payment cannot upload and that pay-as-you-go
+usage is invoiced monthly in arrears.
 
 The site Worker reads `KOFRA_SERVICE_STATUS` at request time. Set it to a JSON object with
 `updatedAt` (UTC, in `YYYY-MM-DDTHH:MM:SSZ` format) and one state each for `uploads`,
 `downloads`, `console` and `billing`. The states are `operational`, `degraded`, `unavailable`
-and `maintenance`. Publish a new timestamp and all four states after checking the services.
-If the setting is missing or invalid, the page shows each service as unknown.
+and `maintenance`. Set the variable as a Worker secret so subsequent code deployments
+preserve it. The value contains only public status data. Publish a fresh timestamp and
+all four states when a service changes or recovers. If the setting is missing or invalid,
+the page shows each service as unknown.
 
 ## Development
 
