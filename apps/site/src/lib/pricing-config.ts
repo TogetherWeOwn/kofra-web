@@ -1,11 +1,6 @@
-// Public monthly rates in USD. Kofra prices are examples until PRICES_FINAL is set.
-export const PRICE = {
-	perTB: 6,
-	teamPerTB: 9,
-	extraPerGB: 0.01,
-	downloadMultiple: 3,
-	minimumMonthly: 1
-} as const;
+import defaults from '../../../../packages/billing-policy/defaults.json';
+
+export const COMPARISON_PRICE_LABEL = `Public list prices as of ${defaults.COMPARISON_PRICES_CHECKED_ON}, from each provider's pricing page`;
 
 export const GB_PER_TB = 1000;
 const GIB_PER_TIB = 1024;
@@ -26,7 +21,7 @@ type AwsPricing = {
 
 export const COMPETITOR_PRICES = {
 	aws: {
-		name: 'AWS S3 Standard',
+		name: 'AWS S3 Standard (US region)',
 		source: 'https://aws.amazon.com/s3/pricing/',
 		decimalGBPerBillingGB: DECIMAL_GB_PER_GIB,
 		freeDownloadGB: 100,
@@ -62,4 +57,4 @@ export const COMPETITOR_PRICES = {
 	}
 } as const;
 
-export const ESTIMATE_RATES = { kofra: PRICE, ...COMPETITOR_PRICES, gbPerTB: GB_PER_TB };
+export const ESTIMATE_RATES = { ...COMPETITOR_PRICES, gbPerTB: GB_PER_TB };

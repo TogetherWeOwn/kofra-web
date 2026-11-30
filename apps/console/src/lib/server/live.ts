@@ -69,6 +69,7 @@ export async function handleLive(
 		event.route?.id?.startsWith('/(auth)') ||
 		accountPage ||
 		path === '/tokens/new' ||
+		((path === '/billing' || path === '/billing/terms') && cfg.liveBilling) ||
 		path === '/__fake/last-token';
 	const finish = (response: Response, resolved = false) => {
 		// Redirects and service binding responses may have immutable headers.
@@ -139,7 +140,11 @@ export async function handleLive(
 		// scripts always send one.
 		const declared = event.request.headers.get('content-length');
 		const length = declared === null ? NaN : Number(declared);
-		if (!read && accountRoute(path) && event.request.body !== null) {
+		if (
+			!read &&
+			(accountRoute(path) || (path === '/billing' && cfg.liveBilling)) &&
+			event.request.body !== null
+		) {
 			if (declared === null) return finish(new Response('A length is required.', { status: 411 }));
 			if (!Number.isFinite(length) || length > MAX_ACCOUNT_BODY)
 				return finish(new Response('This request is too large.', { status: 413 }));
@@ -198,7 +203,10 @@ export async function handleLive(
 		const me = locals.me;
 		const workspace = locals.member;
 		locals.files = unavailableFiles();
-		locals.workspace = liveWorkspace(workspace?.name ?? 'Your workspace');
+		locals.workspace = liveWorkspace(
+			workspace?.name ?? 'Your workspace',
+			cfg.liveBilling === true && workspace?.state === 'active' && workspace.role === 'owner'
+		);
 		const transport = async (input: RequestInfo | URL, init?: RequestInit) => {
 			if (!workspace || workspace.state !== 'active' || !me)
 				throw new Error('An active workspace is required.');

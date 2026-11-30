@@ -1,0 +1,42 @@
+[
+	{
+		"title": "Cancel any time.",
+		"text": "Cancel in the console under Billing, with one click. You don't need to email or call. Monthly plans (Storage, Team, Founding monthly) stop at the end of the current billing month. We don't refund part-months, except under point 4."
+	},
+	{
+		"title": "Usage charges.",
+		"text": "On Storage and Team plans, storage and extra downloads are billed at the end of each month for what you used, including the month you cancel in. We don't charge for storage during the 30-day download window after your plan ends (point 7)."
+	},
+	{
+		"title": "Annual Founding Blocks.",
+		"text": "You pay for one year upfront. The block renews automatically each year at your locked Founding price unless you cancel. We email you 30 days before each renewal with the date and the amount. Within 14 days of buying, or of any renewal, you can cancel and get that year's payment back in full. After those 14 days in your first year, there's no refund, and the block stays active until the end of that year. After those 14 days in any renewed year, you can still cancel at any time, and we refund the whole months you haven't used."
+	},
+	{
+		"title": "14-day money-back on your first payment.",
+		"text": "On any paid plan, cancel or ask within 14 days of your first payment and we refund it in full. Each customer gets this refund once. If you are a consumer in the EU or UK, this is also your legal right to withdraw from the contract within 14 days without giving a reason. Use the \"Withdraw from contract\" button in Billing, or email support. The once-per-customer limit doesn't apply to that legal right."
+	},
+	{
+		"title": "If we end or materially reduce the service,",
+		"text": "we tell you by email at least 30 days ahead and refund the unused part of any prepaid period, pro rata."
+	},
+	{
+		"title": "Failed payments.",
+		"text": "We retry for 14 days and email you each time a payment fails. After that the account becomes read-only: you can still see and download everything, but you can't upload. If it's still unpaid 30 days after that, the subscription ends. Paying the balance before then restores the account, and a Founding price lock stays in place."
+	},
+	{
+		"title": "Your data after your plan ends",
+		"text": "(because you cancelled or didn't pay): you can read and download it for 30 days, at no charge. After that it is permanently deleted, and it is removed from our backups within {BACKUP_PURGE_DAYS} days. We email you 7 days and 1 day before deletion. Deleted data can't be recovered."
+	},
+	{
+		"title": "Price changes.",
+		"text": "We email you 30 days before any price change takes effect. The new price starts from your first billing period after that date, and you can cancel before then at no cost. A Founding Block price is locked for as long as that block's subscription stays active. If the subscription ends, the lock ends too."
+	},
+	{
+		"title": "Taxes.",
+		"text": "US prices are shown before sales tax. EU and UK consumers see prices with VAT included. Every customer sees the full total, tax included, before paying. Tax is calculated by Stripe Tax."
+	},
+	{
+		"title": "Refunds.",
+		"text": "Ask for a refund in Billing or by email to support. Refunds go back to the original payment method within 14 days of your request or withdrawal."
+	}
+]

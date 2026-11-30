@@ -80,7 +80,7 @@ export function tenant0Workspace(
  * A customer workspace in live mode. What the storage plane cannot serve per tenant yet
  * (traffic, events, the file browser) stays hidden rather than showing zeros.
  */
-export function liveWorkspace(name: string): WorkspaceInfo {
+export function liveWorkspace(name: string, billing = false): WorkspaceInfo {
 	return {
 		name,
 		kind: 'live',
@@ -93,7 +93,7 @@ export function liveWorkspace(name: string): WorkspaceInfo {
 			workspaceDeletion: true,
 			deleteFiles: false,
 			connect: false,
-			billing: false,
+			billing,
 			apiTokens: true
 		},
 		consoleKeyId: null,

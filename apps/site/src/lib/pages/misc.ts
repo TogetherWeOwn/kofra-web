@@ -3,7 +3,7 @@ import type { Block } from '#lib/blocks.js';
 import plexSans from '#lib/licences/ibm-plex-sans.txt?raw';
 import plexMono from '#lib/licences/ibm-plex-mono.txt?raw';
 import lucide from '#lib/licences/lucide.txt?raw';
-import { PRICES_FINAL, SIGN_IN_URL, SIGN_UP_URL, SIGNUP_OPEN, WAITLIST } from '#lib/site.js';
+import { SIGN_IN_URL, SIGN_UP_URL, SIGNUP_OPEN, WAITLIST } from '#lib/site.js';
 
 export const FAQ_PAGE = {
 	heading: 'Questions and answers',
@@ -46,7 +46,7 @@ export const EARLY_BLOCKS: Block[] = [
 	SIGNUP_OPEN
 		? {
 				type: 'p',
-				text: `[Create an account](${SIGN_UP_URL}) in the Kofra console. The Free plan needs no card. If you already have an account, [sign in](${SIGN_IN_URL}).`
+				text: `[Create an account](${SIGN_UP_URL}) in the Kofra console. A paid plan or initial payment is required before uploading. If you already have an account, [sign in](${SIGN_IN_URL}).`
 			}
 		: {
 				type: 'p',
@@ -57,7 +57,7 @@ export const EARLY_BLOCKS: Block[] = [
 		type: 'ul',
 		items: [
 			'Read the [quick-start guides](/docs) for aws-cli, rclone, restic and Cyberduck.',
-			`See the [${PRICES_FINAL ? 'pricing' : 'example pricing'}](/pricing) and how billing works.`,
+			`See the [pricing](/pricing) and how billing works.`,
 			'Read [how Kofra protects your data](/security).'
 		]
 	}

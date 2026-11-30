@@ -2,34 +2,30 @@ import { expect, test } from '@playwright/test';
 
 test('compares monthly bills and refreshes estimates as usage changes', async ({ page }) => {
 	await page.goto('/pricing');
-	await page.locator('main').getByRole('link', { name: 'Savings calculator' }).click();
-	await expect(page.getByText('Example prices and plans.', { exact: false })).toBeVisible();
+	await page.locator('main').getByRole('link', { name: 'Storage cost calculator' }).click();
+	await expect(
+		page.getByText('Public list prices as of 2026-11-30', { exact: false })
+	).toBeVisible();
 	const storage = page.getByLabel('Average storage (TB)');
 	const downloads = page.getByLabel('Downloads (GB)');
-	const total = page.getByLabel('Kofra S3 · Storage plan');
 	const aws = page.getByRole('row', { name: /AWS S3 Standard/ });
 	const wasabi = page.getByRole('row', { name: /Wasabi/ });
 	const b2 = page.getByRole('row', { name: /Backblaze B2/ });
 
-	await expect(total).toHaveText('$30.00');
-	await expect(aws).toContainText('less');
-	await expect(wasabi).toContainText('less');
-	await expect(b2).toContainText('$4.68 less');
+	await expect(aws).toContainText('US region');
+	await expect(b2).toContainText('$34.68');
+	await expect(page.getByText('Kofra S3 · Storage plan')).toHaveCount(0);
 
 	await storage.fill('1');
 	await downloads.fill('4000');
-	await expect(total).toHaveText('$16.00');
 	await expect(wasabi).toContainText('Outside policy');
-	await expect(b2).toContainText('$0.88 less');
+	await expect(b2).toContainText('$16.88');
 
 	await storage.fill('');
 	await expect(
 		page.getByText('Enter storage and downloads within the ranges shown.')
 	).toBeVisible();
-	await expect(total).toHaveText('—');
-	await storage.fill('0.001');
-	await downloads.fill('0');
-	await expect(b2).toContainText('$1.00 more');
+	await expect(b2).toContainText('—');
 });
 
 test('generates and copies commands for the selected source and buckets', async ({
@@ -38,7 +34,7 @@ test('generates and copies commands for the selected source and buckets', async 
 }) => {
 	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 	await page.goto('/docs/rclone');
-	await page.locator('main').getByRole('link', { name: 'savings calculator' }).click();
+	await page.locator('main').getByRole('link', { name: 'storage cost calculator' }).click();
 	await expect(page).toHaveURL(/\/calculator#migration$/);
 	const provider = page.getByLabel('Source provider');
 	const source = page.getByLabel('Source bucket');

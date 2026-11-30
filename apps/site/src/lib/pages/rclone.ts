@@ -86,7 +86,7 @@ export const RCLONE_BLOCKS: Block[] = [
 	{ type: 'h2', text: 'Move data from another cloud', id: 'migrate' },
 	{
 		type: 'p',
-		text: 'Use the [savings calculator](/calculator#migration) to generate migration commands for AWS S3, Wasabi or Backblaze B2.'
+		text: 'Use the [storage cost calculator](/calculator#migration) to generate migration commands for AWS S3, Wasabi or Backblaze B2.'
 	},
 	{
 		type: 'p',

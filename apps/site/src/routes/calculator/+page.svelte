@@ -1,11 +1,7 @@
 <script lang="ts">
 	import { Button, Callout, CodeBlock } from '@kofra/ui';
 	import calculatorScript from '#lib/calculator.js?url';
-	import {
-		DESTINATION_BUCKET_PATTERN,
-		SOURCE_BUCKET_PATTERN,
-		formatCost
-	} from '#lib/calculator.js';
+	import { DESTINATION_BUCKET_PATTERN, SOURCE_BUCKET_PATTERN } from '#lib/calculator.js';
 	import Blocks from '#lib/components/Blocks.svelte';
 	import Inline from '#lib/components/Inline.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
@@ -17,7 +13,6 @@
 		ESTIMATE_NOTES,
 		ESTIMATE_ROWS,
 		EXAMPLE_BUCKETS,
-		INITIAL_ESTIMATE,
 		MIGRATION_METHODS,
 		MIGRATION_NOTES,
 		MIGRATION_SOURCES,
@@ -88,18 +83,10 @@
 			</div>
 			<div class="panel">
 				<h2 class="h2-sm" id="results-heading">Estimated monthly bill</h2>
-				<p class="kofra-result">
-					<label for="kofra-total">{CALCULATOR.kofraPlan}</label>
-					<output id="kofra-total" for="storage-tb downloads-gb">
-						{formatCost(INITIAL_ESTIMATE.kofra)}
-					</output>
-				</p>
 				<table aria-labelledby="results-heading">
 					<thead>
 						<tr>
-							<th scope="col">Provider</th><th scope="col">Monthly bill</th><th scope="col">
-								With Kofra
-							</th>
+							<th scope="col">Provider</th><th scope="col">Monthly bill</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -107,7 +94,6 @@
 							<tr data-estimate-provider={row.provider} data-unavailable={row.unavailable}>
 								<th scope="row">{row.name}</th>
 								<td data-cost>{row.cost}</td>
-								<td data-savings>{row.savings}</td>
 							</tr>
 						{/each}
 					</tbody>
@@ -267,21 +253,6 @@
 	.status:not(:empty) {
 		margin-top: var(--space-3);
 	}
-	.kofra-result {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: var(--space-2);
-		margin: 0;
-		padding: var(--space-3);
-		border-radius: var(--radius-sm);
-		background: var(--color-band);
-	}
-	output {
-		font-size: var(--font-size-2xl);
-		font-weight: var(--font-weight-semibold);
-	}
 	table {
 		margin-top: var(--space-3);
 		font-size: var(--font-size-sm);
@@ -294,8 +265,7 @@
 	tbody th {
 		font-weight: var(--font-weight-medium);
 	}
-	td,
-	output {
+	td {
 		font-variant-numeric: tabular-nums;
 	}
 	th:not(:first-child),

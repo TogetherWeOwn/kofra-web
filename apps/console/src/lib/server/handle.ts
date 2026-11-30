@@ -2,6 +2,7 @@ import type { Handle } from '@sveltejs/kit/hooks';
 import { Kofra } from '@kofra/api';
 import { createAccessVerifier, type AccessVerifier } from './access.js';
 import type { ConsoleConfig, Tenant0Config } from './config.js';
+import { forwardStripeWebhook } from './billing.js';
 import { demoCookieName, demoSetCookie, openDemo } from './demo.js';
 import { demoFiles } from './files.js';
 import { checkRequest, forbidden, sameOrigin } from './gate.js';
@@ -56,6 +57,8 @@ export interface HandleOptions {
 export function makeHandle(getConfig: () => ConsoleConfig, options: HandleOptions = {}): Handle {
 	return async ({ event, resolve }) => {
 		const cfg = getConfig();
+		if (cfg.mode === 'live' && cfg.liveBilling && event.url.pathname === '/webhooks/stripe')
+			return applyHeaders(await forwardStripeWebhook(cfg.api!, event.request));
 		if (cfg.mode === 'live' || cfg.mode === 'live-fake') return handleLive(cfg, event, resolve);
 		// The modes below have no customer sign-in.
 		event.locals.mode = cfg.mode;

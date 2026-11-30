@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimateMonthly, formatSavings, migrationCommands } from './calculator.js';
+import { estimateMonthly, migrationCommands } from './calculator.js';
 import { MIGRATION_SOURCES } from './pages/calculator.js';
 import { ESTIMATE_RATES } from './pricing-config.js';
 
@@ -7,11 +7,8 @@ const estimate = (storage: number, downloads: number) =>
 	estimateMonthly(storage, downloads, ESTIMATE_RATES);
 
 describe('monthly storage and download estimates', () => {
-	it('applies the Kofra allowance, overage and minimum to the Storage plan', () => {
-		expect(estimate(1, 3000).kofra).toBe(600);
-		expect(estimate(1, 3100).kofra).toBe(700);
-		expect(estimate(0.001, 0).kofra).toBe(100);
-		expect(estimate(0, 0).kofra).toBe(0);
+	it('does not quote a pending Kofra price', () => {
+		expect(estimate(1, 3000)).not.toHaveProperty('kofra');
 	});
 
 	it('models the AWS shared allowance and graduated download rates', () => {
@@ -31,11 +28,9 @@ describe('monthly storage and download estimates', () => {
 		expect(estimate(0.5, 501).wasabi).toBeNull();
 	});
 
-	it('applies B2 free storage and downloads and reports when Kofra costs more', () => {
+	it('applies B2 free storage and downloads', () => {
 		expect(estimate(0.01, 30).b2).toBe(0);
 		expect(estimate(1, 3100).b2).toBe(788);
-		const small = estimate(0.01, 30);
-		expect(formatSavings(small.b2, small.kofra)).toBe('$1.00 more');
 	});
 });
 

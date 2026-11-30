@@ -1,32 +1,24 @@
 // Markdown twins of the structured pages. Prose pages use
 // toMarkdown(blocks) directly. Everything reads the same content modules as the HTML templates.
-import { absolutise, cell as escapeCell, toMarkdown, type Block, type Tone } from '#lib/blocks.js';
+import { absolutise, toMarkdown, type Block, type Tone } from '#lib/blocks.js';
 import {
-	COMPARE,
-	EXAMPLE_BILL,
-	EXAMPLE_NOTE,
 	FAQ_DATA,
 	FAQ_GENERAL,
 	FAQ_HOME,
 	FAQ_PRICING,
 	FEATURES,
 	FOUNDING_BLOCKS,
-	PLANS,
-	PLAN_SUMMARY,
 	PRIMARY_CTA,
 	SECURITY,
 	TOOL_EXAMPLES,
-	TOOLS,
-	money
+	TOOLS
 } from '#lib/content.js';
-import { formatCost } from '#lib/calculator.js';
 import {
 	BUCKET_FORMAT,
 	CALCULATOR,
 	DOWNLOAD_RANGE,
 	ESTIMATE_NOTES,
 	ESTIMATE_ROWS,
-	INITIAL_ESTIMATE,
 	MIGRATION_METHODS,
 	MIGRATION_NOTES,
 	MIGRATION_SOURCES,
@@ -36,13 +28,12 @@ import {
 import { HOME } from '#lib/pages/home.js';
 import { FAQ_PAGE, LICENCES, SECURITY_BLOCKS, SECURITY_PAGE } from '#lib/pages/misc.js';
 import { PRICING } from '#lib/pages/pricing.js';
-import { PRICES_FINAL, SITE } from '#lib/site.js';
+import { SITE } from '#lib/site.js';
 
 const O = SITE.origin;
 /** Absolute URL: site paths get the canonical origin, other hosts pass through. */
 const link = (href: string) => (href.startsWith('/') ? `${O}${href}` : href);
-const cell = (v: string | boolean) =>
-	escapeCell(v === true ? 'Included' : v === false ? 'Not included' : v);
+
 const table = (head: string[], rows: string[][]) =>
 	[
 		`| ${head.join(' | ')} |`,
@@ -78,12 +69,7 @@ export function homeMarkdown(): string {
 					(t) => `### ${t.name} (${t.kind})\n\n${t.blurb}\n\n\`\`\`sh\n${t.code}\n\`\`\``
 				).join('\n\n') +
 				`\n\nFull guides: [documentation](${O}/docs).`,
-			`## ${h.pricing.heading}\n\n${h.pricing.lead} ${EXAMPLE_NOTE}\n\n` +
-				table(
-					['Plan', 'Storage', 'Downloads', 'API requests', 'Smallest bill'],
-					PLAN_SUMMARY.map((r) => [r.label, ...r.values.map(cell)])
-				) +
-				`\n\nDetails: [pricing](${O}/pricing).`,
+			`## ${h.pricing.heading}\n\n${h.pricing.lead}\n\n[View pricing](${O}/pricing)`,
 			`## ${h.security.heading}\n\n${h.security.lead}\n\n${SECURITY.map((s) => `- **${s.title}:** ${s.body}`).join('\n')}`,
 			`## ${h.faq.heading}\n\n${faq(FAQ_HOME)}\n\nAll questions: [FAQ](${O}/faq).`,
 			`## ${h.cta.heading}\n\n${h.cta.lead}`
@@ -96,36 +82,11 @@ export function pricingMarkdown(): string {
 		PRICING.heading,
 		PRICING.lead,
 		[
-			...(!PRICES_FINAL ? [`> ${EXAMPLE_NOTE}`] : []),
+			`## ${FOUNDING_BLOCKS.heading}\n\n${FOUNDING_BLOCKS.lead} ${FOUNDING_BLOCKS.availability}`,
+			`## ${PRICING.how.heading}\n\n${PRICING.how.lines.map((line) => `- ${line}`).join('\n')}`,
+			`## ${PRICING.faqHeading}\n\n${faq(FAQ_PRICING)}`,
 			`[${CALCULATOR.label}](${O}/calculator)`,
-			'## Plans',
-			PLANS.map(
-				(p) =>
-					`### ${p.name}: ${p.price} ${p.unit}\n\n${p.blurb}\n\n[${p.cta.label}](${link(p.cta.href)})\n\n${p.features.map((f) => `- ${f}`).join('\n')}`
-			).join('\n\n'),
-			`## ${FOUNDING_BLOCKS.heading}`,
-			`${FOUNDING_BLOCKS.lead} ${FOUNDING_BLOCKS.availability}`,
-			...(!PRICES_FINAL ? ['**Example prices**'] : []),
-			table(
-				[FOUNDING_BLOCKS.rowHeader, ...FOUNDING_BLOCKS.columns],
-				FOUNDING_BLOCKS.rows.map((r) => [r.label, ...r.values.map(cell)])
-			),
-			FOUNDING_BLOCKS.terms,
-			'## Compare pay-as-you-go plans',
-			table(
-				['Feature', ...PLANS.map((p) => p.name)],
-				COMPARE.map((r) => [r.label, ...r.values.map(cell)])
-			),
-			`## ${EXAMPLE_BILL.title}`,
-			table(
-				['Item', 'Usage', 'Amount'],
-				[
-					...EXAMPLE_BILL.lines.map((l) => [l.item, l.usage, money(l.amount)]),
-					['**Total for the month**', '', `**${money(EXAMPLE_BILL.total)}**`]
-				]
-			),
-			`## ${PRICING.how.heading}\n\n${PRICING.how.lines.map((l) => `- ${l}`).join('\n')}`,
-			`## ${PRICING.faqHeading}\n\n${faq(FAQ_PRICING)}`
+			`[${PRIMARY_CTA.label}](${link(PRIMARY_CTA.href)})`
 		].join('\n\n')
 	);
 }
@@ -142,10 +103,9 @@ Example usage: ${USAGE.storage.initial} TB stored and ${USAGE.downloads.initial.
 			`- Average storage: ${STORAGE_RANGE}
 - Downloads: ${DOWNLOAD_RANGE}`,
 			'## Estimated monthly bill',
-			`${CALCULATOR.kofraPlan} **${formatCost(INITIAL_ESTIMATE.kofra)}** per month.`,
 			table(
-				['Provider', 'Monthly bill', 'With Kofra'],
-				ESTIMATE_ROWS.map((row) => [row.name, row.cost, row.savings])
+				['Provider', 'Monthly bill'],
+				ESTIMATE_ROWS.map((row) => [row.name, row.cost])
 			),
 			'## How the estimates work',
 			toMarkdown(ESTIMATE_NOTES, O),

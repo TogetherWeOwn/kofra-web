@@ -20,6 +20,8 @@
 		// "off" or "test". "test" also needs the STRIPE_SECRET_KEY secret (a test-mode key) and
 		// STRIPE_PRICE_ID; see src/lib/server/stripe.ts. Always off in tenant0.
 		"BILLING": "off",
+		// Live billing uses the API binding and is enabled by the API staging release.
+		"BILLING_ENABLED": "false",
 		"STRIPE_PRICE_ID": "",
 		"STRIPE_PORTAL_CUSTOMER": ""
 	}

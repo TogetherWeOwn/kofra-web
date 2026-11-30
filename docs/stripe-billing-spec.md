@@ -1,39 +1,25 @@
 # Stripe billing specification
 
-This specification describes planned billing. All amounts below are USD examples. Production
-checkout stays off until the release gates below are met.
+The approved [refund and cancellation terms](../packages/billing-policy/terms.json) remain in
+effect for the plans they describe. The new prices are pending. Production checkout stays off
+until the release gates below are met.
 
 ## Products, prices, and allowances
 
-Founding Storage Blocks reserve fixed capacity for backup vaults. The monthly base price is billed
-upfront every month. The annual base price is billed upfront every year and equals ten monthly
-payments. Both terms include downloads up to 3× the reserved capacity per monthly usage period.
-Unused allowance expires at the end of each period. Bill downloads above the allowance monthly at
-$0.01 per GB. API requests are included. Limit new writes to the block capacity. A capacity limit
-does not remove existing files or trigger an automatic storage charge.
+Pay-as-you-go storage and excess downloads are billed monthly in arrears. There is no free
+storage tier, and an account needs a paid plan or an initial payment before any upload.
 
-| Capacity | Downloads included each month | Monthly price | Monthly Price ID slot           | Annual price | Annual Price ID slot           |
-| -------- | ----------------------------- | ------------- | ------------------------------- | ------------ | ------------------------------ |
-| 10 TB    | 30 TB                         | $60           | `STRIPE_PRICE_BLOCK_10_MONTHLY` | $600         | `STRIPE_PRICE_BLOCK_10_ANNUAL` |
-| 25 TB    | 75 TB                         | $150          | `STRIPE_PRICE_BLOCK_25_MONTHLY` | $1,500       | `STRIPE_PRICE_BLOCK_25_ANNUAL` |
-| 50 TB    | 150 TB                        | $300          | `STRIPE_PRICE_BLOCK_50_MONTHLY` | $3,000       | `STRIPE_PRICE_BLOCK_50_ANNUAL` |
+Founding Storage Blocks reserve fixed capacity. Configure each one-, two-, or three-year term
+with its approved upfront amount and a distinct recurring licensed Stripe Price. The one-year
+term is the default choice. An offer counts against the Founding cap when reserved at Checkout
+and after sale. Capacity is available only after collection for the licensed period.
 
-Use a separate recurring, fixed-quantity Stripe Price for each block and term. For pay-as-you-go
-plans, bill the average of daily stored bytes over the active days of the monthly usage period.
-Exclude days before activation and after the service ends. Downloads are included up to 3× that
-average, with the same overage rate as the blocks. The minimum applies to the storage line before
-adding download overage. API requests are included.
-
-| Monthly meter                | Rate         | Minimum      | Price ID slot                   |
-| ---------------------------- | ------------ | ------------ | ------------------------------- |
-| Storage                      | $6 per TB    | $1 per month | `STRIPE_PRICE_STORAGE_METERED`  |
-| Team                         | $9 per TB    | $9 per month | `STRIPE_PRICE_TEAM_METERED`     |
-| Downloads over the allowance | $0.01 per GB | $0           | `STRIPE_PRICE_DOWNLOAD_OVERAGE` |
-
-The slots name server-side configuration for Stripe-issued Price IDs. Supply different IDs in the
-sandbox and in production. Validate the Price mode, currency, recurrence, and meter association
-against the server's approved catalog before enabling checkout. Stripe prices are versioned by ID.
-Changing a price for new customers uses a fresh Price and preserves existing subscriptions.
+The release reads the approved commercial catalog from `KOFRA_BILLING_CATALOG` and Stripe
+Price IDs for its offers from `STRIPE_PRICE_IDS`. Set a different recurring amount for each
+term. An optional first-term amount must match a one-use Stripe coupon scoped to that offer's
+base product. Rates, accepted discounts, and allowances
+must be approved before a catalog can be supplied. Prices and terms are versioned, and a new
+price must preserve purchases made under an earlier offer.
 
 ## Checkout and provisioning
 
@@ -43,8 +29,8 @@ Changing a price for new customers uses a fresh Price and preserves existing sub
   a workspace and reuse the open session for the same attempt to prevent duplicate subscriptions.
   Use the Portal for payment methods and invoices. Apply plan changes and cancellation in the
   console so they follow the committed base term and capacity limits.
-- For monthly terms, create the subscription in hosted Checkout with the monthly base or storage
-  meter and the monthly download overage meter. For annual blocks, Checkout starts the annual base
+- For pay-as-you-go, create the subscription in hosted Checkout with the storage meter and
+  monthly download overage meter. For fixed blocks, Checkout starts the licensed base
   in flexible billing mode. After the first invoice is paid, attach the monthly overage item
   idempotently to that subscription. Stripe Checkout currently requires aligned intervals when
   creating a subscription. Use the overage item's monthly period boundaries for downloads, including
@@ -53,10 +39,8 @@ Changing a price for new customers uses a fresh Price and preserves existing sub
 - Verify webhook signatures against the raw request body and check event mode. Record the event
   durably by event ID before acknowledging it. Treat `checkout.session.completed` as a signal to
   reconcile the server-created session and its workspace mapping. In every case verify the active
-  subscription, matching customer, approved prices, and ready subscription items. Blocks also
-  require a paid initial invoice. Metered-only Storage and Team may begin without an initial
-  invoice. Require a completed session with a payment method saved for recurring charges before
-  provisioning those plans. The Checkout return page shows the status while confirmation is pending.
+  subscription, matching customer, approved prices, and ready subscription items. Blocks require a collected base invoice. Metered plans require a completed session, a saved
+  payment method, and a verified first payment before allowing uploads. The Checkout return page shows the status while confirmation is pending.
 - On `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`, and
   `customer.subscription.deleted`, fetch the current Stripe state for the mapped subscription.
   Serialize changes per workspace and apply each entitlement transition idempotently so duplicate
@@ -71,11 +55,11 @@ Changing a price for new customers uses a fresh Price and preserves existing sub
    overage is the positive difference between bytes delivered and the allowance.
 2. Close each usage period using the Stripe subscription item's UTC period boundaries. Convert the
    period's average storage and download overage to whole MB, rounding to the nearest MB once.
-   For active pay-as-you-go plans, floor the billed storage quantity to 166,667 MB on Storage and
-   1,000,000 MB on Team to produce the advertised minimums. Calculate the download allowance from
+   For active pay-as-you-go plans, floor the billed storage quantity to the configured monthly minimum divided by the plan’s storage
+   rate, rounded up to whole MB. Calculate the download allowance from
    actual average storage before applying the floor. Use summed Stripe meters with decimal unit
-   amounts of 0.0006, 0.0009, and 0.001 cents per MB respectively. Stripe rounds the line totals to
-   cents. Show customers TB and GB in the console.
+   amounts derived from the approved storage and download rates in the catalog. Stripe rounds the
+   line totals to cents. Show customers TB and GB in the console.
 3. Store one immutable report and a separate delivery record per workspace, environment, meter, and period.
    For each report, send the same quantity and timestamp (the final second of the period) with a
    stable meter event identifier and request idempotency key. Record acceptance and retry with the
@@ -96,22 +80,20 @@ update payment in the Customer Portal. Keep access during the configured Stripe 
 retry exhaustion, set the subscription to unpaid and make the workspace read-only. Preserve
 downloads for recovery and keep recording them under the monthly allowance and overage rules.
 Restore writes when Stripe confirms all overdue invoices are paid and the subscription is active.
-Handle cancellation at the end of the committed base term and settle the final usage period.
-Billing events alone never delete stored files. The product's retention policy governs data after
-service ends.
+After 14 days of failed payments, the account becomes read-only. If payment stays unpaid for
+another 30 days, the subscription ends. The download window then lasts 30 days, with warnings
+seven days and one day before deletion. Apply the approved cancellation and withdrawal terms
+and settle final usage before closing an account. Storage enforcement and permanent deletion need
+a verified tenant-scoped implementation before launch.
 
 ## Release gates
 
-- Keep `BILLING=off` in production. The current console accepts only `BILLING=test` with sandbox
-  credentials. A future, separately reviewed live mode must gate session creation, webhook-driven
-  entitlement changes, and usage submission on the server. Missing or invalid configuration fails
-  closed. The marketing site gates account links with `SIGNUP_OPEN`, labels examples while
-  `PRICES_FINAL` is false, and displays the planned blocks without a purchase link.
-- Enable live billing only when the production storage service is ready, cost and usage telemetry
-  is running, and the billing integration has passed validation in Stripe's sandbox. Validate the
-  approved catalog, bind Stripe customers to signed-in workspaces, and verify prices and allowances
-  before publishing final prices.
-- Rehearse all six block prices plus Storage and Team in Stripe's sandbox. Verify webhook delivery
+- Keep `BILLING_ENABLED=false` in production. The console sends owner operations through the private
+  API binding. The API accepts sandbox keys only in the staging preparation release.
+- Require the seller legal name, address, support email, and a verified backup purge window before
+  enabling billing. Rehearse prices, tax, consent, withdrawal, and the storage lifecycle in Stripe’s
+  sandbox and verify invoice reconciliation before enabling the meter event flag.
+- Rehearse every approved fixed-term and usage-based price in Stripe's sandbox. Verify webhook delivery
   before and after payment, duplicates and out-of-order events, zero and excess usage, invoice
   totals, dunning and recovery, cancellation, and rollback. To roll back, stop new Checkout
   sessions and new live submissions. Preserve billing records and reconcile pending Stripe work

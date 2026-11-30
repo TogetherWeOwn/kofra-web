@@ -48,6 +48,7 @@ export interface ConsoleConfig {
 	/** For "unconfigured": the name of the first missing or invalid setting, never a value. */
 	problem: string | null;
 	billing: BillingConfig;
+	liveBilling?: boolean;
 	tenant0: Tenant0Config | null;
 	/**
 	 * "live": customer sign-in through the account service (`ACCOUNT` binding), workspace
@@ -183,7 +184,7 @@ export function readConfig(env: Env): ConsoleConfig {
 			account: fakeAccount
 		};
 	if (data === 'live') {
-		const billing = readBilling(env, true);
+		const billing = readBilling(env, false);
 		const key = env.ASSERTION_KEY;
 		const problem = !isUpstream(env.ACCOUNT)
 			? 'ACCOUNT'
@@ -196,6 +197,7 @@ export function readConfig(env: Env): ConsoleConfig {
 		return {
 			mode: 'live',
 			problem: null,
+			liveBilling: env.BILLING_ENABLED === 'true',
 			billing,
 			tenant0: null,
 			account: env.ACCOUNT as Upstream,
