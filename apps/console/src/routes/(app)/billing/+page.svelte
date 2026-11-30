@@ -84,7 +84,7 @@
 									? ''
 									: plan.founders_spots_left === 0
 										? '· Founders sold out'
-										: `· ${count(plan.founders_spots_left)} Founders spots left`}
+										: `· ${count(plan.founders_spots_left)} Founders ${plan.founders_spots_left === 1 ? 'spot' : 'spots'} left`}
 							</option>
 						{/each}
 					</select>

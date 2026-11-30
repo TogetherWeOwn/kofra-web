@@ -13,7 +13,7 @@ The approved catalog can contain any mix of metered and fixed-capacity plans. A 
 has a monthly price per TB and a monthly minimum. A fixed plan has a monthly list price for
 its capacity and one or more configured terms. Fixed terms may be one year, two years or three years. Each term is paid up front and maps to its own recurring licensed Stripe Price.
 
-Set a larger `TERM_DISCOUNT_PCT` for each longer term. Discounts range from 0% up to
+Fixed-plan terms use `TERM_DISCOUNT_PCT`, defaulting to zero. A longer term requires a larger discount. Discounts range from 0% up to
 100%, excluding 100%. Percentages allow two decimal places. Apply the term discount, then
 the optional extra Founders discount, rounding to the nearest cent after each step. Apply
 the optional first-term-only discount last, with the same rounding. It must match a Stripe
@@ -21,13 +21,13 @@ coupon that applies once to the base product. Renewals use the term and Founders
 
 Fixed plans without Founders pricing omit both Founders settings. When configured, the cap is
 shared across the plan’s terms. The console counts spots from active Founders subscriptions.
-Checkout reserves a slot atomically across workspaces. Verified expiration releases a hold
-and a confirmed subscription end releases a sold slot. Stripe keeps the subscribed rate
-while the plan stays active.
+The count excludes provisional holds. Checkout still checks reservations atomically across workspaces. Verified expiration releases a hold
+and a confirmed subscription end releases a sold slot. Stripe keeps the subscribed rate while a Founders plan stays active. Other plans follow the
+approved price-change notice process.
 
 The release reads `KOFRA_BILLING_CATALOG`. Each entry in `PLANS` supplies `id`, `label`,
 `monthly_cents`, and its `terms`. Fixed plans supply `capacity_tb` and may supply `FOUNDERS_LIMIT` and `FOUNDERS_DISCOUNT_PCT`.
-Metered plans supply `minimum_monthly_cents` and use one monthly term. A term supplies `months`
+Metered plans supply `minimum_monthly_cents` and use one monthly term with a zero discount. A term supplies `months`
 and may supply `TERM_DISCOUNT_PCT` and a `first_term` object with
 `FIRST_TERM_DISCOUNT_PCT` and `coupon_id`.
 The catalog also supplies `PRICE_EXTRA_PER_GB` and `DOWNLOAD_MULTIPLE`.
@@ -113,7 +113,11 @@ a verified tenant-scoped implementation before launch.
   sandbox and verify invoice reconciliation before enabling the meter event flag.
 - Require measured fixed, variable storage, ingest and download costs. The first charge and renewal
   for each offer must meet the configured margin floor, including each discount and the full
-  included-download allowance. The minimum allowed floor is 50%.
+  included-download allowance. Gross margin divides the difference between price and modeled cost by
+  price. Each offer bears fixed monthly cost, variable storage cost and its full included downloads.
+  The model includes one initial ingest for the prepaid first term and one ingest of the modeled
+  volume each PAYG month. PAYG validation checks the crossover from the minimum to the metered
+  price and the marginal rate. The minimum allowed floor is 50%.
 - Rehearse every approved fixed-term and usage-based price in Stripe's sandbox. Verify webhook delivery
   before and after payment, duplicates and out-of-order events, zero and excess usage, invoice
   totals, dunning and recovery, cancellation, and rollback. To roll back, stop new Checkout
