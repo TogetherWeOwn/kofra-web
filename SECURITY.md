@@ -11,4 +11,4 @@ within three working days.
 
 ## Supported versions
 
-Only the current `main` branch is supported. Nothing from this repository is deployed yet.
+Only releases from the current `main` branch are supported.

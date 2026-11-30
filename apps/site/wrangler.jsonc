@@ -1,7 +1,6 @@
 {
 	"$schema": "./node_modules/wrangler/config-schema.json",
-	// Placeholder name. Not deployed from this file by CI: there is no deploy workflow
-	// until the owner approves one; production values will come from the CI environment.
+	// Local Worker defaults. The release workflow sets the target Worker name on deploy.
 	"name": "kofra-site",
 	"compatibility_date": "2026-11-19",
 	// No public workers.dev or preview URL.

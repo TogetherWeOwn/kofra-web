@@ -144,8 +144,25 @@ not committed.
 
 ## Deployment
 
-Not enabled. Worker names in each `wrangler.jsonc` are placeholders, `workers_dev` and `preview_urls` are
-off, and there is no deploy workflow. Adding one is a separate, reviewed change once launch is approved.
+Release the marketing site with the **Release marketing site** workflow on `main`. Dispatch the
+`staging` target after CI, Gitleaks and CodeQL pass. The workflow takes the site bundle that passed CI,
+deploys it to the existing staging Custom Domain, and verifies the response against that bundle
+through Cloudflare Access. After release approval, dispatch `production` on the same commit with
+the successful staging run ID. The production environment deploys that bundle without rebuilding
+and verifies the public apex and the permanent `www` redirect.
+
+Both GitHub deployment environments restrict deploys to `main`. Each uses environment secrets
+`CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. Staging also uses `SITE_STAGING_HOST` and the
+`CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` of a service token allowed by its Access policy.
+The deployment credential needs Workers Scripts access. The production credential also needs Zone
+and DNS read and Workers Routes write on the site zone to attach the two Custom Domains. The
+workflow leaves launch switches at their safe defaults, including noindex and invite-only signup.
+Both Workers have workers.dev and preview URLs disabled. The API release workflow deploys the console.
+
+Record the current production Worker version before promoting. Roll back to that version in
+Cloudflare if a previously published build regresses. To undo the first release, detach only the
+apex and `www` Custom Domains from the marketing Worker. Those attachments create the site's DNS
+records. Watch public site health and Worker errors for 30 minutes after promotion.
 
 ## Contributing and security
 
