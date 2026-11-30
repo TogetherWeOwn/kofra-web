@@ -1,0 +1,82 @@
+import { describe, expect, it, vi } from 'vitest';
+import { forwardStripeWebhook, getBilling, openBilling } from './billing.js';
+import { readConfig } from './config.js';
+
+describe('live billing transport', () => {
+	it('only enables billing on an explicitly enabled live console', () => {
+		const upstream = { fetch: vi.fn() };
+		const settings = {
+			CONSOLE_DATA: 'live',
+			ACCOUNT: upstream,
+			API: upstream,
+			ASSERTION_KEY: 'a'.repeat(64)
+		};
+		expect(readConfig(settings).liveBilling).toBe(false);
+		expect(readConfig({ ...settings, BILLING_ENABLED: 'false' }).liveBilling).toBe(false);
+		expect(readConfig({ ...settings, BILLING_ENABLED: 'true' }).liveBilling).toBe(true);
+		expect(readConfig({ CONSOLE_DATA: 'demo', BILLING_ENABLED: 'true' }).liveBilling).toBeFalsy();
+	});
+
+	it('uses the private billing endpoints and sends the plan key', async () => {
+		const fetch = vi
+			.fn()
+			.mockResolvedValueOnce(Response.json({ status: 'none' }))
+			.mockResolvedValueOnce(Response.json({ url: 'https://checkout.stripe.com/test' }));
+		expect(await getBilling(fetch)).toEqual({ status: 'none' });
+		expect(await openBilling(fetch, 'checkout', 'block_10_annual')).toBe(
+			'https://checkout.stripe.com/test'
+		);
+		expect(fetch.mock.calls[0]?.[0]).toBe('/billing/v1/state');
+		expect(fetch.mock.calls[1]).toEqual([
+			'/billing/v1/checkout',
+			expect.objectContaining({ method: 'POST', body: '{"plan":"block_10_annual"}' })
+		]);
+	});
+
+	it('refuses a Stripe URL for the wrong hosted product', async () => {
+		const fetch = async () => Response.json({ url: 'https://checkout.stripe.com/test' });
+		await expect(openBilling(fetch, 'portal')).rejects.toMatchObject({ status: 502 });
+	});
+});
+
+describe('Stripe webhook forwarding', () => {
+	const ingress = 'https://console.example.com/webhooks/stripe';
+	const payload = '{\n  "id": "evt_fixture"\n}\n';
+
+	it('forwards exact bytes and the signature alone, using the fixed binding path', async () => {
+		const fetch = vi.fn(async (request: Request) => {
+			expect(new URL(request.url).pathname).toBe('/billing/v1/webhook');
+			expect(new URL(request.url).search).toBe('');
+			expect([...request.headers]).toEqual([['stripe-signature', 't=12,v1=fixture']]);
+			expect(await request.text()).toBe(payload);
+			return new Response(null, { status: 204 });
+		});
+		const response = await forwardStripeWebhook(
+			{ fetch },
+			new Request(`${ingress}?ignored=true`, {
+				method: 'POST',
+				headers: { 'Stripe-Signature': 't=12,v1=fixture', Cookie: 'ignored=true' },
+				body: payload
+			})
+		);
+		expect(response.status).toBe(204);
+		expect(fetch).toHaveBeenCalledOnce();
+	});
+
+	it('refuses unsigned and oversized requests before using the binding', async () => {
+		const api = { fetch: vi.fn() };
+		expect((await forwardStripeWebhook(api, new Request(ingress))).status).toBe(405);
+		const request = (headers: Record<string, string>) =>
+			new Request(ingress, { method: 'POST', headers, body: payload });
+		expect((await forwardStripeWebhook(api, request({}))).status).toBe(400);
+		expect(
+			(
+				await forwardStripeWebhook(
+					api,
+					request({ 'Stripe-Signature': 'fixture', 'Content-Length': '2000000' })
+				)
+			).status
+		).toBe(413);
+		expect(api.fetch).not.toHaveBeenCalled();
+	});
+});

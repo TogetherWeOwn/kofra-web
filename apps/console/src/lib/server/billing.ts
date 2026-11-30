@@ -1,0 +1,76 @@
+import type { Upstream } from './config.js';
+
+export interface BillingState {
+	plan: string | null;
+	status: string;
+	checkout: boolean;
+	checkout_unavailable: boolean;
+	portal: boolean;
+	options: { id: string; label: string }[];
+	usage: { stored_bytes: number | null; stored_gb_month: number | null; requests: number | null };
+}
+
+const path = '/billing/v1/';
+type ApiFetch = NonNullable<App.Locals['apiFetch']>;
+const maxWebhookBytes = 1024 * 1024;
+
+export class BillingError extends Error {
+	constructor(readonly status: number) {
+		super('Billing request failed.');
+	}
+}
+
+async function call<T>(fetch: ApiFetch, operation: string, init?: RequestInit): Promise<T> {
+	try {
+		const response = await fetch(path + operation, init);
+		if (!response.ok) throw new BillingError(response.status);
+		return (await response.json()) as T;
+	} catch (err) {
+		if (err instanceof BillingError) throw err;
+		throw new BillingError(503);
+	}
+}
+
+export const getBilling = (fetch: ApiFetch) => call<BillingState>(fetch, 'state');
+
+export async function openBilling(
+	fetch: ApiFetch,
+	operation: 'checkout' | 'portal',
+	plan?: string
+): Promise<string> {
+	const { url } = await call<{ url: string }>(fetch, operation, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(plan === undefined ? {} : { plan })
+	});
+	const host = operation === 'checkout' ? 'checkout' : 'billing';
+	if (typeof url !== 'string' || !url.startsWith(`https://${host}.stripe.com/`))
+		throw new BillingError(502);
+	return url;
+}
+
+export async function forwardStripeWebhook(api: Upstream, request: Request): Promise<Response> {
+	const reply = (status: number) =>
+		new Response(null, { status, headers: { 'Cache-Control': 'no-store' } });
+	if (request.method !== 'POST') return reply(405);
+	const signature = request.headers.get('Stripe-Signature');
+	if (!signature || signature.length > 4096 || !request.body) return reply(400);
+	const length = request.headers.get('Content-Length');
+	if (length !== null && (!/^\d+$/.test(length) || Number(length) > maxWebhookBytes))
+		return reply(413);
+	try {
+		const headers = new Headers({ 'Stripe-Signature': signature });
+		const response = await api.fetch(
+			new Request('https://api.kofra.app/billing/v1/webhook', {
+				method: 'POST',
+				headers,
+				body: request.body,
+				redirect: 'manual',
+				duplex: 'half'
+			} as RequestInit)
+		);
+		return reply([204, 400, 404, 413, 503].includes(response.status) ? response.status : 502);
+	} catch {
+		return reply(503);
+	}
+}

@@ -1,4 +1,5 @@
 import { error, fail, redirect } from '@sveltejs/kit';
+import { BillingError, getBilling, openBilling } from '#lib/server/billing.js';
 import { loadFailed } from '#lib/server/api.js';
 import { createCheckoutSession, createPortalSession, StripeError } from '#lib/server/stripe.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -11,6 +12,16 @@ const noBilling = (locals: App.Locals) => {
 export const load: PageServerLoad = async ({ locals, url }) => {
 	noBilling(locals);
 	const b = locals.billing;
+	const checkout = url.searchParams.get('checkout');
+	const crumbs = [{ label: 'Billing' }];
+	if (locals.mode === 'live') {
+		try {
+			return { live: await getBilling(locals.apiFetch!), checkout, crumbs };
+		} catch (err) {
+			if (!(err instanceof BillingError)) throw err;
+			error(err.status === 404 ? 404 : 503, { message: 'Billing is temporarily unavailable.' });
+		}
+	}
 	try {
 		const account = await locals.api.account.get();
 		return {
@@ -20,8 +31,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				reason: b.reason,
 				portal: locals.mode === 'demo' && b.enabled && b.portalCustomer !== null
 			},
-			checkout: url.searchParams.get('checkout'),
-			crumbs: [{ label: 'Billing' }]
+			checkout,
+			crumbs
 		};
 	} catch (err) {
 		loadFailed(err);
@@ -41,9 +52,34 @@ function stripeFailed(err: unknown) {
 	});
 }
 
+async function liveAction(locals: App.Locals, operation: 'checkout' | 'portal', plan?: string) {
+	let target: string;
+	try {
+		target = await openBilling(locals.apiFetch!, operation, plan);
+	} catch (err) {
+		if (!(err instanceof BillingError)) throw err;
+		return fail(err.status === 409 ? 409 : 503, {
+			problem: {
+				message:
+					err.status === 409
+						? 'A plan or checkout is already in progress for this workspace.'
+						: 'The payment page could not be opened.',
+				hint: 'Check your billing status and try again.'
+			}
+		});
+	}
+	redirect(303, target);
+}
+
 export const actions: Actions = {
-	checkout: async ({ locals, url }) => {
+	checkout: async ({ locals, url, request }) => {
 		noBilling(locals);
+		if (locals.mode === 'live') {
+			const plan = (await request.formData()).get('plan');
+			if (typeof plan !== 'string' || plan.length > 40)
+				return fail(400, { problem: { message: 'Choose a billing plan.' } });
+			return liveAction(locals, 'checkout', plan);
+		}
 		const b = locals.billing;
 		if (!b.enabled || !b.secretKey || !b.priceId)
 			return unavailable(b.reason ?? 'Billing is not connected yet.');
@@ -67,6 +103,7 @@ export const actions: Actions = {
 	},
 	portal: async ({ locals, url }) => {
 		noBilling(locals);
+		if (locals.mode === 'live') return liveAction(locals, 'portal');
 		const b = locals.billing;
 		// One configured test customer serves the demo only; a live workspace's billing
 		// account comes with the billing integration.
