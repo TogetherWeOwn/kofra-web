@@ -2,7 +2,7 @@
 	import Check from '@lucide/svelte/icons/check';
 	import { FAQ, Link } from '@kofra/ui';
 	import PageHead from '#lib/components/PageHead.svelte';
-	import { FAQ_PRICING, FOUNDING_BLOCKS } from '#lib/content.js';
+	import { FAQ_PRICING, FOUNDING_BLOCKS, PRIMARY_CTA } from '#lib/content.js';
 	import { CALCULATOR } from '#lib/pages/calculator.js';
 	import { PRICING } from '#lib/pages/pricing.js';
 </script>
@@ -25,6 +25,7 @@
 			{/each}
 		</ul>
 		<p><Link href="/calculator">{CALCULATOR.label}</Link></p>
+		<p><Link href={PRIMARY_CTA.href}>{PRIMARY_CTA.label}</Link></p>
 	</div>
 </section>
 
