@@ -1,0 +1,194 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { setTimeout } from 'node:timers/promises';
+import { join } from 'node:path';
+
+const apex = 'kofra.app';
+const www = `www.${apex}`;
+const target = process.env.TARGET;
+assert.ok(target === 'staging' || target === 'production', 'Invalid release target');
+const staging = target === 'staging';
+const hostname = staging ? process.env.SITE_STAGING_HOST : apex;
+assert.ok(hostname && /^[a-z0-9.-]+$/.test(hostname), 'Missing or invalid site hostname');
+assert.ok(!staging || (hostname.endsWith(`.${apex}`) && hostname !== www));
+const worker = staging ? 'kofra-site-staging' : 'kofra-site';
+const bundle = 'release-bundle';
+
+async function deploy() {
+	const { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: token } = process.env;
+	assert.ok(account && token, 'Missing Cloudflare deployment credentials');
+	async function api(path, body) {
+		const response = await fetch(`https://api.cloudflare.com/client/v4${path}`, {
+			method: body ? 'PUT' : 'GET',
+			redirect: 'error',
+			headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+			body: body && JSON.stringify(body),
+			signal: AbortSignal.timeout(15000)
+		});
+		const info = await response.json();
+		if (!response.ok || !info.success) {
+			const codes = info.errors?.map(({ code }) => code).join(', ');
+			throw new Error(`Cloudflare API returned HTTP ${response.status} (codes: ${codes})`);
+		}
+		return info.result;
+	}
+
+	const domainsPath = `/accounts/${account}/workers/domains`;
+	const domains = await api(domainsPath);
+	const hosts = staging ? [hostname] : [apex, www];
+	const missing = [];
+	for (const host of hosts) {
+		const domain = domains.find((entry) => entry.hostname === host);
+		if (!domain) {
+			assert.ok(!staging, 'The expected staging Custom Domain is missing');
+			missing.push(host);
+			continue;
+		}
+		assert.ok(domain.service === worker, 'A site hostname already belongs to another Worker');
+		assert.ok(
+			domain.enabled !== false && domain.previews_enabled !== true,
+			'Unexpected domain routing'
+		);
+	}
+
+	let zone;
+	if (missing.length) {
+		const zones = await api(`/zones?name=${apex}&status=active&account.id=${account}`);
+		assert.ok(zones.length === 1, 'Expected one active site zone in the deployment account');
+		zone = zones[0].id;
+		for (const host of missing) {
+			const records = await api(`/zones/${zone}/dns_records?name.exact=${host}`);
+			assert.ok(
+				!records.some(({ type }) => ['A', 'AAAA', 'CNAME', 'NS'].includes(type)),
+				'An existing DNS record serves a site hostname'
+			);
+		}
+	}
+
+	const configPath = join(bundle, 'worker', 'wrangler.json');
+	const config = JSON.parse(readFileSync(configPath, 'utf8'));
+	for (const key of [
+		'configPath',
+		'userConfigPath',
+		'topLevelName',
+		'definedEnvironments',
+		'route',
+		'routes'
+	]) {
+		delete config[key];
+	}
+	config.name = worker;
+	config.workers_dev = false;
+	config.preview_urls = false;
+	writeFileSync(configPath, JSON.stringify(config));
+	// With no routes configured, Wrangler updates the Worker and its schedule without
+	// republishing Custom Domains. Attach only missing domains via the API below.
+	execFileSync(
+		'pnpm',
+		[
+			'--filter',
+			'@kofra/site',
+			'exec',
+			'wrangler',
+			'deploy',
+			'--config',
+			join('../..', configPath)
+		],
+		{
+			stdio: 'inherit'
+		}
+	);
+
+	for (const host of missing) {
+		await api(domainsPath, {
+			hostname: host,
+			service: worker,
+			zone_id: zone,
+			enabled: true,
+			previews_enabled: false
+		});
+	}
+}
+
+async function smoke() {
+	const headers = { 'Cache-Control': 'no-cache' };
+	if (staging) {
+		const { CF_ACCESS_CLIENT_ID: id, CF_ACCESS_CLIENT_SECRET: secret } = process.env;
+		assert.ok(id && secret, 'Missing staging Access service credentials');
+		headers['CF-Access-Client-Id'] = id;
+		headers['CF-Access-Client-Secret'] = secret;
+	}
+	const get = (host, path, requestHeaders = {}) =>
+		fetch(`https://${host}${path}`, {
+			redirect: 'manual',
+			headers: requestHeaders,
+			signal: AbortSignal.timeout(15000)
+		});
+	const pages = [
+		['/', 'index.html'],
+		['/pricing', 'pricing.html']
+	].map(([path, file]) => [path, readFileSync(join(bundle, 'client', file), 'utf8')]);
+	assert.ok(
+		pages[0][1].includes('href="https://console.kofra.app/sign-in"'),
+		'Expected the console sign-in link'
+	);
+	assert.ok(
+		pages.every(([, html]) => !html.includes('href="https://console.kofra.app/sign-up"')),
+		'The site must keep signup invite-only'
+	);
+	const structured = pages[1][1].match(
+		/<script type="application\/ld\+json">([^<]+)<\/script>/
+	)?.[1];
+	assert.ok(structured, 'Expected pricing page structured data');
+	assert.ok(
+		!/"@type"\s*:\s*"(?:Product|Offer)"/.test(structured),
+		'The pricing catalog is unpublished'
+	);
+
+	// Allow time for DNS, certificates and the Worker version to reach the edge.
+	const deadline = Date.now() + (staging ? 120_000 : 480_000);
+	while (true) {
+		try {
+			if (staging) {
+				const anonymous = await get(hostname, '/');
+				const login = anonymous.headers.get('location');
+				assert.ok(
+					anonymous.status === 302 &&
+						login &&
+						new URL(login).hostname.endsWith('.cloudflareaccess.com'),
+					'Anonymous staging requests must redirect to Access'
+				);
+			} else {
+				const path = '/docs?release=1';
+				const redirect = await get(www, path);
+				assert.ok(
+					redirect.status === 301 && redirect.headers.get('location') === `https://${apex}${path}`,
+					'Expected a permanent www redirect preserving path and query'
+				);
+			}
+			for (const [path, html] of pages) {
+				const response = await get(hostname, path, headers);
+				assert.ok(response.status === 200, `Expected HTTP 200 on ${path}, got ${response.status}`);
+				assert.ok(
+					(await response.text()) === html,
+					`Served HTML differs from the release artifact on ${path}`
+				);
+			}
+			console.log('Edge smoke passed. Both pages match the CI artifact.');
+			return;
+		} catch (error) {
+			if (Date.now() >= deadline) {
+				throw new Error(error.code === 'ERR_ASSERTION' ? error.message : 'Edge request failed', {
+					cause: error
+				});
+			}
+			await setTimeout(10000);
+		}
+	}
+}
+
+const command = process.argv[2];
+if (command === 'deploy') await deploy();
+else if (command === 'smoke') await smoke();
+else throw new Error('Expected deploy or smoke');

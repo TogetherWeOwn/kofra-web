@@ -2,7 +2,7 @@
 //  1. puts a small entry Worker in front of SvelteKit's, so pages with a Markdown twin answer
 //     `Accept: text/markdown` at their own URL (src/lib/negotiate.js), and gives it the cron
 //     handler that enforces waitlist retention (src/lib/waitlist-purge.js);
-//  2. routes page requests through the Worker (assets.run_worker_first), except /_app/*;
+//  2. routes all requests through the Worker so www also redirects asset URLs;
 //  3. for an indexable build (KOFRA_INDEXABLE=true), drops X-Robots-Tag from the built _headers;
 //  4. when the waitlist is enabled (the built form page loads Cloudflare Turnstile), gives that
 //     page alone a Content-Security-Policy that allows Turnstile (src/lib/turnstile-csp.js).
@@ -39,7 +39,20 @@ writeFileSync(
 		`import { withMarkdown } from './negotiate.js';\n` +
 		`import { purgeScheduled } from './waitlist-purge.js';\n` +
 		`const site = withMarkdown(app, new Set(${JSON.stringify(twins)}), 'https://kofra.app');\n` +
-		`export default { ...site, scheduled: purgeScheduled };\n`
+		`export default {\n` +
+		`  fetch(request, env, ctx) {\n` +
+		`    const url = new URL(request.url);\n` +
+		`    if (url.hostname === 'www.kofra.app') {\n` +
+		`      const apex = new URL('https://kofra.app');\n` +
+		`      apex.pathname = url.pathname;\n` +
+		`      apex.search = url.search;\n` +
+		`      return Response.redirect(apex, 301);\n` +
+		`    }\n` +
+		`    if (url.pathname.startsWith('/_app/')) return env.ASSETS.fetch(request);\n` +
+		`    return site.fetch(request, env, ctx);\n` +
+		`  },\n` +
+		`  scheduled: purgeScheduled\n` +
+		`};\n`
 );
 
 const configFile = path.join(WORKER, 'wrangler.json');
@@ -57,7 +70,7 @@ config.main = 'entry.js';
 // their 7 days whenever nobody signs up.
 if (!config.triggers?.crons?.length)
 	throw new Error('postbuild: no cron trigger in the built config (wrangler.jsonc "triggers")');
-config.assets = { ...config.assets, run_worker_first: ['/*', '!/_app/*'] };
+config.assets = { ...config.assets, run_worker_first: true };
 writeFileSync(configFile, JSON.stringify(config, null, 2));
 
 if (process.env.KOFRA_INDEXABLE === 'true') {

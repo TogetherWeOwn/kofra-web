@@ -5,6 +5,23 @@ import { PAGES } from './pages';
 const ORIGIN = 'https://kofra.app';
 const twinOf = (path: string) => (path === '/' ? '/index.md' : `${path}.md`);
 
+test('www permanently redirects pages and static assets to the apex', async ({
+	request,
+	baseURL
+}) => {
+	const home = await request.get('/');
+	const asset = (await home.text()).match(/href="\.?(\/_app\/[^"]+\.css)"/)?.[1];
+	expect(asset).toBeTruthy();
+	for (const url of ['/docs?ref=example', '//example.com/path?ref=example', asset!]) {
+		const response = await request.get(`${baseURL}${url}`, {
+			headers: { host: 'www.kofra.app' },
+			maxRedirects: 0
+		});
+		expect(response.status()).toBe(301);
+		expect(response.headers()['location']).toBe(`${ORIGIN}${url}`);
+	}
+});
+
 for (const path of PAGES) {
 	test(`${path}: canonical, social tags, valid JSON-LD and a Markdown twin`, async ({
 		page,
