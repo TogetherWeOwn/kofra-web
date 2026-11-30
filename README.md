@@ -9,7 +9,7 @@ runs as a demo with sample data, ahead of sign-in and the management API. Pages,
 
 | Path              | Package          | What it is                                                       |
 | ----------------- | ---------------- | ---------------------------------------------------------------- |
-| `apps/site`       | `@kofra/site`    | Marketing site; prerendered, with the waitlist off by default    |
+| `apps/site`       | `@kofra/site`    | Marketing site, with the waitlist and status page off by default |
 | `apps/console`    | `@kofra/console` | Customer console; server-rendered                                |
 | `packages/ui`     | `@kofra/ui`      | Shared Svelte 5 components, base styles and the theme script     |
 | `packages/tokens` | `@kofra/tokens`  | Design tokens (DTCG `tokens.json`) and generated `tokens.css`    |
@@ -27,7 +27,7 @@ colour pair drops below its WCAG contrast minimum in either theme.
 
 ## Site quality gates
 
-The site is fully prerendered. A small script powers the theme switch and the savings calculator loads its own script. CI enforces:
+The site prerenders marketing pages. The flag-controlled status page renders per request. A small script powers the theme switch and the savings calculator loads its own script. CI enforces:
 
 - **Hard (deterministic):** axe-core in Playwright on every page, light and dark, 390 and 1440 px
   (zero serious or critical findings); `scripts/forbidden-words.mjs` over the source and the build;
@@ -92,11 +92,23 @@ with the sitemap line.
 | Variable            | On                                                                                                                                                                                 |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `KOFRA_SIGNUP_OPEN` | The main call to action, the plan buttons and the footer link the console sign-up (`https://console.kofra.app/sign-up`) instead of `/early-access`; the early-access wording goes. |
-| `KOFRA_STATUS_LIVE` | The footer links the status page (`https://status.kofra.app`).                                                                                                                     |
+| `KOFRA_STATUS_LIVE` | The marketing site serves `/status` and links it in the footer.                                                                                                                    |
 
 "Sign in" (`https://console.kofra.app/sign-in`) is linked in every build. CI builds the site once
 with both switches on and checks the result (`scripts/check-launch.mjs`). Turn `KOFRA_SIGNUP_OPEN` on only once the console
-serves `/sign-up`, and `KOFRA_STATUS_LIVE` only once the status page answers.
+serves `/sign-up`. Verify the status page on staging before setting `KOFRA_STATUS_LIVE=true`
+for a public build. When checking billing on staging, confirm that an account without
+an active paid plan or successful first payment cannot upload and that pay-as-you-go
+usage is invoiced monthly in arrears.
+
+The site Worker reads `KOFRA_SERVICE_STATUS` at request time. Set it to a JSON object with
+`updatedAt` (UTC, in `YYYY-MM-DDTHH:MM:SSZ` format) and one state each for `uploads`,
+`downloads`, `console` and `billing`. The states are `operational`, `degraded`, `unavailable`
+and `maintenance`. Set the variable as a Worker secret so subsequent code deployments
+preserve it. The value contains only public status data. Publish a fresh timestamp and
+all four states when a service changes or recovers. The page keeps the last manual update
+visible until a newer one is published. If the setting is missing or invalid, it shows
+each service as unknown.
 
 ## Development
 

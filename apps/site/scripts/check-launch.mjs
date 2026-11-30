@@ -10,7 +10,7 @@ import path from 'node:path';
 const CLIENT = '.svelte-kit/cloudflare/client';
 const SIGN_UP = 'https://console.kofra.app/sign-up';
 const SIGN_IN = 'https://console.kofra.app/sign-in';
-const STATUS = 'https://status.kofra.app';
+const STATUS = '/status';
 /** Wording that must be gone once accounts are open. */
 const CLOSED =
 	/early access|not (yet )?open for sign-ups|opens for sign-ups|not accepting customers/i;
