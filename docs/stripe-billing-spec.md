@@ -58,8 +58,8 @@ price must preserve purchases made under an earlier offer.
    For active pay-as-you-go plans, floor the billed storage quantity to the configured monthly minimum divided by the plan’s storage
    rate, rounded up to whole MB. Calculate the download allowance from
    actual average storage before applying the floor. Use summed Stripe meters with decimal unit
-   amounts of 0.0006, 0.0009, and 0.001 cents per MB respectively. Stripe rounds the line totals to
-   cents. Show customers TB and GB in the console.
+   amounts derived from the approved storage and download rates in the catalog. Stripe rounds the
+   line totals to cents. Show customers TB and GB in the console.
 3. Store one immutable report and a separate delivery record per workspace, environment, meter, and period.
    For each report, send the same quantity and timestamp (the final second of the period) with a
    stable meter event identifier and request idempotency key. Record acceptance and retry with the
