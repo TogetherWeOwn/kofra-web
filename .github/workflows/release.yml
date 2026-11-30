@@ -13,8 +13,8 @@ on:
         type: string
 
 permissions:
-  contents: read
-  actions: read
+  contents: read # Check out the reviewed deploy script and dependency lockfile.
+  actions: read # Verify CI and staging runs and download their artifacts.
 
 concurrency:
   group: marketing-site-release
@@ -25,6 +25,7 @@ env:
 
 jobs:
   prepare:
+    name: Prepare release artifact
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
