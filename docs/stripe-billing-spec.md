@@ -117,7 +117,8 @@ a verified tenant-scoped implementation before launch.
   price. Each offer bears fixed monthly cost, variable storage cost and its full included downloads.
   The model includes one initial ingest for the prepaid first term and one ingest of the modeled
   volume each PAYG month. PAYG validation checks the crossover from the minimum to the metered
-  price and the marginal rate. The minimum allowed floor is 50%.
+  price and the marginal rate. The download overage price per GB must also meet the margin floor
+  for every plan, including fixed blocks. The minimum allowed floor is 50%.
 - Rehearse every approved fixed-term and usage-based price in Stripe's sandbox. Verify webhook delivery
   before and after payment, duplicates and out-of-order events, zero and excess usage, invoice
   totals, dunning and recovery, cancellation, and rollback. To roll back, stop new Checkout

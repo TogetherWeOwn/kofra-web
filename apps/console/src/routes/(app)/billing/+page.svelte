@@ -106,7 +106,8 @@
 								{:else}
 									This plan has a {dollars.format(option.minimum_monthly)} monthly minimum.
 								{/if}
-								Downloads include up to {live.pricing.download_multiple}× average storage.
+								This plan includes downloads up to {live.pricing.download_multiple}× average
+								storage.
 							{/if}
 							Extra downloads cost {dollars.format(live.pricing.extra_per_gb)} per GB.
 						</p>
