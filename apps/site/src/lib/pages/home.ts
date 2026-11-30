@@ -44,7 +44,7 @@ export const HOME = {
 	cta: SIGNUP_OPEN
 		? {
 				heading: 'Choose a paid storage plan',
-				lead: 'Create an account, make a bucket and connect your tools in a few minutes. No card needed.'
+				lead: 'Create an account and make your first payment before uploading.'
 			}
 		: {
 				heading: 'Kofra is in early access',

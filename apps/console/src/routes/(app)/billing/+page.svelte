@@ -56,7 +56,7 @@
 			<p>{live.status.replaceAll('_', ' ')}</p>
 			{#if live.plan && live.capacity_status === 'awaiting_payment'}
 				<p>Storage access starts after your payment is confirmed.</p>
-			{:else if live.capacity_status === 'paused'}
+			{:else if live.plan && live.capacity_status === 'paused'}
 				<p>Paid storage capacity is paused.</p>
 			{/if}
 			{#if live.checkout && live.options.length}
