@@ -266,7 +266,7 @@ export const FAQ_PRICING: FaqItem[] = [
 	},
 	{
 		q: 'Is there a minimum storage duration?',
-		a: 'You can delete files at any time. On Storage and Team this reduces your average usage, subject to the plan’s monthly minimum bill. A Founding Storage Block has a fixed price for the vault capacity you choose.'
+		a: 'You can delete files at any time. On metered plans this reduces your average usage. The plan’s monthly minimum still applies. A Founding Storage Block has a fixed price for the vault capacity you choose.'
 	}
 ];
 

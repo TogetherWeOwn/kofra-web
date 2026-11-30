@@ -13,6 +13,8 @@ export interface BillingState {
 		label: string;
 		amount: number;
 		first_term_amount: number | null;
+		minimum_monthly: number | null;
+		founders_spots_left: number | null;
 		interval: 'month' | 'year';
 		interval_count: number;
 		capacity_tb: number | null;
@@ -26,7 +28,6 @@ export interface BillingState {
 		clauses: { title: string; text: string }[];
 	};
 	pricing: {
-		minimum_monthly: number;
 		download_multiple: number;
 		extra_per_gb: number;
 		annual_auto_renew: boolean;

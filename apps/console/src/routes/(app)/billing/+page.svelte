@@ -10,9 +10,12 @@
 	const l = $derived(data.limits);
 	const live = $derived(data.live);
 	let planChoice = $state<string | undefined>();
-	const selectedPlan = $derived(planChoice ?? live?.preferred_plan ?? '');
+	const desiredPlan = $derived(planChoice ?? live?.preferred_plan);
+	const option = $derived(
+		live?.options.find((entry) => entry.id === desiredPlan && entry.founders_spots_left !== 0)
+	);
+	const selectedPlan = $derived(option?.id ?? '');
 	let region = $state('');
-	const option = $derived(live?.options.find((entry) => entry.id === selectedPlan));
 	const inclusive = $derived(live?.pricing.tax_inclusive_regions.includes(region));
 	const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 </script>
@@ -56,7 +59,7 @@
 			<p>{live.status.replaceAll('_', ' ')}</p>
 			{#if live.plan && live.capacity_status === 'awaiting_payment'}
 				<p>Storage access starts after your payment is confirmed.</p>
-			{:else if live.capacity_status === 'paused'}
+			{:else if live.plan && live.capacity_status === 'paused'}
 				<p>Paid storage capacity is paused.</p>
 			{/if}
 			{#if live.checkout && live.options.length}
@@ -69,9 +72,9 @@
 						bind:value={() => selectedPlan, (value) => (planChoice = value)}
 						required
 					>
-						<option value="">Select a plan</option>
+						<option value="" disabled>Select a plan</option>
 						{#each live.options as plan (plan.id)}
-							<option value={plan.id}>
+							<option value={plan.id} disabled={plan.founders_spots_left === 0}>
 								{plan.label} — {dollars.format(plan.amount)} per {plan.capacity_tb
 									? ''
 									: 'TB per '}{plan.interval_count === 1
@@ -80,6 +83,11 @@
 								{plan.first_term_amount === null
 									? ''
 									: `(${dollars.format(plan.first_term_amount)} for the first term)`}
+								{plan.founders_spots_left === null
+									? ''
+									: plan.founders_spots_left === 0
+										? '· Founders sold out'
+										: `· ${count(plan.founders_spots_left)} Founders ${plan.founders_spots_left === 1 ? 'spot' : 'spots'} before Checkout holds`}
 							</option>
 						{/each}
 					</select>
@@ -96,8 +104,13 @@
 							{#if option.capacity_tb}
 								Your block includes {option.downloads_tb} TB of downloads each month.
 							{:else}
-								Pay-as-you-go plans have a {dollars.format(live.pricing.minimum_monthly)} monthly minimum
-								and include downloads up to {live.pricing.download_multiple}× average storage.
+								{#if option.minimum_monthly === null}
+									The monthly minimum is unavailable.
+								{:else}
+									This plan has a {dollars.format(option.minimum_monthly)} monthly minimum.
+								{/if}
+								This plan includes downloads up to {live.pricing.download_multiple}× average
+								storage.
 							{/if}
 							Extra downloads cost {dollars.format(live.pricing.extra_per_gb)} per GB.
 						</p>

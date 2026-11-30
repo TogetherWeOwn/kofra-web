@@ -9,17 +9,37 @@ until the release gates below are met.
 Pay-as-you-go storage and excess downloads are billed monthly in arrears. There is no free
 storage tier, and an account needs a paid plan or an initial payment before any upload.
 
-Founding Storage Blocks reserve fixed capacity. Configure each one-, two-, or three-year term
-with its approved upfront amount and a distinct recurring licensed Stripe Price. The one-year
-term is the default choice. An offer counts against the Founding cap when reserved at Checkout
-and after sale. Capacity is available only after collection for the licensed period.
+The approved catalog can contain any mix of metered and fixed-capacity plans. A metered plan
+has a monthly price per TB and a monthly minimum. A fixed plan has a monthly list price for
+its capacity and one or more configured terms. Fixed terms may be one year, two years or three years. Each term is paid up front and maps to its own recurring licensed Stripe Price.
 
-The release reads the approved commercial catalog from `KOFRA_BILLING_CATALOG` and Stripe
-Price IDs for its offers from `STRIPE_PRICE_IDS`. Set a different recurring amount for each
-term. An optional first-term amount must match a one-use Stripe coupon scoped to that offer's
-base product. Rates, accepted discounts, and allowances
-must be approved before a catalog can be supplied. Prices and terms are versioned, and a new
-price must preserve purchases made under an earlier offer.
+A fixed term with omitted `TERM_DISCOUNT_PCT` uses 0%. Each configured longer term
+must have a strictly larger discount, including when the shorter term uses that default. Discounts range from 0% up to
+100%, excluding 100%. Percentages allow two decimal places. Apply the term discount, then
+the optional extra Founders discount, rounding to the nearest cent after each step. Apply
+the optional first-term-only discount last, with the same rounding. It must match a Stripe
+coupon that applies once to the base product. Renewals use the term and Founders discounts.
+
+Fixed plans without Founders pricing omit both Founders settings. When configured, the cap is
+shared across the plan’s terms. The console counts spots from active Founders subscriptions.
+The picker labels this count as the spots before Checkout holds. A hold can temporarily
+reserve one of those spots. Checkout reserves a slot atomically against active subscriptions
+and holds across all workspaces. Verified expiration releases a hold and a confirmed
+subscription end releases a sold slot. Stripe keeps the subscribed rate while a Founders
+plan stays active. Other plans follow the approved price-change notice process.
+
+The release reads `KOFRA_BILLING_CATALOG`. Each entry in `PLANS` supplies `id`, `label`,
+`monthly_cents`, and its `terms`. Fixed plans supply `capacity_tb` and may supply `FOUNDERS_LIMIT` and `FOUNDERS_DISCOUNT_PCT`.
+Metered plans supply `minimum_monthly_cents` and use one monthly term with a zero discount. A term supplies `months`
+and may supply `TERM_DISCOUNT_PCT` and a `first_term` object with
+`FIRST_TERM_DISCOUNT_PCT` and `coupon_id`.
+The catalog also supplies `PRICE_EXTRA_PER_GB` and `DOWNLOAD_MULTIPLE`.
+
+Provide `STRIPE_PRICE_<PLAN>_<MONTHS>M` and the matching tax-inclusive variant in
+`STRIPE_PRICE_IDS`. Metered plans also require `STRIPE_METER_PLAN_<PLAN>`. The picker prefers a selectable one-year
+fixed term by default. Otherwise it uses the first selectable offer from the API.
+If the API offers no selectable plans, the picker leaves the selection empty. Each Checkout
+stores its quote so a later catalog change leaves prior purchases on their agreed rate.
 
 ## Checkout and provisioning
 
@@ -40,7 +60,9 @@ price must preserve purchases made under an earlier offer.
   durably by event ID before acknowledging it. Treat `checkout.session.completed` as a signal to
   reconcile the server-created session and its workspace mapping. In every case verify the active
   subscription, matching customer, approved prices, and ready subscription items. Blocks require a collected base invoice. Metered plans require a completed session, a saved
-  payment method, and a verified first payment before allowing uploads. The Checkout return page shows the status while confirmation is pending.
+  payment method, and a verified first payment before allowing uploads. The API denies requests
+  for a new upload-capable key without verified payment. The S3 data plane must also enforce
+  payment per request before activation. The Checkout return page shows the status while confirmation is pending.
 - On `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`, and
   `customer.subscription.deleted`, fetch the current Stripe state for the mapped subscription.
   Serialize changes per workspace and apply each entitlement transition idempotently so duplicate
@@ -93,6 +115,14 @@ a verified tenant-scoped implementation before launch.
 - Require the seller legal name, address, support email, and a verified backup purge window before
   enabling billing. Rehearse prices, tax, consent, withdrawal, and the storage lifecycle in Stripe’s
   sandbox and verify invoice reconciliation before enabling the meter event flag.
+- Require measured fixed, variable storage, ingest and download costs. The first charge and renewal
+  for each offer must meet the configured margin floor, including each discount and the full
+  included-download allowance. Gross margin divides the difference between price and modeled cost by
+  price. Each offer bears fixed monthly cost, variable storage cost and its full included downloads.
+  The model includes one initial ingest for the prepaid first term and one ingest of the modeled
+  volume each PAYG month. PAYG validation checks the crossover from the minimum to the metered
+  price and the marginal rate. The download overage price per GB must also meet the margin floor
+  for every plan, including fixed blocks. The minimum allowed floor is 50%.
 - Rehearse every approved fixed-term and usage-based price in Stripe's sandbox. Verify webhook delivery
   before and after payment, duplicates and out-of-order events, zero and excess usage, invoice
   totals, dunning and recovery, cancellation, and rollback. To roll back, stop new Checkout

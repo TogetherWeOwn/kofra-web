@@ -201,16 +201,34 @@ test('leaving the page during a multipart upload stops it on storage', async ({
 }) => {
 	await page.goto('/buckets/scratch');
 	await ready(page);
-	await page.locator('input[type="file"]').setInputFiles({
-		name: 'leave.bin',
-		mimeType: 'application/octet-stream',
-		buffer: Buffer.alloc(48 * 1024 * 1024, 3)
-	});
+	const partPath = '/buckets/scratch/upload/part';
+	const release = Promise.withResolvers<void>();
+	await page.route(
+		(url) => url.pathname === partPath,
+		async (route) => {
+			await release.promise;
+			await route.abort().catch(() => {});
+		}
+	);
+	const part = page.waitForRequest(
+		(req) => req.method() === 'PUT' && new URL(req.url()).pathname === partPath
+	);
 	const open = async () =>
 		((await (await request.get(`${FAKE}/__test/uploads`)).json()) as { open: number }).open;
-	await expect.poll(open).toBe(1);
-	await page.goto('/keys');
-	await expect.poll(open).toBe(0);
+	try {
+		await page.locator('input[type="file"]').setInputFiles({
+			name: 'leave.bin',
+			mimeType: 'application/octet-stream',
+			buffer: Buffer.alloc(48 * 1024 * 1024, 3)
+		});
+		// The first part starts only after the browser has registered the abort target.
+		await part;
+		await expect.poll(open).toBe(1);
+		await page.goto('/keys');
+		await expect.poll(open).toBe(0);
+	} finally {
+		release.resolve();
+	}
 	// Stopped, not finished: no file was made.
 	await page.goto('/buckets/scratch');
 	await expect(main(page).getByRole('rowheader', { name: 'leave.bin' })).toHaveCount(0);
