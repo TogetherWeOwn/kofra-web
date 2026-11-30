@@ -13,12 +13,17 @@ The approved catalog can contain any mix of metered and fixed-capacity plans. A 
 has a monthly price per TB and a monthly minimum. A fixed plan has a monthly list price for
 its capacity and one or more configured terms. Fixed terms may be one year, two years or three years. Each term is paid up front and maps to its own recurring licensed Stripe Price.
 
-Set `TERM_DISCOUNT_PCT` on each term, with a larger discount for each longer term. An optional first-term-only discount is
-applied on top of the term discount and must match a Stripe coupon that applies once to the base
-product. Renewal uses the term price without the first-term discount. A Founders cap applies
-to each configured plan across all its terms. The console counts spots from active Founders subscriptions. Open Checkout reservations hold
-slots for admission to prevent overselling. A confirmed end releases a slot for another
-workspace. Stripe keeps the subscribed rate while the plan stays active.
+Set a larger `TERM_DISCOUNT_PCT` for each longer term. Discounts range from 0% up to
+100%, excluding 100%. Percentages allow two decimal places. Apply the term discount, then
+the optional extra Founders discount, rounding to the nearest cent after each step. Apply
+the optional first-term-only discount last, with the same rounding. It must match a Stripe
+coupon that applies once to the base product. Renewals use the term and Founders discounts.
+
+Fixed plans without Founders pricing omit both Founders settings. When configured, the cap is
+shared across the plan’s terms. The console counts spots from active Founders subscriptions.
+Checkout reserves a slot atomically across workspaces. Verified expiration releases a hold
+and a confirmed subscription end releases a sold slot. Stripe keeps the subscribed rate
+while the plan stays active.
 
 The release reads `KOFRA_BILLING_CATALOG`. Each entry in `PLANS` supplies `id`, `label`,
 `monthly_cents`, and its `terms`. Fixed plans supply `capacity_tb` and may supply `FOUNDERS_LIMIT` and `FOUNDERS_DISCOUNT_PCT`.
