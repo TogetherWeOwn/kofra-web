@@ -10,9 +10,12 @@
 	const l = $derived(data.limits);
 	const live = $derived(data.live);
 	let planChoice = $state<string | undefined>();
-	const selectedPlan = $derived(planChoice ?? live?.preferred_plan ?? '');
+	const desiredPlan = $derived(planChoice ?? live?.preferred_plan);
+	const option = $derived(
+		live?.options.find((entry) => entry.id === desiredPlan && entry.founders_spots_left !== 0)
+	);
+	const selectedPlan = $derived(option?.id ?? '');
 	let region = $state('');
-	const option = $derived(live?.options.find((entry) => entry.id === selectedPlan));
 	const inclusive = $derived(live?.pricing.tax_inclusive_regions.includes(region));
 	const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 </script>
@@ -69,7 +72,7 @@
 						bind:value={() => selectedPlan, (value) => (planChoice = value)}
 						required
 					>
-						<option value="">Select a plan</option>
+						<option value="" disabled>Select a plan</option>
 						{#each live.options as plan (plan.id)}
 							<option value={plan.id} disabled={plan.founders_spots_left === 0}>
 								{plan.label} — {dollars.format(plan.amount)} per {plan.capacity_tb
@@ -84,7 +87,7 @@
 									? ''
 									: plan.founders_spots_left === 0
 										? '· Founders sold out'
-										: `· ${count(plan.founders_spots_left)} Founders ${plan.founders_spots_left === 1 ? 'spot' : 'spots'} left`}
+										: `· ${count(plan.founders_spots_left)} Founders ${plan.founders_spots_left === 1 ? 'spot' : 'spots'} before Checkout holds`}
 							</option>
 						{/each}
 					</select>

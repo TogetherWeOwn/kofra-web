@@ -13,7 +13,8 @@ The approved catalog can contain any mix of metered and fixed-capacity plans. A 
 has a monthly price per TB and a monthly minimum. A fixed plan has a monthly list price for
 its capacity and one or more configured terms. Fixed terms may be one year, two years or three years. Each term is paid up front and maps to its own recurring licensed Stripe Price.
 
-Fixed-plan terms use `TERM_DISCOUNT_PCT`, defaulting to zero. A longer term requires a larger discount. Discounts range from 0% up to
+A fixed term with omitted `TERM_DISCOUNT_PCT` uses 0%. Each configured longer term
+must have a strictly larger discount, including when the shorter term uses that default. Discounts range from 0% up to
 100%, excluding 100%. Percentages allow two decimal places. Apply the term discount, then
 the optional extra Founders discount, rounding to the nearest cent after each step. Apply
 the optional first-term-only discount last, with the same rounding. It must match a Stripe
@@ -21,7 +22,8 @@ coupon that applies once to the base product. Renewals use the term and Founders
 
 Fixed plans without Founders pricing omit both Founders settings. When configured, the cap is
 shared across the plan’s terms. The console counts spots from active Founders subscriptions.
-The count excludes provisional holds. Checkout still checks reservations atomically across workspaces. Verified expiration releases a hold
+The picker labels this count as the spots before Checkout holds. A hold can temporarily
+reserve one of those spots. Checkout checks both active subscriptions and holds atomically. Verified expiration releases a hold
 and a confirmed subscription end releases a sold slot. Stripe keeps the subscribed rate while a Founders plan stays active. Other plans follow the
 approved price-change notice process.
 
@@ -33,8 +35,9 @@ and may supply `TERM_DISCOUNT_PCT` and a `first_term` object with
 The catalog also supplies `PRICE_EXTRA_PER_GB` and `DOWNLOAD_MULTIPLE`.
 
 Provide `STRIPE_PRICE_<PLAN>_<MONTHS>M` and the matching tax-inclusive variant in
-`STRIPE_PRICE_IDS`. Metered plans also require `STRIPE_METER_PLAN_<PLAN>`. The one-year fixed term is
-the default picker choice. Each Checkout stores its quote so a later catalog change leaves
+`STRIPE_PRICE_IDS`. Metered plans also require `STRIPE_METER_PLAN_<PLAN>`. The picker prefers a selectable one-year
+fixed term by default. If that term is unavailable, it uses the first selectable offer.
+Each Checkout stores its quote so a later catalog change leaves
 prior purchases on their agreed rate.
 
 ## Checkout and provisioning
