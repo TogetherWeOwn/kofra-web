@@ -2,7 +2,7 @@ import type { RequestEvent } from '@sveltejs/kit';
 import { expect, it, vi } from 'vitest';
 import { handle, handleError } from './hooks.server';
 
-vi.mock('#lib/server/env.js', () => ({ config: vi.fn() }));
+vi.mock('#lib/server/env.js', () => ({ config: vi.fn(), webAnalyticsToken: vi.fn() }));
 vi.mock('#lib/server/handle.js', () => ({
 	makeHandle: () => (input: { event: RequestEvent; resolve: (event: RequestEvent) => Response }) =>
 		input.resolve(input.event)
