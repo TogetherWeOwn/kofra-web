@@ -59,6 +59,18 @@ describe('API tokens in live mode', () => {
 		expect(seen[1]).toMatchObject({ method: 'DELETE', path: '/v1/tokens/tok_c' });
 	});
 
+	it('rolls by ID with an idempotency key and returns the one-time replacement', async () => {
+		const { port, seen } = upstream([
+			Response.json({ ...token('tok_new'), token: 'kofra_tok_replacement' }, { status: 201 })
+		]);
+		expect(await port.roll('tok_old')).toMatchObject({
+			id: 'tok_new',
+			token: 'kofra_tok_replacement'
+		});
+		expect(seen[0]).toMatchObject({ method: 'POST', path: '/v1/tokens/tok_old/roll' });
+		expect(seen[0]!.headers.get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/);
+	});
+
 	it('turns a refusal into a KofraError with the API status', async () => {
 		const { port } = upstream([
 			Response.json(
@@ -86,6 +98,8 @@ describe('API tokens in live mode', () => {
 		const { seen, port } = upstream([]);
 		const err = await port.revoke('../keys/x').catch((e: unknown) => e);
 		expect(isHttpError(err) && err.status).toBe(404);
+		const rollError = await port.roll('../keys/x').catch((e: unknown) => e);
+		expect(isHttpError(rollError) && rollError.status).toBe(404);
 		expect(seen).toHaveLength(0);
 	});
 });

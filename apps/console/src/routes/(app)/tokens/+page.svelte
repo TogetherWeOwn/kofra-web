@@ -49,6 +49,14 @@
 						<td>{token.last_used_at ? dateTime(token.last_used_at) : 'Never'}</td>
 						<td>{token.created_by === data.user ? 'You' : token.created_by}</td>
 						<td>
+							{#if token.created_by === data.user}
+								<a
+									href={resolve('/(app)/tokens/[id]/roll', { id: token.id })}
+									aria-label="Roll {token.name}"
+								>
+									Roll
+								</a>{' '}
+							{/if}
 							<a
 								href={resolve('/(app)/tokens/[id]/revoke', { id: token.id })}
 								aria-label="Revoke {token.name}"

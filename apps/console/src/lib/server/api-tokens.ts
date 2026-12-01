@@ -28,6 +28,7 @@ export type ApiTokenCreated = ApiToken & { token: string | null };
 export interface TokensPort {
 	list(): Promise<ApiToken[]>;
 	create(input: ApiTokenCreate): Promise<ApiTokenCreated>;
+	roll(id: string): Promise<ApiTokenCreated>;
 	revoke(id: string): Promise<void>;
 }
 
@@ -71,12 +72,17 @@ export function resetSampleTokens({ cookies, url }: RequestEvent) {
 const MAX_PAGES = 50;
 
 /**
- * The API's `tokens.list`, `tokens.create` and `tokens.revoke` over the live transport. The
+ * API token operations over the live transport. The
  * vendored SDK predates these operations, so they are called directly. An error answer throws
  * a `KofraError`, as the SDK does, so each route handles it as it handles SDK errors: an error
  * page for a load, the form's problem for an action.
  */
 export function liveTokensPort(apiFetch: NonNullable<App.Locals['apiFetch']>): TokensPort {
+	const tokenPath = (id: string) => {
+		if (!/^tok_[A-Za-z0-9]+$/.test(id))
+			error(404, { message: 'That token is no longer available.' });
+		return `/v1/tokens/${id}`;
+	};
 	const call = async (method: string, path: string, body?: unknown, key?: string) => {
 		const headers = new Headers();
 		if (body !== undefined) headers.set('Content-Type', 'application/json');
@@ -128,10 +134,16 @@ export function liveTokensPort(apiFetch: NonNullable<App.Locals['apiFetch']>): T
 			// One key per click: a retry inside the transport cannot make a second token.
 			return (await call('POST', '/v1/tokens', input, crypto.randomUUID())) as ApiTokenCreated;
 		},
+		async roll(id) {
+			return (await call(
+				'POST',
+				`${tokenPath(id)}/roll`,
+				undefined,
+				crypto.randomUUID()
+			)) as ApiTokenCreated;
+		},
 		async revoke(id) {
-			if (!/^tok_[A-Za-z0-9]+$/.test(id))
-				error(404, { message: 'That token is no longer available.' });
-			await call('DELETE', `/v1/tokens/${id}`);
+			await call('DELETE', tokenPath(id));
 		}
 	};
 }
@@ -193,6 +205,21 @@ export function tokensPort({ locals, cookies, url }: RequestEvent): TokensPort {
 		async revoke(id) {
 			if (!existing()?.delete(prefix + id))
 				error(404, { message: 'That token is no longer available.' });
+		},
+		async roll(id) {
+			const list = existing();
+			const old = list?.get(prefix + id);
+			if (!list || !old || (old.expires_at && Date.parse(old.expires_at) <= Date.now()))
+				error(404, { message: 'That token is no longer available.' });
+			const replacement = {
+				...old,
+				id: randomBase62(26),
+				created_at: new Date().toISOString(),
+				last_used_at: null
+			};
+			list.delete(prefix + id);
+			list.set(prefix + replacement.id, replacement);
+			return { ...replacement, token: `kofra_tok_${replacement.id}_${randomBase62(46)}` };
 		}
 	};
 }

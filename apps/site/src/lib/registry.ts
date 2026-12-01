@@ -10,6 +10,7 @@ import {
 	prose,
 	securityMarkdown
 } from '#lib/markdown.js';
+import { API_DOCS, API_DOCS_BLOCKS } from '#lib/pages/api.js';
 import { AWS_CLI, AWS_CLI_BLOCKS } from '#lib/pages/aws-cli.js';
 import { CALCULATOR } from '#lib/pages/calculator.js';
 import { DOCS, DOCS_BLOCKS } from '#lib/pages/docs.js';
@@ -100,6 +101,20 @@ export const PAGES: PageEntry[] = [
 			note: 'connection settings, recommended upload settings, and quick-starts for restic, Cyberduck and SDKs'
 		},
 		markdown: () => prose(DOCS.heading, DOCS.lead, DOCS_BLOCKS)
+	},
+	{
+		path: '/docs/api',
+		name: 'Management API',
+		title: pageTitle(API_DOCS.heading),
+		description: API_DOCS.description,
+		updated: '2026-12-01',
+		kind: 'docs',
+		parent: '/docs',
+		llms: {
+			section: 'Docs',
+			note: 'bearer tokens, scope verification, buckets, S3 access keys, and usage'
+		},
+		markdown: () => prose(API_DOCS.heading, API_DOCS.lead, API_DOCS_BLOCKS)
 	},
 	{
 		path: '/docs/aws-cli',

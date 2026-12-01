@@ -63,6 +63,12 @@ export const DOCS_BLOCKS: Block[] = [
 		text: 'Keep the secret key out of scripts you share: the guides ask for it at a prompt or read it from environment variables.'
 	},
 
+	{ type: 'h2', text: 'Management API', id: 'api' },
+	{
+		type: 'p',
+		text: 'Use scoped API tokens to manage buckets, access keys, and usage in scripts. See the [Management API guide](/docs/api) for setup and scopes.'
+	},
+
 	{ type: 'h2', text: 'Recommended upload settings', id: 'recommended' },
 	{
 		type: 'p',
