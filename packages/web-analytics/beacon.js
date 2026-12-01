@@ -1,5 +1,5 @@
 export const BEACON_SCRIPT = 'https://static.cloudflareinsights.com/beacon.min.js';
-const BEACON_COLLECTOR = 'https://cloudflareinsights.com';
+export const BEACON_COLLECTOR = 'https://cloudflareinsights.com';
 
 /** @param {unknown} token */
 export function validBeaconToken(token) {

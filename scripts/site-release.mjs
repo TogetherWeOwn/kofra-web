@@ -3,7 +3,12 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
 import { join } from 'node:path';
-import { BEACON_SCRIPT, beaconTag, validBeaconToken } from '../packages/web-analytics/beacon.js';
+import {
+	BEACON_COLLECTOR,
+	BEACON_SCRIPT,
+	beaconTag,
+	validBeaconToken
+} from '../packages/web-analytics/beacon.js';
 
 const apex = 'kofra.app';
 const www = `www.${apex}`;
@@ -186,9 +191,18 @@ async function smoke() {
 				);
 				if (rumToken) {
 					const csp = response.headers.get('content-security-policy') ?? '';
-					assert.ok(csp.includes(BEACON_SCRIPT), `Missing Web Analytics script policy on ${path}`);
+					const sources = new Map(
+						csp.split(';').map((directive) => {
+							const [name, ...values] = directive.trim().split(/\s+/);
+							return [name, values];
+						})
+					);
 					assert.ok(
-						csp.includes('https://cloudflareinsights.com'),
+						sources.get('script-src')?.includes(BEACON_SCRIPT),
+						`Missing Web Analytics script policy on ${path}`
+					);
+					assert.ok(
+						sources.get('connect-src')?.includes(BEACON_COLLECTOR),
 						`Missing collector policy on ${path}`
 					);
 					assert.equal(response.headers.get('referrer-policy'), 'strict-origin');
