@@ -10,7 +10,13 @@ vi.mock('#lib/server/handle.js', () => ({
 
 const route = { id: '/(auth)/verify' };
 const url = new URL('https://console.example.test/verify?token=synthetic-token');
-const event = { url, route, request: new Request(url) } as RequestEvent;
+const event = {
+	url,
+	route,
+	request: new Request(url, {
+		headers: { referer: 'https://storage.example.test/object?X-Amz-Signature=synthetic-signature' }
+	})
+} as RequestEvent;
 
 it('logs only the route and status when the request and its error carry credentials', () => {
 	const signedUrl = 'https://storage.example.test/object?X-Amz-Signature=synthetic-signature';
@@ -33,8 +39,20 @@ it('counts errors without writing the request URL or response body to Analytics 
 		event: { ...event, platform: { env: { WORKER_ERRORS: { writeDataPoint } } } },
 		resolve: async () => new Response('synthetic response credential', { status: 401 })
 	};
-	const response = await handle(input);
-	expect(response.status).toBe(401);
-	expect(response.bodyUsed).toBe(false);
-	expect(writeDataPoint).toHaveBeenCalledExactlyOnceWith({ blobs: [route.id], doubles: [401] });
+	const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+	try {
+		const response = await handle(input);
+		expect(response.status).toBe(401);
+		expect(response.bodyUsed).toBe(false);
+		expect(writeDataPoint).toHaveBeenCalledExactlyOnceWith({ blobs: [route.id], doubles: [401] });
+		expect(log).toHaveBeenCalledExactlyOnceWith({
+			msg: 'request',
+			cfRay: null,
+			route: route.id,
+			status: 401,
+			durationMs: expect.any(Number)
+		});
+	} finally {
+		log.mockRestore();
+	}
 });

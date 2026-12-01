@@ -101,10 +101,11 @@ launch email), and that the form uses Cloudflare Turnstile.
   emails. This has not been verified. Check the log and its retention before enabling, and cover
   it in the privacy policy.
 - **Worker logs.** The confirmation link carries the token in its query string
-  (`/early-access/confirm?token=...`). The release requires URL query redaction when enabling
-  invocation logs and traces. The confirmation page also sends `Referrer-Policy: strict-origin`
-  so a same-origin form submission leaves the query out of its Referer. A logged token can confirm
-  an address for 24 hours.
+  (`/early-access/confirm?token=...`). The release requires URL query redaction and keeps
+  automatic invocation logs off because their Referer field can include a query string. The
+  structured request line records only the route, status, timing, and request reference.
+  The confirmation page sends `Referrer-Policy: strict-origin` so a same-origin form submission
+  leaves the query out of its Referer. A logged token can confirm an address for 24 hours.
 - The Worker's own log lines are fixed strings without an address.
 
 ## Cost
