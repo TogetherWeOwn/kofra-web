@@ -49,6 +49,10 @@ describe('twins carry what the page shows', () => {
 		}
 	});
 
+	it('the privacy twin omits the hosting retention placeholder', () => {
+		expect(twinDocument(pageFor('/legal/privacy')!)).not.toContain('[HOSTING PROVIDER');
+	});
+
 	it('the entry Worker uses the canonical origin', () => {
 		const postbuild = readFileSync(new URL('../../scripts/postbuild.mjs', import.meta.url), 'utf8');
 		expect(postbuild).toContain(`'${SITE.origin}'`);
