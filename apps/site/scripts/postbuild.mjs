@@ -32,7 +32,13 @@ if (twins.length === 0) throw new Error('postbuild: no Markdown twins in the bui
 const publicPages = assetPaths
 	.filter((asset) => asset.endsWith('.html'))
 	.map((asset) => (asset === '/index.html' ? '/' : asset.slice(0, -'.html'.length)));
-const routes = [...twins, ...publicPages, '/status', '/early-access/confirm', '/early-access/join'];
+const routes = [
+	...twins,
+	...publicPages,
+	'/status',
+	'/early-access/confirm',
+	'/early-access/join'
+].sort();
 
 copyFileSync('src/lib/negotiate.js', path.join(WORKER, 'negotiate.js'));
 copyFileSync('src/lib/waitlist-purge.js', path.join(WORKER, 'waitlist-purge.js'));
