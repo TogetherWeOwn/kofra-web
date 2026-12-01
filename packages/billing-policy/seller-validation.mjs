@@ -1,11 +1,11 @@
 const placeholder =
 	/\b(?:Kofra,?\s+(?:Inc\.?|LLC)|Your\s+Company|ACME|TBD|TODO\s+company|123\s+Main|lorem)\b|\[(?:COMPANY|SELLER|SUPPORT)(?:[ _][A-Z_ ]+)?\]|\[HOSTING PROVIDER AND LOG RETENTION\]|\{(?:COMPANY|SELLER|SUPPORT)[A-Z_ ]*\}/iu;
-const exampleContact =
-	/(?:mailto:|\b(?:support|contact|help|billing|privacy|legal)@)[^\s"<>]*(?:@|\b)example\.(?:com|org|net|test)\b/iu;
+const placeholderContact =
+	/(?:mailto:[^\s"<>@]+@|\b(?:support|contact|help|billing|privacy|legal)@)(?:[a-z\d-]+\.)*(?:example\.[a-z\d-]+|example|invalid|test|localhost|local)(?![a-z\d-]|\.[a-z\d-])/iu;
 
 /** @param {string} text */
 export function hasSellerPlaceholder(text) {
-	return placeholder.test(text) || exampleContact.test(text);
+	return placeholder.test(text) || placeholderContact.test(text);
 }
 
 /** @param {Record<string, unknown>} config */

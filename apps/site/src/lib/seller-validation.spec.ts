@@ -11,9 +11,19 @@ describe('seller identity build checks', () => {
 		for (const key of Object.keys(seller)) {
 			expect(() => assertSellerConfig({ ...seller, [key]: '' })).toThrow(key);
 		}
-		expect(() => assertSellerConfig({ ...seller, SUPPORT_EMAIL: 'team@example.com' })).toThrow(
-			'SUPPORT_EMAIL'
-		);
+		for (const domain of [
+			'example.com',
+			'example.io',
+			'seller.invalid',
+			'company.example',
+			'kofra.test',
+			'x.localhost',
+			'mail.local'
+		]) {
+			expect(() => assertSellerConfig({ ...seller, SUPPORT_EMAIL: `team@${domain}` })).toThrow(
+				'SUPPORT_EMAIL'
+			);
+		}
 	});
 
 	it('finds placeholders in rendered copy and contact links', () => {
@@ -22,7 +32,9 @@ describe('seller identity build checks', () => {
 			'[COMPANY LEGAL NAME]',
 			'[HOSTING PROVIDER AND LOG RETENTION]',
 			'{COMPANY_NAME}',
-			'mailto:team@example.com'
+			'mailto:team@example.com',
+			'privacy@company.example',
+			'mailto:team@kofra.test'
 		]) {
 			expect(hasSellerPlaceholder(text)).toBe(true);
 		}
