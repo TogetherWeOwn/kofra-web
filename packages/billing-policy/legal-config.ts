@@ -4,6 +4,7 @@ const required = [
 	'SELLER_LEGAL_NAME',
 	'SELLER_ADDRESS',
 	'SELLER_JURISDICTION',
+	'SELLER_VENUE',
 	'BACKUP_PURGE_DAYS',
 	'KEY_ERASURE_DAYS',
 	'DB_REGION',
@@ -57,13 +58,18 @@ export function readLegalConfig(env: Record<string, unknown>): LegalConfig | nul
 	};
 }
 
-export function readLegalSettings(value: string): LegalConfig | null {
+export function parseLegalSettings(value: string): Record<string, unknown> | null {
 	try {
 		const parsed: unknown = JSON.parse(value);
 		return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-			? readLegalConfig(parsed as Record<string, unknown>)
+			? (parsed as Record<string, unknown>)
 			: null;
 	} catch {
 		return null;
 	}
+}
+
+export function readLegalSettings(value: string): LegalConfig | null {
+	const settings = parseLegalSettings(value);
+	return settings ? readLegalConfig(settings) : null;
 }

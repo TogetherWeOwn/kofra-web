@@ -52,6 +52,12 @@ describe('legal publishing', () => {
 			const withoutLinks = markdown.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1 $2');
 			expect(withoutLinks, page.path).not.toMatch(legalMarker);
 		}
+		const publishedTerms = twinDocument(pages[0]!);
+		expect(publishedTerms).toContain(`Disputes go to ${fixture.SELLER_VENUE}`);
+		expect(publishedTerms).toContain('may bring a claim in your local courts');
+		expect(publishedTerms).toContain(
+			`formal legal notices (such as legal process) go by mail to ${fixture.SELLER_LEGAL_NAME}, ${fixture.SELLER_ADDRESS}`
+		);
 		const terms = legalDocument('terms', config)!;
 		const billing = terms.blocks.findIndex(
 			(block) => block.type === 'h3' && headingId(block) === 'billing'

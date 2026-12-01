@@ -3,6 +3,7 @@
 	"SELLER_ADDRESS": "1 Sample Avenue, Test City",
 	"SUPPORT_EMAIL": "support@example.test",
 	"SELLER_JURISDICTION": "Example Jurisdiction",
+	"SELLER_VENUE": "the courts of Test City",
 	"DMCA_AGENT": "Example Copyright Agent",
 	"BACKUP_PURGE_DAYS": "31",
 	"KEY_ERASURE_DAYS": "32",

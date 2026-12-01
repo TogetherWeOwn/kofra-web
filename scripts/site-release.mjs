@@ -9,7 +9,7 @@ import {
 	beaconTag,
 	validBeaconToken
 } from '../packages/web-analytics/beacon.js';
-import { readLegalSettings } from '../packages/billing-policy/legal-config.ts';
+import { parseLegalSettings, readLegalConfig } from '../packages/billing-policy/legal-config.ts';
 
 const apex = 'kofra.app';
 const www = `www.${apex}`;
@@ -23,12 +23,26 @@ const worker = staging ? 'kofra-site-staging' : 'kofra-site';
 const bundle = 'release-bundle';
 const rumToken = process.env.KOFRA_WEB_ANALYTICS_TOKEN;
 assert.ok(!rumToken || validBeaconToken(rumToken), 'Invalid Web Analytics site token');
-const legalSettings = process.env.KOFRA_LEGAL_SETTINGS;
-const legal = legalSettings ? readLegalSettings(legalSettings) : null;
-assert.ok(!legalSettings || legal, 'Incomplete or invalid legal settings');
+const legalSettings = process.env.KOFRA_LEGAL_SETTINGS || '{}';
+const settings = parseLegalSettings(legalSettings);
+assert.ok(settings, 'Legal settings must be a JSON object');
+const legal = readLegalConfig(settings);
+const identityFields = new Set([
+	'SELLER_LEGAL_NAME',
+	'SELLER_ADDRESS',
+	'SELLER_JURISDICTION',
+	'SELLER_VENUE',
+	'SUPPORT_EMAIL',
+	'PRIVACY_EMAIL',
+	'DMCA_AGENT'
+]);
+assert.ok(
+	legal || Object.keys(settings).every((key) => identityFields.has(key)),
+	'Incomplete or invalid publication settings'
+);
 const workerSecrets = {
 	...(rumToken && { KOFRA_WEB_ANALYTICS_TOKEN: rumToken }),
-	KOFRA_LEGAL_SETTINGS: legalSettings || '{}'
+	KOFRA_LEGAL_SETTINGS: legalSettings
 };
 
 async function deploy() {

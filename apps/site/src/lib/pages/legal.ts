@@ -23,7 +23,7 @@ export const TERMS_BLOCKS: Block[] = [
 	},
 	{
 		type: 'p',
-		text: 'Kofra is provided by {SELLER_LEGAL_NAME}, {SELLER_ADDRESS} ("Kofra", "we"). Contact: {SUPPORT_EMAIL}. These Terms, the Billing Terms (§6), our [Privacy Policy](/legal/privacy) and, for business customers, the [Data Processing Agreement](/legal/dpa) are the whole agreement between you and us. You accept them when you create an account or pay. If you accept for a company, you confirm you may bind it, and "you" means the company.'
+		text: 'Kofra is provided by {SELLER_LEGAL_NAME}, a Texas limited liability company, {SELLER_ADDRESS} ("Kofra", "we"). Contact: {SUPPORT_EMAIL}. These Terms, the Billing Terms (§6), our [Privacy Policy](/legal/privacy) and, for business customers, the [Data Processing Agreement](/legal/dpa) are the whole agreement between you and us. You accept them when you create an account or pay. If you accept for a company, you confirm you may bind it, and "you" means the company.'
 	},
 	{
 		type: 'h2',
@@ -138,7 +138,7 @@ export const TERMS_BLOCKS: Block[] = [
 	},
 	{
 		type: 'p',
-		text: 'These Terms are governed by the laws of {SELLER_JURISDICTION}, and disputes go to its courts. If you are a consumer, you also keep the protection of the mandatory laws of the country where you live and may bring a claim in your local courts. Please contact {SUPPORT_EMAIL} first; most problems can be fixed quickly.'
+		text: "These Terms are governed by the laws of {SELLER_JURISDICTION} and applicable United States federal law, without regard to conflict-of-law rules. Disputes go to {SELLER_VENUE}, and both sides accept those courts' jurisdiction. If you are a consumer, you also keep the protection of the mandatory laws of the country where you live and may bring a claim in your local courts. Please contact {SUPPORT_EMAIL} first; most problems can be fixed quickly."
 	},
 	{
 		type: 'h2',
@@ -147,6 +147,10 @@ export const TERMS_BLOCKS: Block[] = [
 	{
 		type: 'p',
 		text: 'Neither side is responsible for delays caused by events beyond its reasonable control. You may not transfer this agreement without our consent; we may transfer it to a company that takes over Kofra, and we will tell you. If part of these Terms is invalid, the rest still applies. Not enforcing a right is not giving it up.'
+	},
+	{
+		type: 'p',
+		text: '**Notices.** We send notices to the email address on your account. Send notices to us at {SUPPORT_EMAIL}; formal legal notices (such as legal process) go by mail to {SELLER_LEGAL_NAME}, {SELLER_ADDRESS}.'
 	}
 ];
 
@@ -163,7 +167,7 @@ export const PRIVACY_BLOCKS: Block[] = [
 	},
 	{
 		type: 'p',
-		text: 'Kofra is run by {SELLER_LEGAL_NAME}, {SELLER_ADDRESS} ("Kofra", "we"). We are responsible (the "controller") for the personal data described here. Privacy questions and requests: {PRIVACY_EMAIL}.'
+		text: 'Kofra is run by {SELLER_LEGAL_NAME}, a Texas limited liability company, {SELLER_ADDRESS} ("Kofra", "we"). We are responsible (the "controller") for the personal data described here. Privacy questions and requests: {PRIVACY_EMAIL}.'
 	},
 	{
 		type: 'h2',
@@ -351,7 +355,7 @@ export const DPA = {
 export const DPA_BLOCKS: Block[] = [
 	{
 		type: 'p',
-		text: 'This DPA forms part of the Terms for every customer that stores personal data as a business or organisation ("Customer"). No signature is needed; a countersigned copy is available on request from {PRIVACY_EMAIL}. It meets Art. 28 GDPR, the UK GDPR, the Swiss FADP and US state privacy laws (CCPA "service provider" and similar).'
+		text: 'This DPA is between {SELLER_LEGAL_NAME}, a Texas limited liability company, {SELLER_ADDRESS}, which provides Kofra ("Kofra"), and every customer that stores personal data as a business or organisation ("Customer"). It forms part of the Terms. No signature is needed; a countersigned copy is available on request from {PRIVACY_EMAIL}. It meets Art. 28 GDPR, the UK GDPR, the Swiss FADP and US state privacy laws (CCPA "service provider" and similar).'
 	},
 	{
 		type: 'h2',
