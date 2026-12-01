@@ -158,6 +158,12 @@ The deployment credential needs Workers Scripts access. The production credentia
 and DNS read and Workers Routes write on the site zone to attach the two Custom Domains. The
 workflow leaves launch switches at their safe defaults, including noindex and invite-only signup.
 Both Workers have workers.dev and preview URLs disabled. The API release workflow deploys the console.
+With a configured fixture, it signs in and checks that `/usage` and the read-only pages listed in
+`apps/console/release-smoke-pages.json` return HTTP 200 and render the expected content. The release
+bundles the page list from the console commit being deployed. Keep the fixture out of billing and
+give it an empty, zero-quota workspace. Store its application credentials and Cloudflare Access
+service token in the release environment secrets in `kofra-api`. Set the environment variable
+`CONSOLE_SMOKE_REQUIRED` to `true` after provisioning so a missing fixture fails release preflight.
 
 Record the current production Worker version before promoting. Roll back to that version in
 Cloudflare if a previously published build regresses. To undo the first release, detach only the
