@@ -291,12 +291,10 @@ export class Tenant0Api {
 		} catch (err) {
 			const p = mapStorage(err);
 			if (p.code === 'internal_error')
-				// The kind of failure only: never a message that could carry request data.
+				// Provider error names, codes and messages can contain request data.
 				console.log(
 					JSON.stringify({
 						event: 'tenant0-error',
-						name: err instanceof Error ? err.name : 'unknown',
-						code: err instanceof StorageError ? err.code : undefined,
 						status: err instanceof StorageError ? err.status : undefined
 					})
 				);
