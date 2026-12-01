@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fixture from '../../../e2e/legal-config.json';
+import sellerDefaults from '../../../../../packages/billing-policy/seller-defaults.json';
 import billingTerms from '../../../../../packages/billing-policy/terms.json';
 import {
 	legalMarker,
@@ -13,7 +14,8 @@ import { legalDocument } from './legal.js';
 describe('legal publishing', () => {
 	it('withholds every document and its discovery entry when any required value is blank', () => {
 		for (const key of Object.keys(fixture).filter(
-			(key) => key !== 'SUPPORT_EMAIL' && key !== 'DMCA_AGENT'
+			(key) =>
+				key !== 'SUPPORT_EMAIL' && key !== 'DMCA_AGENT' && !Object.hasOwn(sellerDefaults, key)
 		)) {
 			expect(legalPages(readLegalConfig({ ...fixture, [key]: ' ' })), key).toEqual([]);
 		}

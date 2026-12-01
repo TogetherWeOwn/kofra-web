@@ -32,7 +32,7 @@
 </div>
 
 {#if form?.problem}<ProblemNotice problem={form.problem} />{/if}
-{#if live}
+{#if live && data.usageLabels}
 	{#if form?.received}
 		<Notice
 			tone="info"
