@@ -1,5 +1,5 @@
 const placeholder =
-	/\b(?:Kofra,?\s+(?:Inc\.?|LLC)|Your\s+Company|ACME|TBD|TODO\s+company|123\s+Main|lorem)\b|\[(?:COMPANY|SELLER|SUPPORT)(?:[ _][A-Z_ ]+)?\]|\{(?:COMPANY|SELLER|SUPPORT)[A-Z_ ]*\}/iu;
+	/\b(?:Kofra,?\s+(?:Inc\.?|LLC)|Your\s+Company|ACME|TBD|TODO\s+company|123\s+Main|lorem)\b|\[(?:COMPANY|SELLER|SUPPORT)(?:[ _][A-Z_ ]+)?\]|\[HOSTING PROVIDER AND LOG RETENTION\]|\{(?:COMPANY|SELLER|SUPPORT)[A-Z_ ]*\}/iu;
 const exampleContact =
 	/(?:mailto:|\b(?:support|contact|help|billing|privacy|legal)@)[^\s"<>]*(?:@|\b)example\.(?:com|org|net|test)\b/iu;
 

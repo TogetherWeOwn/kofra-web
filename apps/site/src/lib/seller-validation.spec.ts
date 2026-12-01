@@ -20,6 +20,7 @@ describe('seller identity build checks', () => {
 		for (const text of [
 			'<p>Kofra, Inc.</p>',
 			'[COMPANY LEGAL NAME]',
+			'[HOSTING PROVIDER AND LOG RETENTION]',
 			'{COMPANY_NAME}',
 			'mailto:team@example.com'
 		]) {

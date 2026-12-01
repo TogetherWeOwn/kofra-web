@@ -235,6 +235,9 @@ byte-budget check (`scripts/budgets.mjs`) refuses third-party scripts everywhere
 ## Not built yet
 
 - The launch invitation job (decrypts confirmed addresses with `decryptEmail`, sends, deletes).
+  Render product news and launch invitations with the marketing footer in `waitlist.ts`.
+  Pass the protected `SELLER_ADDRESS` and the recipient's working unsubscribe URL before
+  sending. The requested signup confirmation uses the service footer.
 - A removal tool for "delete my address" requests. Removal means computing the address's
   `email_hash` with `WAITLIST_HMAC_KEY` and deleting that row; it needs the key, so it must run as
   Worker code, not as a shell one-liner with the key on the command line.

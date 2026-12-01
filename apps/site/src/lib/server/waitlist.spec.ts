@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { purgeScheduled } from '../waitlist-purge.js';
+import { sellerLegalName } from '../../../../../packages/billing-policy/seller.js';
 import {
 	MAX_SENDS,
 	PENDING_RETENTION_S,
@@ -21,6 +22,7 @@ import {
 	readWaitlistForm,
 	sha256,
 	verifyTurnstile,
+	withWaitlistEmailFooter,
 	type D1Like,
 	type Deps,
 	type WaitlistRow
@@ -596,6 +598,48 @@ describe('confirmationEmail', () => {
 		expect(mail.subject).toContain('Kofra');
 		expect(mail.text).toContain(`${BASE}?token=abc`);
 		expect(mail.text).toContain('deleted after 7 days');
+		expect(mail.text).not.toContain('Unsubscribe:');
+	});
+});
+
+describe('marketing email footer', () => {
+	const address = '1 Sample Lane, Test City';
+	const unsubscribeUrl = 'https://kofra.example/opt-out?token=sample';
+
+	it('includes the operator, configured mailing address and unsubscribe link', () => {
+		expect(
+			withWaitlistEmailFooter('Product news', {
+				kind: 'marketing',
+				sellerAddress: address,
+				unsubscribeUrl
+			})
+		).toBe(`Product news\n\n${sellerLegalName}, ${address}\nUnsubscribe: ${unsubscribeUrl}`);
+	});
+
+	it('rejects missing or placeholder addresses and invalid unsubscribe links', () => {
+		for (const sellerAddress of [undefined, ' ', '[SELLER ADDRESS]', 'TBD']) {
+			expect(() =>
+				withWaitlistEmailFooter('Product news', {
+					kind: 'marketing',
+					sellerAddress,
+					unsubscribeUrl
+				})
+			).toThrow('SELLER_ADDRESS');
+		}
+		for (const link of [
+			'',
+			'/opt-out',
+			'http://kofra.example/opt-out',
+			'https://user@kofra.example/opt-out'
+		]) {
+			expect(() =>
+				withWaitlistEmailFooter('Product news', {
+					kind: 'marketing',
+					sellerAddress: address,
+					unsubscribeUrl: link
+				})
+			).toThrow('unsubscribe link');
+		}
 	});
 });
 
