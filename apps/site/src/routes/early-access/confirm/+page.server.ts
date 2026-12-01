@@ -10,10 +10,8 @@ const MAX_BODY = 1024;
 
 export function load({ url, setHeaders }) {
 	if (!waitlistRuntime(env as WaitlistEnv)) error(404, 'Not found');
-	// The token is in the URL: never cache the page. The site-wide Referrer-Policy
-	// (strict-origin-when-cross-origin) already keeps the path and query from other origins. Do not
-	// tighten it to no-referrer here: browsers then send "Origin: null" with the form post, and
-	// the cross-site check rejects the confirmation.
+	// The token is in the URL. The site headers hook uses strict-origin on this route, which
+	// keeps the token out of same-origin Referer headers and preserves the form's Origin.
 	setHeaders({ 'cache-control': 'no-store' });
 	return { token: (url.searchParams.get('token') ?? '').slice(0, 64) };
 }

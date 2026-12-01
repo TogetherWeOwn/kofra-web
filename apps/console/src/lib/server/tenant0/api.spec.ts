@@ -1,10 +1,10 @@
 import { Kofra, KofraError } from '@kofra/api';
 import { contractChecked } from '@kofra/api/testing';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FAKE, FakeStorage } from '../../../../e2e/fake-storage.js';
 import { readTenant0, type Tenant0Config } from '../config.js';
 import { FileError } from '../files.js';
-import { createStorageClient } from '../storage/client.js';
+import { StorageError, createStorageClient } from '../storage/client.js';
 import { tokenKey } from '../tokens.js';
 import { LOCAL_TOKEN, Tenant0Api } from './api.js';
 import { PART_SIZE, Tenant0Files } from './files.js';
@@ -47,6 +47,21 @@ async function code(p: Promise<unknown>): Promise<string> {
 	}
 	throw new Error('expected a refusal');
 }
+
+it('logs the status without the storage provider error text', async () => {
+	const { storage, api } = setup();
+	const signedUrl = 'https://storage.example.test/object?X-Amz-Signature=synthetic-signature';
+	vi.spyOn(storage, 'listBuckets').mockRejectedValue(new StorageError(500, signedUrl));
+	const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+	try {
+		expect(await code(api.buckets.list())).toBe('internal_error');
+		expect(log).toHaveBeenCalledExactlyOnceWith(
+			JSON.stringify({ event: 'tenant0-error', status: 500 })
+		);
+	} finally {
+		log.mockRestore();
+	}
+});
 
 const stream = (bytes: Uint8Array) =>
 	new ReadableStream<Uint8Array>({
