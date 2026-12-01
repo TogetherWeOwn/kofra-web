@@ -262,7 +262,7 @@ export const FAQ_GENERAL: FaqItem[] = [
 	},
 	{
 		q: 'How large can one file be?',
-		a: `${OBJECT_SIZE_SUMMARY} Set the part size in your S3 client, such as aws-cli, rclone or boto3. The console uses ${PROFILE.partMiB} MiB parts automatically.`
+		a: `${OBJECT_SIZE_SUMMARY} Upload with an S3 client such as aws-cli, rclone or boto3, and set the part size in that client.`
 	}
 ];
 

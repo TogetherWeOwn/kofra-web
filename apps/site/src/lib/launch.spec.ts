@@ -114,6 +114,14 @@ describe('documented client profile', () => {
 		expect(t).toContain('It is in early access: not yet open for sign-ups');
 	});
 
+	it('directs production uploads to S3 clients', () => {
+		const faq = PAGES.find((p) => p.path === '/faq')!.markdown();
+		const compatibility = PAGES.find((p) => p.path === '/docs/s3-compatibility')!.markdown();
+		expect(faq).toContain('Upload with an S3 client such as aws-cli, rclone or boto3');
+		expect(faq).not.toContain('The console uses');
+		expect(compatibility).not.toContain('The console uses');
+	});
+
 	it('sets the profile in every command form, including the home examples', () => {
 		const blocks = (bs: Block[]) => bs.flatMap((b) => (b.type === 'code' ? [b.code] : []));
 		const home = (id: string) => TOOL_EXAMPLES.find((t) => t.id === id)!.code;
