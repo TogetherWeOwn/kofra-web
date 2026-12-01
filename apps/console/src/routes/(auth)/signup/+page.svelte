@@ -30,6 +30,16 @@
 			minlength={12}
 			result={form}
 		/>
+		{#if data.legalVersion}
+			<input type="hidden" name="legal_version" value={data.legalVersion} />
+			<p>
+				By creating an account, you agree to the <a href="https://kofra.app/legal/terms">
+					Terms of Service
+				</a>, <a href="https://kofra.app/legal/privacy">Privacy Policy</a> and
+				<a href="https://kofra.app/legal/dpa">Data Processing Agreement</a>
+				(effective {data.legalVersion}).
+			</p>
+		{/if}
 		<div class="actions"><Button type="submit">Create account</Button></div>
 	</ActionForm>
 {/if}

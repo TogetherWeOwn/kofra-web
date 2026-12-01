@@ -89,6 +89,16 @@
 		"cls": 0,
 		"runs": 3
 	},
+	"/legal/dpa": {
+		"performance": 100,
+		"accessibility": 100,
+		"best-practices": 100,
+		"seo": 100,
+		"lcpMs": 1022,
+		"tbtMs": 0,
+		"cls": 0,
+		"runs": 3
+	},
 	"/legal/privacy": {
 		"performance": 100,
 		"accessibility": 100,

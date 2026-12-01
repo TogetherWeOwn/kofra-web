@@ -1,4 +1,5 @@
-import { llmsTxt, text } from '#lib/discovery.js';
+import { llmsTxt } from '#lib/discovery.js';
+import { legalDiscovery } from '#lib/server/legal.js';
 
-export const prerender = true;
-export const GET = () => text(llmsTxt(), 'text/plain');
+export const prerender = false;
+export const GET = () => legalDiscovery(llmsTxt, 'text/plain');

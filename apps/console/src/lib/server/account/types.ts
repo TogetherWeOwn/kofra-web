@@ -59,6 +59,7 @@ export interface Upstream {
 
 export interface SignupInput {
 	invite?: string;
+	legal_version?: string;
 	email: string;
 	name: string;
 	password: string;

@@ -1,4 +1,4 @@
-/** Every prerendered page. A new route must be added here, so the axe and page checks cover it. */
+/** Every marketing page. A new route must be added here, so the axe and page checks cover it. */
 export const PAGES = [
 	'/',
 	'/pricing',
@@ -14,6 +14,7 @@ export const PAGES = [
 	'/early-access',
 	'/legal/terms',
 	'/legal/privacy',
+	'/legal/dpa',
 	'/licences'
 ] as const;
 

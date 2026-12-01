@@ -31,12 +31,32 @@ async function token(page: Page, email: string) {
 }
 
 test('invite, verification and workspace setup', async ({ page }) => {
-	await page.goto('/signup?invite=inv-e2e');
+	const signup = '/signup?invite=inv-e2e';
+	await page.goto(signup);
 	await axe(page);
-	await page.getByLabel('Name').fill('New Customer');
-	await page.getByLabel('Email').fill('new@example.com');
-	await page.getByLabel('Password').fill(existingPassword);
-	await page.getByRole('button', { name: 'Create account' }).click();
+	for (const [label, slug] of [
+		['Terms of Service', 'terms'],
+		['Privacy Policy', 'privacy'],
+		['Data Processing Agreement', 'dpa']
+	] as const) {
+		await expect(page.getByRole('link', { name: label, exact: true })).toHaveAttribute(
+			'href',
+			`https://kofra.app/legal/${slug}`
+		);
+	}
+	const version = page.locator('input[name="legal_version"]');
+	await expect(version).toHaveValue('2026-01-01');
+	const submit = async () => {
+		await page.getByLabel('Name').fill('New Customer');
+		await page.getByLabel('Email').fill('new@example.com');
+		await page.getByLabel('Password').fill(existingPassword);
+		await page.getByRole('button', { name: 'Create account' }).click();
+	};
+	await version.evaluate((field: HTMLInputElement) => (field.value = '2025-01-01'));
+	await submit();
+	await expect(page.getByText('The legal documents changed.')).toBeVisible();
+	await page.goto(signup);
+	await submit();
 	await expect(page.getByRole('heading', { name: 'Check your inbox' })).toBeVisible();
 	await axe(page);
 	const path = `/verify?token=${await token(page, 'new@example.com')}`;

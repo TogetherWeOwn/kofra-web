@@ -1,7 +1,7 @@
 {
 	"ci": {
 		"collect": {
-			"startServerCommand": "pnpm run preview",
+			"startServerCommand": "node scripts/preview-legal.mjs",
 			"startServerReadyPattern": "Ready on",
 			"startServerReadyTimeout": 60000,
 			"numberOfRuns": 3,
@@ -19,6 +19,7 @@
 				"http://127.0.0.1:4173/early-access",
 				"http://127.0.0.1:4173/legal/terms",
 				"http://127.0.0.1:4173/legal/privacy",
+				"http://127.0.0.1:4173/legal/dpa",
 				"http://127.0.0.1:4173/licences"
 			],
 			"settings": {

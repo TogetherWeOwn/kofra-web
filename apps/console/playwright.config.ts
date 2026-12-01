@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
 // Smoke tests run against the built Worker in the local Workers runtime
 // (wrangler dev), so static-asset headers from _headers apply as in production.
@@ -38,11 +39,15 @@ const TENANT0_VARS = {
 	WORKSPACE_NAME: 'Owner workspace',
 	PROTECTED_BUCKETS: 'nntune'
 };
+const legalFacts = JSON.parse(
+	readFileSync(new URL('../site/e2e/legal-config.json', import.meta.url), 'utf8')
+) as Record<string, string>;
 const liveApi = process.env.KOFRA_API_DIR ?? process.env.KOFRA_E2E_REMOTE_API;
-const vars = (extra: Record<string, string> = {}) =>
-	Object.entries({ ...TENANT0_VARS, ...extra })
+const varFlags = (values: Record<string, string>) =>
+	Object.entries(values)
 		.map(([k, v]) => `--var '${k}:${v}'`)
 		.join(' ');
+const vars = (extra: Record<string, string> = {}) => varFlags({ ...TENANT0_VARS, ...extra });
 
 export default defineConfig({
 	testDir: 'e2e',
@@ -111,7 +116,7 @@ export default defineConfig({
 			timeout: 240_000
 		},
 		{
-			command: `${afterBuild}pnpm exec wrangler dev --ip 127.0.0.1 --port 4175 --inspector-port 9339 --persist-to .wrangler/e2e-live-fake --var CONSOLE_DATA:live-fake`,
+			command: `${afterBuild}pnpm exec wrangler dev --ip 127.0.0.1 --port 4175 --inspector-port 9339 --persist-to .wrangler/e2e-live-fake --var CONSOLE_DATA:live-fake ${varFlags(legalFacts)}`,
 			url: 'http://127.0.0.1:4175/favicon.svg',
 			reuseExistingServer: false,
 			timeout: 240_000

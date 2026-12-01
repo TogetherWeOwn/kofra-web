@@ -1,6 +1,13 @@
 // robots.txt, sitemap.xml, llms.txt and llms-full.txt, generated from the page registry.
 import { ENDPOINT, OBJECT_SIZE_SUMMARY, PROFILE, REGION } from '#lib/content.js';
-import { PAGES, canonical, twinDocument, twinPath, type LlmsSection } from '#lib/registry.js';
+import {
+	PAGES,
+	canonical,
+	twinDocument,
+	twinPath,
+	type LlmsSection,
+	type PageEntry
+} from '#lib/registry.js';
 import { LLMS_STATUS, SITE } from '#lib/site.js';
 
 /** Crawlers for AI products that honour robots.txt. All are allowed on the production site. */
@@ -42,8 +49,8 @@ export function robotsTxt(indexable: boolean): string {
 const xml = (s: string) =>
 	s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-export function sitemapXml(): string {
-	const urls = PAGES.map(
+export function sitemapXml(pages: PageEntry[] = PAGES): string {
+	const urls = pages.map(
 		(p) => `  <url><loc>${xml(canonical(p.path))}</loc><lastmod>${p.updated}</lastmod></url>`
 	);
 	return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
@@ -52,11 +59,11 @@ export function sitemapXml(): string {
 const SECTIONS: LlmsSection[] = ['Docs', 'Product', 'Optional'];
 
 /** llms.txt in the llmstxt.org format: title, summary, details, then sections of links. */
-export function llmsTxt(): string {
+export function llmsTxt(pages: PageEntry[] = PAGES): string {
 	const sections = SECTIONS.map((section) => {
-		const links = PAGES.filter((p) => p.llms.section === section).map(
-			(p) => `- [${p.name}](${SITE.origin}${twinPath(p.path)}): ${p.llms.note}`
-		);
+		const links = pages
+			.filter((p) => p.llms.section === section)
+			.map((p) => `- [${p.name}](${SITE.origin}${twinPath(p.path)}): ${p.llms.note}`);
 		return `## ${section}\n\n${links.join('\n')}`;
 	});
 	return (
@@ -83,8 +90,8 @@ export function llmsTxt(): string {
 }
 
 /** Every Markdown twin, concatenated, for tools that read one file. */
-export function llmsFullTxt(): string {
-	return PAGES.map((p) => twinDocument(p).trim()).join('\n\n---\n\n') + '\n';
+export function llmsFullTxt(pages: PageEntry[] = PAGES): string {
+	return pages.map((p) => twinDocument(p).trim()).join('\n\n---\n\n') + '\n';
 }
 
 export const text = (body: string, type: string) =>

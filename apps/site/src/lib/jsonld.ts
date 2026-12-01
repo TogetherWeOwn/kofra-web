@@ -1,6 +1,6 @@
 // schema.org structured data (JSON-LD) for each page, built from the registry and content.
 import { FAQ_DATA, FAQ_GENERAL, FAQ_PRICING } from '#lib/content.js';
-import { canonical, pageFor, type PageEntry } from '#lib/registry.js';
+import { canonical, pageFor, type PageMetadata } from '#lib/registry.js';
 import { ORGANISATION_FACTS, SITE } from '#lib/site.js';
 
 type Node = Record<string, unknown>;
@@ -34,9 +34,9 @@ export function website(): Node {
 	};
 }
 
-export function breadcrumbs(entry: PageEntry): Node {
-	const trail: PageEntry[] = [];
-	for (let e: PageEntry | undefined = entry; e; e = e.parent ? pageFor(e.parent) : undefined) {
+export function breadcrumbs(entry: PageMetadata): Node {
+	const trail: PageMetadata[] = [];
+	for (let e: PageMetadata | undefined = entry; e; e = e.parent ? pageFor(e.parent) : undefined) {
 		trail.unshift(e);
 	}
 	const items = [
@@ -54,7 +54,7 @@ export function breadcrumbs(entry: PageEntry): Node {
 	};
 }
 
-export function faqPage(entry: PageEntry): Node {
+export function faqPage(entry: PageMetadata): Node {
 	return {
 		'@type': 'FAQPage',
 		url: canonical(entry.path),
@@ -66,7 +66,7 @@ export function faqPage(entry: PageEntry): Node {
 	};
 }
 
-export function techArticle(entry: PageEntry): Node {
+export function techArticle(entry: PageMetadata): Node {
 	return {
 		'@type': 'TechArticle',
 		headline: entry.name,
@@ -81,7 +81,7 @@ export function techArticle(entry: PageEntry): Node {
 }
 
 /** The JSON-LD graph for one page. */
-export function graphFor(entry: PageEntry): Node {
+export function graphFor(entry: PageMetadata): Node {
 	const nodes: Node[] = [organization(), website()];
 	if (entry.kind !== 'home') nodes.push(breadcrumbs(entry));
 	if (entry.path === '/faq') nodes.push(faqPage(entry));

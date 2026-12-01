@@ -15,7 +15,8 @@ import { AWS_CLI, AWS_CLI_BLOCKS } from '#lib/pages/aws-cli.js';
 import { CALCULATOR } from '#lib/pages/calculator.js';
 import { DOCS, DOCS_BLOCKS } from '#lib/pages/docs.js';
 import { HOME } from '#lib/pages/home.js';
-import { PRIVACY, PRIVACY_BLOCKS, TERMS, TERMS_BLOCKS } from '#lib/pages/legal.js';
+import { LEGAL_DOCUMENTS, legalDocument } from '#lib/pages/legal.js';
+import type { LegalConfig } from '../../../../packages/billing-policy/legal-config.js';
 import {
 	EARLY,
 	EARLY_BLOCKS,
@@ -33,7 +34,7 @@ import { SIGNUP_OPEN, SITE, pageTitle } from '#lib/site.js';
 export type PageKind = 'home' | 'page' | 'docs' | 'legal';
 export type LlmsSection = 'Docs' | 'Product' | 'Optional';
 
-export interface PageEntry {
+export interface PageMetadata {
 	path: string;
 	/** Short name for breadcrumbs and llms.txt. */
 	name: string;
@@ -47,6 +48,9 @@ export interface PageEntry {
 	parent?: string;
 	/** Where the page goes in llms.txt, with a one-line note. */
 	llms: { section: LlmsSection; note: string };
+}
+
+export interface PageEntry extends PageMetadata {
 	/** The page as a complete Markdown document. */
 	markdown: () => string;
 }
@@ -200,26 +204,6 @@ export const PAGES: PageEntry[] = [
 		markdown: () => prose(EARLY.heading, EARLY.lead, EARLY_BLOCKS)
 	},
 	{
-		path: '/legal/terms',
-		name: 'Terms of service (draft)',
-		title: pageTitle(TERMS.heading),
-		description: TERMS.description,
-		updated: '2026-11-19',
-		kind: 'legal',
-		llms: { section: 'Optional', note: 'draft, not in force' },
-		markdown: () => prose(TERMS.heading, TERMS.lead, TERMS_BLOCKS, TERMS.notice)
-	},
-	{
-		path: '/legal/privacy',
-		name: 'Privacy policy (draft)',
-		title: pageTitle(PRIVACY.heading),
-		description: PRIVACY.description,
-		updated: '2026-11-19',
-		kind: 'legal',
-		llms: { section: 'Optional', note: 'draft, not in force' },
-		markdown: () => prose(PRIVACY.heading, PRIVACY.lead, PRIVACY_BLOCKS, PRIVACY.notice)
-	},
-	{
 		path: '/licences',
 		name: 'Licences',
 		title: pageTitle(LICENCES.heading),
@@ -230,6 +214,32 @@ export const PAGES: PageEntry[] = [
 		markdown: () => licencesMarkdown(LICENCE_WORKS)
 	}
 ];
+
+export function legalMetadata(
+	document: Pick<(typeof LEGAL_DOCUMENTS)[number], 'slug' | 'heading' | 'description'>,
+	updated: string
+): PageMetadata {
+	return {
+		path: `/legal/${document.slug}`,
+		name: document.heading,
+		title: pageTitle(document.heading),
+		description: document.description,
+		updated,
+		kind: 'legal',
+		llms: { section: 'Optional', note: document.description }
+	};
+}
+
+export function legalPages(config: LegalConfig | null): PageEntry[] {
+	if (!config) return [];
+	return LEGAL_DOCUMENTS.map((document) => {
+		const page = legalDocument(document.slug, config)!;
+		return {
+			...legalMetadata(page, config.LEGAL_EFFECTIVE_DATE),
+			markdown: () => prose(page.heading, page.lead, page.blocks)
+		};
+	});
+}
 
 const BY_PATH = new Map(PAGES.map((p) => [p.path, p]));
 

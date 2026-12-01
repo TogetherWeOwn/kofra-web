@@ -4,7 +4,7 @@
 	import CreditCard from '@lucide/svelte/icons/credit-card';
 	import Notice from '#lib/components/Notice.svelte';
 	import ProblemNotice from '#lib/components/ProblemNotice.svelte';
-	import { bytes, count, date } from '#lib/format.js';
+	import { bytes } from '#lib/format.js';
 
 	let { data, form } = $props();
 	const l = $derived(data.limits);
@@ -17,7 +17,6 @@
 	const selectedPlan = $derived(option?.id ?? '');
 	let region = $state('');
 	const inclusive = $derived(live?.pricing.tax_inclusive_regions.includes(region));
-	const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 </script>
 
 <svelte:head>
@@ -33,7 +32,7 @@
 </div>
 
 {#if form?.problem}<ProblemNotice problem={form.problem} />{/if}
-{#if live}
+{#if live && data.usageLabels}
 	{#if form?.received}
 		<Notice
 			tone="info"
@@ -75,19 +74,7 @@
 						<option value="" disabled>Select a plan</option>
 						{#each live.options as plan (plan.id)}
 							<option value={plan.id} disabled={plan.founders_spots_left === 0}>
-								{plan.label} — {dollars.format(plan.amount)} per {plan.capacity_tb
-									? ''
-									: 'TB per '}{plan.interval_count === 1
-									? plan.interval
-									: `${plan.interval_count} ${plan.interval}s`}
-								{plan.first_term_amount === null
-									? ''
-									: `(${dollars.format(plan.first_term_amount)} for the first term)`}
-								{plan.founders_spots_left === null
-									? ''
-									: plan.founders_spots_left === 0
-										? '· Founders sold out'
-										: `· ${count(plan.founders_spots_left)} Founders ${plan.founders_spots_left === 1 ? 'spot' : 'spots'} before Checkout holds`}
+								{plan.displayLabel}
 							</option>
 						{/each}
 					</select>
@@ -104,15 +91,15 @@
 							{#if option.capacity_tb}
 								Your block includes {option.downloads_tb} TB of downloads each month.
 							{:else}
-								{#if option.minimum_monthly === null}
+								{#if option.minimumPrice === null}
 									The monthly minimum is unavailable.
 								{:else}
-									This plan has a {dollars.format(option.minimum_monthly)} monthly minimum.
+									This plan has a {option.minimumPrice} monthly minimum.
 								{/if}
 								This plan includes downloads up to {live.pricing.download_multiple}× average
 								storage.
 							{/if}
-							Extra downloads cost {dollars.format(live.pricing.extra_per_gb)} per GB.
+							Extra downloads cost {data.extraDownloadPrice} per GB.
 						</p>
 					{/if}
 					<p>
@@ -121,7 +108,10 @@
 					</p>
 					<p>
 						Your first payment has a {live.pricing.refund_window_days}-day refund window.
-						<a href={resolve('/(app)/billing/terms')}>Read the refund and withdrawal terms</a>.
+						<a href={resolve('/(app)/billing/terms')}>Refund and withdrawal terms</a>,
+						<a href="https://kofra.app/legal/terms#billing">Terms</a>,
+						<a href="https://kofra.app/legal/privacy">Privacy</a>
+						and <a href="https://kofra.app/legal/dpa">DPA</a>.
 					</p>
 					<fieldset class="consents">
 						<legend>Subscription consent</legend>
@@ -142,9 +132,9 @@
 			{:else if live.checkout_unavailable && !live.plan}
 				<p class="muted">Checkout opens when workspace usage and storage limits are available.</p>
 			{/if}
-			{#if live.actions.ends_at}
+			{#if data.endsOn}
 				<p>
-					Your subscription ends on {date(new Date(live.actions.ends_at * 1000).toISOString())}.
+					Your subscription ends on {data.endsOn}.
 				</p>
 			{:else if live.actions.pending}<p>We received your subscription request.</p>{/if}
 			{#if live.actions.cancel}
@@ -176,15 +166,11 @@
 		<h2 id="billing-usage-h">Usage</h2>
 		<dl class="kv">
 			<dt>Currently stored</dt>
-			<dd>{live.usage.stored_bytes === null ? 'Unavailable' : bytes(live.usage.stored_bytes)}</dd>
+			<dd>{data.usageLabels.storage}</dd>
 			<dt>Average storage this month</dt>
-			<dd>
-				{live.usage.stored_gb_month === null
-					? 'Unavailable'
-					: `${count(live.usage.stored_gb_month)} GB`}
-			</dd>
+			<dd>{data.usageLabels.storageMonth}</dd>
 			<dt>Approximate requests this month</dt>
-			<dd>{live.usage.requests === null ? 'Unavailable' : count(live.usage.requests)}</dd>
+			<dd>{data.usageLabels.requests}</dd>
 		</dl>
 	</section>
 {:else if l && data.billing}

@@ -13,7 +13,9 @@ export default defineConfig({
 	retries: 0,
 	use: { baseURL: 'http://127.0.0.1:4173' },
 	webServer: {
-		command: prebuilt ? 'pnpm run preview' : 'pnpm run build && pnpm run preview',
+		command: prebuilt
+			? 'node scripts/preview-legal.mjs'
+			: 'pnpm run build && node scripts/preview-legal.mjs',
 		url: 'http://127.0.0.1:4173',
 		// Always start a fresh server, so a stale preview is never tested.
 		reuseExistingServer: false,

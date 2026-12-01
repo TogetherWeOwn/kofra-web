@@ -108,6 +108,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           KOFRA_WEB_ANALYTICS_TOKEN: ${{ secrets.KOFRA_WEB_ANALYTICS_TOKEN }}
+          KOFRA_LEGAL_SETTINGS: ${{ secrets.KOFRA_LEGAL_SETTINGS }}
           SITE_STAGING_HOST: ${{ secrets.SITE_STAGING_HOST }}
           WORKERS_OBSERVABILITY_ENABLED: ${{ vars.WORKERS_OBSERVABILITY_ENABLED }}
         run: node scripts/site-release.mjs deploy
@@ -116,5 +117,6 @@ jobs:
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
           KOFRA_WEB_ANALYTICS_TOKEN: ${{ secrets.KOFRA_WEB_ANALYTICS_TOKEN }}
+          KOFRA_LEGAL_SETTINGS: ${{ secrets.KOFRA_LEGAL_SETTINGS }}
           SITE_STAGING_HOST: ${{ secrets.SITE_STAGING_HOST }}
         run: node scripts/site-release.mjs smoke

@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { graphFor, serialise } from '#lib/jsonld.js';
-	import { canonical, twinPath, type PageEntry } from '#lib/registry.js';
+	import { canonical, twinPath, type PageMetadata } from '#lib/registry.js';
 	import { INDEXABLE, SITE } from '#lib/site.js';
 
-	let { entry }: { entry: PageEntry } = $props();
+	let { entry }: { entry: PageMetadata } = $props();
 
 	const url = $derived(canonical(entry.path));
 	const image = `${SITE.origin}${SITE.ogImage}`;
