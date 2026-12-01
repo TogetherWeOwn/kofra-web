@@ -38,11 +38,7 @@
 					<tr>
 						<th scope="row">{token.name}</th>
 						<td>
-							<span class="badge">
-								{token.scopes.every((scope) => scope.endsWith(':read'))
-									? 'Read only'
-									: 'Can change things'}
-							</span>
+							{token.scopes.join(', ')}
 						</td>
 						<td>{token.buckets?.join(', ') ?? 'All'}</td>
 						<td>{token.expires_at ? dateTime(token.expires_at) : 'Never'}</td>
@@ -52,7 +48,7 @@
 							{#if token.created_by === data.user}
 								<a
 									class="roll-link"
-									href={resolve('/(app)/tokens/[id]/roll', { id: token.id })}
+									href={`${resolve('/(app)/tokens/new')}?roll=${encodeURIComponent(token.id)}`}
 									aria-label="Roll {token.name}"
 								>
 									Roll
