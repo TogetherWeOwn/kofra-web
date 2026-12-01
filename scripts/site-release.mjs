@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
 import { join } from 'node:path';
+import { BEACON_SCRIPT, beaconTag, validBeaconToken } from '../packages/web-analytics/beacon.js';
 
 const apex = 'kofra.app';
 const www = `www.${apex}`;
@@ -14,6 +15,8 @@ assert.ok(hostname && /^[a-z0-9.-]+$/.test(hostname), 'Missing or invalid site h
 assert.ok(!staging || (hostname.endsWith(`.${apex}`) && hostname !== www));
 const worker = staging ? 'kofra-site-staging' : 'kofra-site';
 const bundle = 'release-bundle';
+const rumToken = process.env.KOFRA_WEB_ANALYTICS_TOKEN;
+assert.ok(!rumToken || validBeaconToken(rumToken), 'Invalid Web Analytics site token');
 
 async function deploy() {
 	const { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: token } = process.env;
@@ -84,21 +87,27 @@ async function deploy() {
 	writeFileSync(configPath, JSON.stringify(config));
 	// With no routes configured, Wrangler updates the Worker and its schedule without
 	// republishing Custom Domains. Attach only missing domains via the API below.
-	execFileSync(
+	const deployArgs = [
 		'pnpm',
-		[
-			'--filter',
-			'@kofra/site',
-			'exec',
-			'wrangler',
-			'deploy',
-			'--config',
-			join('../..', configPath)
-		],
-		{
-			stdio: 'inherit'
-		}
-	);
+		'--filter',
+		'@kofra/site',
+		'exec',
+		'wrangler',
+		'deploy',
+		'--config',
+		join('../..', configPath)
+	];
+	if (rumToken) {
+		// Wrangler opens /dev/stdin as a file, so supply a pipe and keep binding values out of logs.
+		const result = spawnSync(
+			'bash',
+			['-o', 'pipefail', '-c', 'cat | "$@"', '--', ...deployArgs, '--secrets-file', '/dev/stdin'],
+			{ input: JSON.stringify({ KOFRA_WEB_ANALYTICS_TOKEN: rumToken }), timeout: 180_000 }
+		);
+		assert.ok(result.status === 0, `Site deploy failed (exit ${result.status ?? 'unavailable'})`);
+	} else {
+		execFileSync(deployArgs[0], deployArgs.slice(1), { stdio: 'inherit' });
+	}
 
 	for (const host of missing) {
 		await api(domainsPath, {
@@ -170,10 +179,20 @@ async function smoke() {
 			for (const [path, html] of pages) {
 				const response = await get(hostname, path, headers);
 				assert.ok(response.status === 200, `Expected HTTP 200 on ${path}, got ${response.status}`);
+				const expected = html.replace('</head>', `${beaconTag(rumToken)}</head>`);
 				assert.ok(
-					(await response.text()) === html,
+					(await response.text()) === expected,
 					`Served HTML differs from the release artifact on ${path}`
 				);
+				if (rumToken) {
+					const csp = response.headers.get('content-security-policy') ?? '';
+					assert.ok(csp.includes(BEACON_SCRIPT), `Missing Web Analytics script policy on ${path}`);
+					assert.ok(
+						csp.includes('https://cloudflareinsights.com'),
+						`Missing collector policy on ${path}`
+					);
+					assert.equal(response.headers.get('referrer-policy'), 'strict-origin');
+				}
 			}
 			console.log('Edge smoke passed. Both pages match the CI artifact.');
 			return;
