@@ -141,7 +141,8 @@ async function smoke() {
 		});
 	const pages = [
 		['/', 'index.html'],
-		['/pricing', 'pricing.html']
+		['/pricing', 'pricing.html'],
+		['/legal/privacy', 'legal/privacy.html']
 	].map(([path, file]) => [path, readFileSync(join(bundle, 'client', file), 'utf8')]);
 	assert.ok(
 		pages[0][1].includes('href="https://console.kofra.app/sign-in"'),
@@ -208,7 +209,7 @@ async function smoke() {
 					assert.equal(response.headers.get('referrer-policy'), 'strict-origin');
 				}
 			}
-			console.log('Edge smoke passed. Both pages match the CI artifact.');
+			console.log('Edge smoke passed. The served pages match the CI artifact.');
 			return;
 		} catch (error) {
 			if (Date.now() >= deadline) {
