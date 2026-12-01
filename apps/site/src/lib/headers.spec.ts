@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { RequestEvent } from '@sveltejs/kit';
 import { describe, expect, it, vi } from 'vitest';
-import { recordRequest } from '../../../../packages/worker-observability/request.js';
+import { observeSiteRequest } from '../../../../packages/worker-observability/request.js';
 import { handleError } from '../hooks.server';
 import { catchAllHeaders, headersHook, siteHeaderList } from './headers';
 import {
@@ -84,7 +84,7 @@ describe('siteHeaders hook', () => {
 	});
 });
 
-it('records the final status without secrets from the request URL or Referer', () => {
+it('records the final status without secrets from the request URL or Referer', async () => {
 	const request = new Request('https://example.test/early-access/confirm?token=synthetic-invite', {
 		headers: {
 			referer: 'https://storage.example.test/object?X-Amz-Signature=synthetic-signature',
@@ -94,7 +94,12 @@ it('records the final status without secrets from the request URL or Referer', (
 	const writeDataPoint = vi.fn();
 	const log = vi.spyOn(console, 'log').mockImplementation(() => {});
 	try {
-		recordRequest(request, { writeDataPoint }, '/early-access/confirm', 404, Date.now());
+		const response = new Response('Not found', { status: 404 });
+		const routes = new Set(['/early-access/confirm']);
+		expect(await observeSiteRequest(request, { writeDataPoint }, routes, () => response)).toBe(
+			response
+		);
+		expect(response.bodyUsed).toBe(false);
 		expect(log).toHaveBeenCalledExactlyOnceWith({
 			msg: 'request',
 			cfRay: '0123456789abcdef',
@@ -105,6 +110,32 @@ it('records the final status without secrets from the request URL or Referer', (
 		expect(writeDataPoint).toHaveBeenCalledExactlyOnceWith({
 			blobs: ['/early-access/confirm'],
 			doubles: [404]
+		});
+	} finally {
+		log.mockRestore();
+	}
+});
+
+it('counts a thrown site request as a sanitized 500 without logging the unknown path', async () => {
+	const request = new Request('https://example.test/synthetic-invite');
+	const writeDataPoint = vi.fn();
+	const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+	try {
+		await expect(
+			observeSiteRequest(request, { writeDataPoint }, new Set(['/']), () => {
+				throw new Error('https://storage.example.test/object?X-Amz-Signature=synthetic-signature');
+			})
+		).rejects.toThrow('Site request failed');
+		expect(log).toHaveBeenCalledExactlyOnceWith({
+			msg: 'request',
+			cfRay: null,
+			route: 'unmatched',
+			status: 500,
+			durationMs: expect.any(Number)
+		});
+		expect(writeDataPoint).toHaveBeenCalledExactlyOnceWith({
+			blobs: ['unmatched'],
+			doubles: [500]
 		});
 	} finally {
 		log.mockRestore();
