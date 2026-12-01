@@ -1,0 +1,40 @@
+import type { RequestEvent } from '@sveltejs/kit';
+import { expect, it, vi } from 'vitest';
+import { handle, handleError } from './hooks.server';
+
+vi.mock('#lib/server/env.js', () => ({ config: vi.fn() }));
+vi.mock('#lib/server/handle.js', () => ({
+	makeHandle: () => (input: { event: RequestEvent; resolve: (event: RequestEvent) => Response }) =>
+		input.resolve(input.event)
+}));
+
+const route = { id: '/(auth)/verify' };
+const url = new URL('https://console.example.test/verify?token=synthetic-token');
+const event = { url, route, request: new Request(url) } as RequestEvent;
+
+it('logs only the route and status when the request and its error carry credentials', () => {
+	const signedUrl = 'https://storage.example.test/object?X-Amz-Signature=synthetic-signature';
+	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+	try {
+		handleError({ kind: 'unknown', event, error: new Error(`${url.href} ${signedUrl}`) });
+		expect(log).toHaveBeenCalledExactlyOnceWith({
+			event: 'request_failed',
+			route: route.id,
+			status: 500
+		});
+	} finally {
+		log.mockRestore();
+	}
+});
+
+it('counts errors without writing the request URL or response body to Analytics Engine', async () => {
+	const writeDataPoint = vi.fn();
+	const input = {
+		event: { ...event, platform: { env: { WORKER_ERRORS: { writeDataPoint } } } },
+		resolve: async () => new Response('synthetic response credential', { status: 401 })
+	};
+	const response = await handle(input);
+	expect(response.status).toBe(401);
+	expect(response.bodyUsed).toBe(false);
+	expect(writeDataPoint).toHaveBeenCalledExactlyOnceWith({ blobs: [route.id], doubles: [401] });
+});
