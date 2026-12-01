@@ -1,0 +1,5 @@
+[
+	{ "path": "/", "marker": ">Stored<" },
+	{ "path": "/buckets", "marker": ">All buckets<" },
+	{ "path": "/account", "marker": "<h1>Account</h1>" }
+]
