@@ -20,7 +20,7 @@ test('a native roll failure keeps the confirmation form and problem details', ()
 	const { body } = render(Page, { props });
 
 	expect(body).toContain('method="POST"');
-	expect(body).toContain('<button type="submit"');
+	expect(body).toMatch(/<button type="submit"[^>]*>(?:<!---->)?Roll token(?:<!---->)?<\/button>/);
 	expect(body).toContain('>Cancel</a>');
 	expect(body).toContain('Too many requests.');
 	expect(body).toContain('Wait a moment, then try again.');
