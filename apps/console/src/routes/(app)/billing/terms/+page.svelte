@@ -1,5 +1,4 @@
 <script lang="ts">
-	import LegalLinks from '#lib/components/LegalLinks.svelte';
 	import { resolve } from '$app/paths';
 	let { data } = $props();
 	const terms = $derived(data.terms);
@@ -15,7 +14,13 @@
 	<p><strong>{terms.seller_legal_name}</strong></p>
 	<address>{terms.seller_address}</address>
 	<p><a href={`mailto:${terms.support_email}`}>{terms.support_email}</a></p>
-	<p><LegalLinks billing />.</p>
+	<p>
+		<a href="https://kofra.app/legal/terms">Terms</a> ·
+		<a href="https://kofra.app/legal/privacy">Privacy</a> ·
+		<a href={`mailto:${terms.support_email}?subject=Data%20processing%20agreement`}>
+			Request a DPA
+		</a>
+	</p>
 </section>
 
 <ol class="card pad terms">

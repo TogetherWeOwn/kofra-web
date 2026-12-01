@@ -1,12 +1,14 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import {
 	BillingError,
+	type BillingState,
 	type CheckoutSelection,
 	getBilling,
 	openBilling,
 	requestBillingAction
 } from '#lib/server/billing.js';
 import { loadFailed } from '#lib/server/api.js';
+import { bytes, count, date } from '#lib/format.js';
 import { createCheckoutSession, createPortalSession, StripeError } from '#lib/server/stripe.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -15,6 +17,30 @@ const noBilling = (locals: App.Locals) => {
 		error(404, { message: 'There is no billing for this workspace.' });
 };
 
+const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+
+function labelPlan(plan: BillingState['options'][number]) {
+	const period =
+		plan.interval_count === 1 ? plan.interval : `${plan.interval_count} ${plan.interval}s`;
+	const unit = plan.capacity_tb ? period : `TB per ${period}`;
+	const firstTerm =
+		plan.first_term_amount === null
+			? ''
+			: ` (${dollars.format(plan.first_term_amount)} for the first term)`;
+	const spots = plan.founders_spots_left;
+	const founders =
+		spots === null
+			? ''
+			: spots === 0
+				? ' · Founders sold out'
+				: ` · ${count(spots)} Founders ${spots === 1 ? 'spot' : 'spots'} before Checkout holds`;
+	return {
+		...plan,
+		minimumPrice: plan.minimum_monthly === null ? null : dollars.format(plan.minimum_monthly),
+		displayLabel: `${plan.label} — ${dollars.format(plan.amount)} per ${unit}${firstTerm}${founders}`
+	};
+}
+
 export const load: PageServerLoad = async ({ locals, url }) => {
 	noBilling(locals);
 	const b = locals.billing;
@@ -22,7 +48,22 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const crumbs = [{ label: 'Billing' }];
 	if (locals.mode === 'live') {
 		try {
-			return { live: await getBilling(locals.apiFetch!), checkout, crumbs };
+			const live = await getBilling(locals.apiFetch!);
+			const { stored_bytes, stored_gb_month, requests } = live.usage;
+			return {
+				live: { ...live, options: live.options.map(labelPlan) },
+				endsOn: live.actions.ends_at
+					? date(new Date(live.actions.ends_at * 1000).toISOString())
+					: null,
+				usageLabels: {
+					storage: stored_bytes === null ? 'Unavailable' : bytes(stored_bytes),
+					storageMonth: stored_gb_month === null ? 'Unavailable' : `${count(stored_gb_month)} GB`,
+					requests: requests === null ? 'Unavailable' : count(requests)
+				},
+				extraDownloadPrice: dollars.format(live.pricing.extra_per_gb),
+				checkout,
+				crumbs
+			};
 		} catch (err) {
 			if (!(err instanceof BillingError)) throw err;
 			error(err.status === 404 ? 404 : 503, { message: 'Billing is temporarily unavailable.' });

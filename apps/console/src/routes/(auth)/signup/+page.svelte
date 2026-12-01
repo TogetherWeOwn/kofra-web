@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { Button } from '@kofra/ui';
-	import LegalLinks from '#lib/components/LegalLinks.svelte';
 	import ActionForm from '#lib/components/account/ActionForm.svelte';
 	import Field from '#lib/components/account/Field.svelte';
 
@@ -34,7 +33,11 @@
 		{#if data.legalVersion}
 			<input type="hidden" name="legal_version" value={data.legalVersion} />
 			<p>
-				By creating an account, you agree to the <LegalLinks /> (effective {data.legalVersion}).
+				By creating an account, you agree to the <a href="https://kofra.app/legal/terms">
+					Terms of Service
+				</a>, <a href="https://kofra.app/legal/privacy">Privacy Policy</a> and
+				<a href="https://kofra.app/legal/dpa">Data Processing Agreement</a>
+				(effective {data.legalVersion}).
 			</p>
 		{/if}
 		<div class="actions"><Button type="submit">Create account</Button></div>

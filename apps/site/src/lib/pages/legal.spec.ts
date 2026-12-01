@@ -12,7 +12,9 @@ import { legalDocument } from './legal.js';
 
 describe('legal publishing', () => {
 	it('withholds every document and its discovery entry when any required value is blank', () => {
-		for (const key of Object.keys(fixture)) {
+		for (const key of Object.keys(fixture).filter(
+			(key) => key !== 'SUPPORT_EMAIL' && key !== 'DMCA_AGENT'
+		)) {
 			expect(legalPages(readLegalConfig({ ...fixture, [key]: ' ' })), key).toEqual([]);
 		}
 		expect(readLegalConfig({ ...fixture, BACKUP_PURGE_DAYS: '0' })).toBeNull();
@@ -26,6 +28,11 @@ describe('legal publishing', () => {
 
 	it('renders all three documents and their billing clauses without any placeholder', () => {
 		const config = readLegalConfig(fixture)!;
+		const fallback = readLegalConfig({ ...fixture, SUPPORT_EMAIL: '', DMCA_AGENT: '' });
+		expect(fallback?.SUPPORT_EMAIL).toBe('support@kofra.app');
+		expect(fallback?.PRIVACY_EMAIL).toBe(fallback?.SUPPORT_EMAIL);
+		expect(fallback?.DMCA_AGENT).toBe(fallback?.SUPPORT_EMAIL);
+		expect(readLegalConfig({ ...fixture, DMCA_AGENT: '' })?.DMCA_AGENT).toBe(fixture.SUPPORT_EMAIL);
 		expect(config.PRIVACY_EMAIL).toBe(fixture.SUPPORT_EMAIL);
 		expect(
 			readLegalConfig({ ...fixture, PRIVACY_EMAIL: 'privacy@example.test' })?.PRIVACY_EMAIL

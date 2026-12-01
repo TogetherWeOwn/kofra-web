@@ -1,7 +1,6 @@
 import { error } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
-import { env } from 'cloudflare:workers';
-import { readLegalConfig } from '../../../../../packages/billing-policy/legal-config.js';
+import { legalConfig } from '#lib/server/legal-env.js';
 import { LEGAL_DOCUMENTS } from '#lib/pages/legal.js';
 import { text } from '#lib/discovery.js';
 import { prefersMarkdown } from '#lib/negotiate.js';
@@ -13,8 +12,6 @@ import {
 	twinPath,
 	type PageEntry
 } from '#lib/registry.js';
-
-export const legalConfig = () => readLegalConfig(env as unknown as Record<string, unknown>);
 
 export function requireLegalConfig() {
 	const config = legalConfig();

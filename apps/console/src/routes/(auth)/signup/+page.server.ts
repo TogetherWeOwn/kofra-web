@@ -1,15 +1,13 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { account, field, passwordFields, refused } from '#lib/server/account/actions.js';
 import { AccountProblem } from '#lib/server/account/client.js';
-import { legalConfig } from '#lib/server/env.js';
+import { publishedLegalVersion } from '#lib/server/env.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = (event) => {
+export const load: PageServerLoad = async (event) => {
 	account(event);
-	return {
-		invite: Boolean(event.url.searchParams.get('invite')),
-		legalVersion: legalConfig()?.LEGAL_EFFECTIVE_DATE ?? null
-	};
+	const invite = Boolean(event.url.searchParams.get('invite'));
+	return { invite, legalVersion: invite ? await publishedLegalVersion(event.locals.mode) : null };
 };
 
 export const actions: Actions = {
@@ -21,7 +19,7 @@ export const actions: Actions = {
 		const invite = event.url.searchParams.get('invite');
 		try {
 			if (!invite) throw new AccountProblem(403, 'signup_closed', '');
-			const version = legalConfig()?.LEGAL_EFFECTIVE_DATE ?? '';
+			const version = (await publishedLegalVersion(event.locals.mode)) ?? '';
 			if (field(form, 'legal_version') !== version)
 				return fail(409, {
 					email,

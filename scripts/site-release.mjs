@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
 import { join } from 'node:path';
@@ -9,6 +9,7 @@ import {
 	beaconTag,
 	validBeaconToken
 } from '../packages/web-analytics/beacon.js';
+import { readLegalSettings } from '../packages/billing-policy/legal-config.ts';
 
 const apex = 'kofra.app';
 const www = `www.${apex}`;
@@ -22,6 +23,13 @@ const worker = staging ? 'kofra-site-staging' : 'kofra-site';
 const bundle = 'release-bundle';
 const rumToken = process.env.KOFRA_WEB_ANALYTICS_TOKEN;
 assert.ok(!rumToken || validBeaconToken(rumToken), 'Invalid Web Analytics site token');
+const legalSettings = process.env.KOFRA_LEGAL_SETTINGS;
+const legal = legalSettings ? readLegalSettings(legalSettings) : null;
+assert.ok(!legalSettings || legal, 'Incomplete or invalid legal settings');
+const workerSecrets = {
+	...(rumToken && { KOFRA_WEB_ANALYTICS_TOKEN: rumToken }),
+	KOFRA_LEGAL_SETTINGS: legalSettings || '{}'
+};
 
 async function deploy() {
 	const { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: token } = process.env;
@@ -112,17 +120,13 @@ async function deploy() {
 		'--config',
 		join('../..', configPath)
 	];
-	if (rumToken) {
-		// Wrangler opens /dev/stdin as a file, so supply a pipe and keep binding values out of logs.
-		const result = spawnSync(
-			'bash',
-			['-o', 'pipefail', '-c', 'cat | "$@"', '--', ...deployArgs, '--secrets-file', '/dev/stdin'],
-			{ input: JSON.stringify({ KOFRA_WEB_ANALYTICS_TOKEN: rumToken }), timeout: 180_000 }
-		);
-		assert.ok(result.status === 0, `Site deploy failed (exit ${result.status ?? 'unavailable'})`);
-	} else {
-		execFileSync(deployArgs[0], deployArgs.slice(1), { stdio: 'inherit' });
-	}
+	// Wrangler opens /dev/stdin as a file, so keep binding values in a pipe.
+	const result = spawnSync(
+		'bash',
+		['-o', 'pipefail', '-c', 'cat | "$@"', '--', ...deployArgs, '--secrets-file', '/dev/stdin'],
+		{ input: JSON.stringify(workerSecrets), timeout: 180_000 }
+	);
+	assert.ok(result.status === 0, `Site deploy failed (exit ${result.status ?? 'unavailable'})`);
 
 	for (const host of missing) {
 		await api(domainsPath, {
@@ -151,8 +155,7 @@ async function smoke() {
 		});
 	const pages = [
 		['/', 'index.html'],
-		['/pricing', 'pricing.html'],
-		['/legal/privacy', 'legal/privacy.html']
+		['/pricing', 'pricing.html']
 	].map(([path, file]) => [path, readFileSync(join(bundle, 'client', file), 'utf8')]);
 	assert.ok(
 		pages[0][1].includes('href="https://console.kofra.app/sign-in"'),
@@ -218,6 +221,34 @@ async function smoke() {
 					);
 					assert.equal(response.headers.get('referrer-policy'), 'strict-origin');
 				}
+			}
+			const version = await get(hostname, '/legal/version.json', headers);
+			assert.equal(version.status, legal ? 200 : 204, 'Unexpected legal publication status');
+			if (legal) assert.equal((await version.json()).version, legal.LEGAL_EFFECTIVE_DATE);
+			for (const slug of ['terms', 'privacy', 'dpa']) {
+				const path = `/legal/${slug}`;
+				for (const [url, accept] of [
+					[path, 'text/html'],
+					[path, 'text/markdown'],
+					[`${path}.md`, 'text/markdown']
+				]) {
+					const response = await get(hostname, url, { ...headers, accept });
+					assert.equal(response.status, legal ? 200 : 404, `Unexpected legal response on ${url}`);
+					assert.equal(response.headers.get('cache-control'), 'no-store');
+					if (legal) {
+						const body = await response.text();
+						assert.ok(body.includes(`Effective ${legal.LEGAL_EFFECTIVE_DATE}`));
+						assert.ok(
+							!/\{[A-Z_]+\}|\[[A-Z_ ]+\](?!\()/.test(body),
+							`Unresolved legal placeholder on ${url}`
+						);
+					}
+				}
+			}
+			for (const path of ['/sitemap.xml', '/llms.txt', '/llms-full.txt']) {
+				const response = await get(hostname, path, headers);
+				assert.equal(response.status, 200);
+				assert.equal((await response.text()).includes('/legal/privacy'), Boolean(legal));
 			}
 			console.log('Edge smoke passed. The served pages match the CI artifact.');
 			return;
