@@ -86,9 +86,9 @@ export const PRIVACY_BLOCKS: Block[] = [
 	{
 		type: 'ul',
 		items: [
-			'This website sets no cookies and loads no third-party scripts, fonts or analytics.',
+			'This website sets no cookies. Our hosting provider, Cloudflare, adds a small cookieless script to every page, signed-in console pages included, to measure how fast and how well the site works. It does not store your IP address and does not track you across other sites.',
 			'If you use the theme switch, your choice (light or dark) is kept in your browser’s local storage and never sent to us.',
-			'Our hosting provider processes your IP address and request details to deliver pages and protect the service: [HOSTING PROVIDER AND LOG RETENTION].'
+			'Our hosting provider processes your IP address and request details to deliver pages, protect the service and find and fix errors. These logs, which can include a request reference code, are kept for up to 7 days: [HOSTING PROVIDER AND LOG RETENTION].'
 		]
 	},
 	{ type: 'h2', text: '3. Early access list' },

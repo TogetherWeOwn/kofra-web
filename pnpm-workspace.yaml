@@ -10,6 +10,10 @@ onlyBuiltDependencies:
 
 engineStrict: true
 
+# Patched WebSocket dependency for pinned Cloudflare development tools.
+overrides:
+  'ws@>=8.21.0 <8.23.0': 8.23.0
+
 # Lighthouse (via @lhci/cli) loads intl-messageformat, which requires tslib without
 # declaring it; pnpm's strict layout then cannot resolve it.
 packageExtensions:
