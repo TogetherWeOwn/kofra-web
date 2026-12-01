@@ -18,8 +18,8 @@
 
 {#if form?.created}
 	<TokenReveal token={form.created} sample={data.mode !== 'live'} />
-{:else if data.rolling && !data.name}
-	<p role="alert">{form?.problem?.message ?? 'This token is unavailable.'}</p>
+{:else if data.rolling && !data.name && !form?.problem}
+	<p role="alert">This token is unavailable.</p>
 {:else}
 	<div class="card pad">
 		<ActionForm csrf={data.csrf} result={form} invalidateAll={!data.rolling}>
