@@ -13,10 +13,7 @@ import { legalDocument } from './legal.js';
 
 describe('legal publishing', () => {
 	it('withholds every document and its discovery entry when any required value is blank', () => {
-		for (const key of Object.keys(fixture).filter(
-			(key) =>
-				key !== 'SUPPORT_EMAIL' && key !== 'DMCA_AGENT' && !Object.hasOwn(sellerDefaults, key)
-		)) {
+		for (const key of Object.keys(fixture).filter((key) => key !== 'DMCA_AGENT')) {
 			expect(legalPages(readLegalConfig({ ...fixture, [key]: ' ' })), key).toEqual([]);
 		}
 		expect(readLegalConfig({ ...fixture, BACKUP_PURGE_DAYS: '0' })).toBeNull();
@@ -28,14 +25,30 @@ describe('legal publishing', () => {
 		}
 	});
 
+	it('uses the public seller identity and rejects a conflicting protected value', () => {
+		for (const [key, mismatch] of [
+			['SELLER_LEGAL_NAME', 'Fixture Storage Company'],
+			['SUPPORT_EMAIL', 'fixture@example.com']
+		] as const) {
+			expect(readLegalConfig(fixture)?.[key]).toBe(sellerDefaults[key]);
+			expect(readLegalConfig({ ...fixture, [key]: sellerDefaults[key] })?.[key]).toBe(
+				sellerDefaults[key]
+			);
+			expect(readLegalConfig({ ...fixture, [key]: mismatch })).toBeNull();
+			expect(readLegalConfig({ ...fixture, [key]: false })).toBeNull();
+		}
+	});
+
 	it('renders all three documents and their billing clauses without any placeholder', () => {
 		const config = readLegalConfig(fixture)!;
 		const fallback = readLegalConfig({ ...fixture, SUPPORT_EMAIL: '', DMCA_AGENT: '' });
-		expect(fallback?.SUPPORT_EMAIL).toBe('support@kofra.app');
+		expect(fallback?.SUPPORT_EMAIL).toBe(sellerDefaults.SUPPORT_EMAIL);
 		expect(fallback?.PRIVACY_EMAIL).toBe(fallback?.SUPPORT_EMAIL);
 		expect(fallback?.DMCA_AGENT).toBe(fallback?.SUPPORT_EMAIL);
-		expect(readLegalConfig({ ...fixture, DMCA_AGENT: '' })?.DMCA_AGENT).toBe(fixture.SUPPORT_EMAIL);
-		expect(config.PRIVACY_EMAIL).toBe(fixture.SUPPORT_EMAIL);
+		expect(readLegalConfig({ ...fixture, DMCA_AGENT: '' })?.DMCA_AGENT).toBe(
+			sellerDefaults.SUPPORT_EMAIL
+		);
+		expect(config.PRIVACY_EMAIL).toBe(sellerDefaults.SUPPORT_EMAIL);
 		expect(
 			readLegalConfig({ ...fixture, PRIVACY_EMAIL: 'privacy@example.test' })?.PRIVACY_EMAIL
 		).toBe('privacy@example.test');
@@ -48,7 +61,7 @@ describe('legal publishing', () => {
 		for (const page of pages) {
 			const markdown = twinDocument(page);
 			expect(markdown).toContain(`Effective ${fixture.LEGAL_EFFECTIVE_DATE}`);
-			expect(markdown).toContain(fixture.SELLER_LEGAL_NAME);
+			expect(markdown).toContain(sellerDefaults.SELLER_LEGAL_NAME);
 			const withoutLinks = markdown.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1 $2');
 			expect(withoutLinks, page.path).not.toMatch(legalMarker);
 		}
@@ -56,7 +69,7 @@ describe('legal publishing', () => {
 		expect(publishedTerms).toContain(`Disputes go to ${fixture.SELLER_VENUE}`);
 		expect(publishedTerms).toContain('may bring a claim in your local courts');
 		expect(publishedTerms).toContain(
-			`formal legal notices (such as legal process) go by mail to ${fixture.SELLER_LEGAL_NAME}, ${fixture.SELLER_ADDRESS}`
+			`formal legal notices (such as legal process) go by mail to ${sellerDefaults.SELLER_LEGAL_NAME}, ${fixture.SELLER_ADDRESS}`
 		);
 		const terms = legalDocument('terms', config)!;
 		const billing = terms.blocks.findIndex(
