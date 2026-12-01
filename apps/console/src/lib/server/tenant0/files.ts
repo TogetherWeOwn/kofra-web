@@ -2,6 +2,12 @@
 // confirmation, and connecting a bucket the console's key cannot open yet.
 import { validKey, validPrefix } from '#lib/paths.js';
 import {
+	GiB,
+	MAX_MULTIPART_BYTES,
+	MiB,
+	MULTIPART_PART_BYTES
+} from '../../../../../../packages/storage-policy/upload-limits.js';
+import {
 	FileError,
 	MAX_DELETE,
 	type ConsoleAccess,
@@ -20,10 +26,8 @@ import { open, seal, type TokenKey } from '../tokens.js';
 import type { Tenant0Api } from './api.js';
 
 /** Files of this size or more go up in parts of this size. */
-export const PART_SIZE = 16 * 1024 * 1024;
-/** The S3 limit on parts. */
-const MAX_PARTS = 10_000;
-export const MAX_UPLOAD = PART_SIZE * MAX_PARTS;
+export const PART_SIZE = MULTIPART_PART_BYTES;
+export const MAX_UPLOAD = MAX_MULTIPART_BYTES;
 const PUT_TTL_S = 15 * 60;
 const MULTIPART_TTL_S = 12 * 3600;
 const CONFIRM_TTL_S = 30 * 60;
@@ -178,8 +182,8 @@ export class Tenant0Files implements FileStore {
 		if (size > MAX_UPLOAD)
 			throw new FileError(
 				413,
-				'Files up to 156 GiB can be uploaded here.',
-				'Use an S3 tool for larger files.'
+				`The console uploads files up to ${MAX_UPLOAD / GiB} GiB using ${PART_SIZE / MiB} MiB parts.`,
+				'Split larger files and upload the pieces separately.'
 			);
 		const contentType = /^[\w.+-]{1,64}\/[\w.+-]{1,128}$/.test(type)
 			? type

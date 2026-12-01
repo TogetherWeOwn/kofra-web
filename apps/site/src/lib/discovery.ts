@@ -1,5 +1,5 @@
 // robots.txt, sitemap.xml, llms.txt and llms-full.txt, generated from the page registry.
-import { ENDPOINT, PROFILE, REGION } from '#lib/content.js';
+import { ENDPOINT, OBJECT_SIZE_SUMMARY, PROFILE, REGION } from '#lib/content.js';
 import { PAGES, canonical, twinDocument, twinPath, type LlmsSection } from '#lib/registry.js';
 import { LLMS_STATUS, SITE } from '#lib/site.js';
 
@@ -70,8 +70,8 @@ export function llmsTxt(): string {
 				`- Region: ${REGION}`,
 				'- Addressing: path-style only (virtual-hosted style is refused)',
 				'- Signing: AWS Signature Version 4',
-				`- One request body: up to ${PROFILE.maxRequestMiB} MiB; use multipart uploads (up to 10,000 parts) above that`,
-				`- Largest object: ${PROFILE.maxObjectGiB} GiB, with ${PROFILE.partMiB} MiB parts`,
+				`- One request body: up to ${PROFILE.maxRequestMiB} MiB; use multipart uploads (up to ${PROFILE.maxParts.toLocaleString('en-US')} parts) above that`,
+				`- Object size limit: ${OBJECT_SIZE_SUMMARY}`,
 				`- Recommended: ${PROFILE.partMiB} MiB parts from ${PROFILE.partMiB} MiB, about ${PROFILE.concurrency} requests at once; rclone needs upload_cutoff=${PROFILE.partMiB}M, and should also set disable_http2=true for speed and no_check_bucket=true to skip creating the bucket (${SITE.origin}/docs#recommended)`,
 				'- Buckets are created in the Kofra console, not through the S3 API',
 				'',
