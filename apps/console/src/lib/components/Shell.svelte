@@ -155,7 +155,6 @@
 	.app {
 		display: grid;
 		grid-template-columns: 248px minmax(0, 1fr);
-		min-height: 100vh;
 		/* The sidebar column keeps its surface below the sticky panel on long pages. */
 		background-image: linear-gradient(
 			to right,

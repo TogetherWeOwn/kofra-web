@@ -1,18 +1,36 @@
 import { isHttpError, isRedirect } from '@sveltejs/kit';
 import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
+import { copyright } from '../../../packages/billing-policy/seller.js';
 import { withWebAnalytics } from '../../../packages/web-analytics/beacon.js';
 import { recordRequest } from '../../../packages/worker-observability/request.js';
 import { config, webAnalyticsToken } from '#lib/server/env.js';
 import { makeHandle } from '#lib/server/handle.js';
 
 const consoleHandle = makeHandle(config);
+const copyrightHtml = copyright
+	.replaceAll('&', '&amp;')
+	.replaceAll('<', '&lt;')
+	.replaceAll('>', '&gt;');
 
 export const handle: Handle = async (input) => {
 	const { request, platform, route } = input.event;
 	const started = Date.now();
 	let status = 500;
+	const resolve: typeof input.resolve = (event, options) =>
+		input.resolve(event, {
+			...options,
+			transformPageChunk: ({ html, done }) => {
+				const chunk = html.replace('<!-- seller-copyright -->', () => copyrightHtml);
+				return options?.transformPageChunk
+					? options.transformPageChunk({ html: chunk, done })
+					: chunk;
+			}
+		});
 	try {
-		const response = withWebAnalytics(await consoleHandle(input), webAnalyticsToken());
+		const response = withWebAnalytics(
+			await consoleHandle({ ...input, resolve }),
+			webAnalyticsToken()
+		);
 		status = response.status;
 		return response;
 	} catch (error) {

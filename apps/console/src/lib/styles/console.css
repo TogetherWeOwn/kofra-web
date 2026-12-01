@@ -2,6 +2,17 @@
 
 body {
 	background: var(--color-band);
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-rows: 1fr auto;
+	min-height: 100vh;
+}
+.console-footer {
+	padding: var(--space-4);
+	border-top: 1px solid var(--color-line);
+	color: var(--color-muted);
+	font-size: var(--font-size-sm);
+	text-align: center;
 }
 h1,
 h2,

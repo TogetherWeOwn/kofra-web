@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import seller from '../../../packages/billing-policy/seller-defaults.json' with { type: 'json' };
 
 test('home page renders and is not indexable', async ({ page }) => {
 	const response = await page.goto('/');
@@ -8,6 +9,20 @@ test('home page renders and is not indexable', async ({ page }) => {
 		'S3-compatible cloud storage for backups, media and archives'
 	);
 	await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
+});
+
+test('the site footer links to the operator and support contact', async ({ page }) => {
+	await page.goto('/');
+	const footer = page.getByRole('contentinfo');
+	await expect(footer.getByText(/^©/u)).toHaveText(
+		`© ${seller.COPYRIGHT_YEAR} ${seller.SELLER_LEGAL_NAME}`
+	);
+	await footer.getByRole('link', { name: 'Support' }).click();
+	await expect(page.getByRole('main')).toContainText(seller.SELLER_LEGAL_NAME);
+	await expect(page.getByRole('link', { name: seller.SUPPORT_EMAIL })).toHaveAttribute(
+		'href',
+		`mailto:${seller.SUPPORT_EMAIL}`
+	);
 });
 
 test('static assets are not indexable', async ({ page, request }) => {

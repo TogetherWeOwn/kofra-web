@@ -28,8 +28,10 @@ import {
 import { PRICING } from '#lib/pages/pricing.js';
 import { RCLONE, RCLONE_BLOCKS } from '#lib/pages/rclone.js';
 import { S3, S3_BLOCKS } from '#lib/pages/s3.js';
+import { SUPPORT, SUPPORT_BLOCKS } from '#lib/pages/support.js';
 import { WEBDAV, WEBDAV_BLOCKS } from '#lib/pages/webdav.js';
 import { SIGNUP_OPEN, SITE, pageTitle } from '#lib/site.js';
+import { supportPath } from '../../../../packages/billing-policy/seller.js';
 
 export type PageKind = 'home' | 'page' | 'docs' | 'legal';
 export type LlmsSection = 'Docs' | 'Product' | 'Optional';
@@ -179,6 +181,16 @@ export const PAGES: PageEntry[] = [
 		kind: 'page',
 		llms: { section: 'Product', note: 'short answers about tools, billing and data' },
 		markdown: faqMarkdown
+	},
+	{
+		path: supportPath,
+		name: SUPPORT.heading,
+		title: pageTitle(SUPPORT.heading),
+		description: SUPPORT.description,
+		updated: '2026-12-01',
+		kind: 'page',
+		llms: { section: 'Product', note: 'contact Kofra support' },
+		markdown: () => prose(SUPPORT.heading, SUPPORT.lead, SUPPORT_BLOCKS)
 	},
 	{
 		path: '/security',

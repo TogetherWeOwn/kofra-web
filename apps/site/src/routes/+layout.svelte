@@ -11,6 +11,7 @@
 	import Seo from '#lib/components/Seo.svelte';
 	import { pageFor } from '#lib/registry.js';
 	import { SIGN_IN_URL, SITE, STATUS_NOTE } from '#lib/site.js';
+	import { copyright } from '../../../../packages/billing-policy/seller.js';
 
 	let { children } = $props();
 	const entry = $derived(pageFor(page.url.pathname));
@@ -39,7 +40,7 @@
 </main>
 <Footer columns={FOOTER} tagline={SITE.tagline}>
 	{#snippet bottom()}
-		<p>© 2026 Kofra</p>
+		<p>{copyright}</p>
 		{#if STATUS_NOTE}<p>{STATUS_NOTE}</p>{/if}
 	{/snippet}
 </Footer>

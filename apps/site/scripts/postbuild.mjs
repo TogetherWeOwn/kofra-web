@@ -8,6 +8,7 @@
 //     page alone a Content-Security-Policy that allows Turnstile (src/lib/turnstile-csp.js).
 import { copyFileSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { hasSellerPlaceholder } from '../../../packages/billing-policy/seller-validation.mjs';
 import {
 	WAITLIST_FORM_PAGES,
 	loadsTurnstile,
@@ -24,9 +25,14 @@ const walk = (dir) =>
 		return statSync(f).isDirectory() ? walk(f) : [f];
 	});
 
-const assetPaths = walk(CLIENT).map(
-	(file) => '/' + path.relative(CLIENT, file).split(path.sep).join('/')
-);
+const files = walk(CLIENT);
+for (const file of files.filter((f) => /\.(?:html|md|txt|xml)$/.test(f))) {
+	if (hasSellerPlaceholder(readFileSync(file, 'utf8'))) {
+		throw new Error(`Seller placeholder in ${path.relative(CLIENT, file)}`);
+	}
+}
+
+const assetPaths = files.map((file) => '/' + path.relative(CLIENT, file).split(path.sep).join('/'));
 const twins = assetPaths.filter((asset) => asset.endsWith('.md')).sort();
 if (twins.length === 0) throw new Error('postbuild: no Markdown twins in the build output');
 const publicPages = assetPaths

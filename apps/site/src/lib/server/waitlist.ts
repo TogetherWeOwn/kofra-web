@@ -32,6 +32,7 @@ import {
 	TOKEN_TTL_S,
 	purgeExpired
 } from '#lib/waitlist-purge.js';
+import { operator, supportEmail } from '../../../../../packages/billing-policy/seller.js';
 
 export { PENDING_RETENTION_S, SUPPRESSION_S, TOKEN_TTL_S };
 /** At most one confirmation email per address per hour. */
@@ -422,7 +423,7 @@ export function confirmationEmail(confirmUrl: string) {
 			'',
 			'If this was not you, ignore this email. Unconfirmed addresses are deleted after 7 days.',
 			'',
-			'Kofra'
+			`${operator} · ${supportEmail}`
 		].join('\n')
 	};
 }
