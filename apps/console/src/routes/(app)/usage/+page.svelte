@@ -9,31 +9,31 @@
 
 	let { data } = $props();
 	const traffic = $derived(data.ws.features.traffic);
+	const live = $derived(data.ws.kind === 'live');
 	const u = $derived(data.usage);
 	const dl = $derived(u.downloads);
 	const periodStart = $derived(u.downloads.period_start.slice(0, 10));
+	const days = $derived(data.days ?? []);
 	const stored = $derived(
-		data.days.map((d) => ({
+		days.map((d) => ({
 			day: d.day,
 			value: d.peak_stored_bytes,
 			provisional: d.status !== 'final'
 		}))
 	);
 	const downloads = $derived(
-		data.days.map((d) => ({
+		days.map((d) => ({
 			day: d.day,
 			value: d.downloaded_bytes,
 			provisional: d.status !== 'final',
 			current: d.day >= periodStart
 		}))
 	);
-	const requests = $derived(data.days.reduce((n, d) => n + d.requests_approx, 0));
+	const requests = $derived(days.reduce((n, d) => n + d.requests_approx, 0));
 	const totalStored = $derived(data.buckets.reduce((n, b) => n + b.stored_bytes, 0));
 	const sorted = $derived([...data.buckets].sort((a, b) => b.stored_bytes - a.stored_bytes));
 	const range = $derived(
-		data.days.length
-			? `${data.days.length} days to ${shortDay(data.days.at(-1)!.day)}`
-			: 'No days yet'
+		days.length ? `${days.length} days to ${shortDay(days.at(-1)!.day)}` : 'No days yet'
 	);
 </script>
 
@@ -48,11 +48,15 @@
 <div class="ph">
 	<div>
 		<h1>Usage</h1>
-		{#if traffic}
+		{#if data.days}
 			<p>
 				Updated {dateTime(u.as_of)}. Figures for the last two days are provisional and can still
 				change.
 			</p>
+		{:else if live && !traffic}
+			<p>Updated {dateTime(u.as_of)}. Downloads and daily history are pending.</p>
+		{:else if traffic}
+			<p>Updated {dateTime(u.as_of)}. Daily history is temporarily unavailable.</p>
 		{:else}
 			<p>
 				Updated {dateTime(u.as_of)}. Stored amounts only: uploads, downloads and requests are not
@@ -60,7 +64,7 @@
 			</p>
 		{/if}
 	</div>
-	{#if traffic}
+	{#if data.days}
 		<div class="ph-act">
 			<a class="btn-plain" href={resolve('/(app)/usage/export.csv')} download>
 				<Download class="icon" aria-hidden="true" />Download CSV
@@ -84,6 +88,7 @@
 		used={u.stored_bytes}
 		limit={u.storage_limit_bytes}
 		meterLabel="Storage used of the plan"
+		noLimit={live ? 'Storage limit pending' : undefined}
 	/>
 	{#if traffic}
 		<UsageTile
@@ -103,11 +108,13 @@
 				: `${percent(dl.used_bytes, dl.allowance_bytes)} of ${bytes(dl.allowance_bytes)} included`}
 			noLimit="No download allowance applies"
 		/>
-		<li class="tile">
-			<p class="tile-l">Requests, last {data.days.length} days</p>
-			<p class="tile-v">{count(requests)}</p>
-			<p class="tile-s">Approximate. Requests are not charged.</p>
-		</li>
+		{#if data.days}
+			<li class="tile">
+				<p class="tile-l">Requests, last {days.length} days</p>
+				<p class="tile-v">{count(requests)}</p>
+				<p class="tile-s">Approximate. Requests are not charged.</p>
+			</li>
+		{/if}
 	{:else}
 		<li class="tile">
 			<p class="tile-l">Files</p>
@@ -119,7 +126,7 @@
 	{/if}
 </ul>
 
-{#if traffic}
+{#if data.days}
 	<section class="card pad" aria-label="Stored per day">
 		<DailyChart
 			id="stored"

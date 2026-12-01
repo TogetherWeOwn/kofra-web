@@ -1,6 +1,6 @@
 import { loadFailed } from '#lib/server/api.js';
 import { recentDays } from '#lib/server/lists.js';
-import { paginate } from '@kofra/api';
+import { KofraError, paginate } from '@kofra/api';
 import type { PageServerLoad } from './$types';
 
 /** Every bucket the console can open, across pages. */
@@ -15,7 +15,17 @@ export const load: PageServerLoad = async ({ locals }) => {
 	try {
 		const [usage, days, buckets, countsComplete, open] = await Promise.all([
 			locals.api.usage.get(),
-			recentDays(locals.api, 30),
+			locals.workspace.features.traffic
+				? recentDays(locals.api, 30).catch((err: unknown) => {
+						if (
+							err instanceof KofraError &&
+							err.status === 503 &&
+							err.code === 'service_unavailable'
+						)
+							return null;
+						throw err;
+					})
+				: null,
 			locals.api.usage.buckets({ limit: 200 }),
 			locals.countsComplete(),
 			// Best effort: without it the rows link to the file browser as before.
