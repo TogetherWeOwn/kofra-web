@@ -157,7 +157,11 @@ Both GitHub deployment environments restrict deploys to `main`. Each uses enviro
 The deployment credential needs Workers Scripts access. The production credential also needs Zone
 and DNS read and Workers Routes write on the site zone to attach the two Custom Domains. The
 workflow leaves launch switches at their safe defaults, including noindex and invite-only signup.
-Both Workers have workers.dev and preview URLs disabled. The API release workflow deploys the console.
+Both Workers have workers.dev and preview URLs disabled. To enable the site's Logs and Traces,
+set `WORKERS_OBSERVABILITY_ENABLED=true` in the protected site release environment. An unset
+value leaves them off. Verify redaction on staging before setting the production flag.
+The API release workflow deploys the console and reads its observability flag from the API
+release environment.
 With a configured fixture, it signs in and checks that `/usage` and the read-only pages listed in
 `apps/console/release-smoke-pages.json` return HTTP 200 and render the expected content. The release
 bundles the page list from the console commit being deployed. Keep the fixture out of billing and

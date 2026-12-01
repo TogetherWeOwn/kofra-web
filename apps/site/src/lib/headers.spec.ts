@@ -55,6 +55,24 @@ describe('siteHeaderList', () => {
 });
 
 describe('siteHeaders hook', () => {
+	it('counts an error by route and status without sending its request URL', async () => {
+		const writeDataPoint = vi.fn();
+		const response = await headersHook(false)({
+			event: {
+				...event,
+				route: { id: '/early-access/confirm' },
+				url: new URL('https://example.test/early-access/confirm?token=synthetic-invite'),
+				platform: { env: { WORKER_ERRORS: { writeDataPoint } } }
+			},
+			resolve: async () => new Response('Not found', { status: 404 })
+		});
+		expect(response.status).toBe(404);
+		expect(writeDataPoint).toHaveBeenCalledExactlyOnceWith({
+			blobs: ['/early-access/confirm'],
+			doubles: [404]
+		});
+	});
+
 	it('omits the confirmation URL from same-origin Referer headers', async () => {
 		const response = await headersHook(false)({
 			event: { ...event, route: { id: '/early-access/confirm' } },

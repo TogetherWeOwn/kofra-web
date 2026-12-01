@@ -6,11 +6,23 @@ import { makeHandle } from '#lib/server/handle.js';
 
 const consoleHandle = makeHandle(config);
 
-export const handle: Handle = async (input) =>
-	withWebAnalytics(
-		await consoleHandle(input),
+export const handle: Handle = async (input) => {
+	const response = await consoleHandle(input);
+	if (response.status >= 400) {
+		try {
+			input.event.platform?.env?.WORKER_ERRORS?.writeDataPoint({
+				blobs: [input.event.route?.id ?? 'unmatched'],
+				doubles: [response.status]
+			});
+		} catch {
+			console.warn('Worker error counter unavailable');
+		}
+	}
+	return withWebAnalytics(
+		response,
 		(env as { KOFRA_WEB_ANALYTICS_TOKEN?: string }).KOFRA_WEB_ANALYTICS_TOKEN
 	);
+};
 
 export const handleError: HandleServerError = ({ kind, event }) => {
 	if (kind === 'unknown')

@@ -11,6 +11,7 @@ declare global {
 	namespace App {
 		interface Platform {
 			cf?: { country?: string };
+			env?: { WORKER_ERRORS?: AnalyticsEngineDataset };
 		}
 		interface Locals {
 			/** The configured data source and sign-in (config.ts). */
