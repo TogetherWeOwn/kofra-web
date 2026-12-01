@@ -47,6 +47,6 @@ export const API_DOCS_BLOCKS: Block[] = [
 	},
 	{
 		type: 'p',
-		text: 'See the [OpenAPI contract](https://github.com/TogetherWeOwn/kofra-api/blob/main/generated/openapi.yaml) for request fields, error codes, and pagination.'
+		text: 'See the [OpenAPI contract](https://github.com/TogetherWeOwn/kofra-api/blob/main/generated/openapi.json) for request fields, error codes, and pagination.'
 	}
 ];

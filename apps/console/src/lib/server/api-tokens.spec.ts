@@ -68,7 +68,9 @@ describe('API tokens in live mode', () => {
 			token: 'kofra_tok_replacement'
 		});
 		expect(seen[0]).toMatchObject({ method: 'POST', path: '/v1/tokens/tok_old/roll' });
-		expect(seen[0]!.headers.get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/);
+		expect(seen[0]!.headers.get('Idempotency-Key')).toMatch(
+			/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+		);
 	});
 
 	it('turns a refusal into a KofraError with the API status', async () => {

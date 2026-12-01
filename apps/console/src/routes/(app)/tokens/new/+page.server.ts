@@ -22,10 +22,14 @@ export const load: PageServerLoad = async (event) => {
 	// A native form submission can render the action result after replacing
 	// the token. Only the initial view needs to look up its name.
 	const user = event.locals.me?.user.id ?? 'demo';
+	const now = Date.now();
 	const target =
 		roll !== null && event.request.method === 'GET'
 			? (await port.list().catch(loadFailed)).find(
-					({ id, created_by }) => id === roll && created_by === user
+					({ id, created_by, expires_at }) =>
+						id === roll &&
+						created_by === user &&
+						(expires_at === null || Date.parse(expires_at) > now)
 				)
 			: null;
 	return {
