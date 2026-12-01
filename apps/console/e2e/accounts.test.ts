@@ -78,7 +78,10 @@ test('authenticator sign-in refuses a wrong code and accepts the fake code', asy
 	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
 });
 
-test('account requires CSRF and tokens can be created and revoked', async ({ page, baseURL }) => {
+test('account requires CSRF and tokens can be created, rolled, and revoked', async ({
+	page,
+	baseURL
+}) => {
 	await login(page, owner);
 	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
 	await page.goto('/account');
@@ -98,8 +101,16 @@ test('account requires CSRF and tokens can be created and revoked', async ({ pag
 	await page.getByLabel('View buckets').check();
 	await page.getByRole('button', { name: 'Create token' }).click();
 	await expect(page.getByText('Copy it now. You will not see it again.')).toBeVisible();
+	const first = await page.locator('#api-token').textContent();
 	await page.getByRole('link', { name: 'Done' }).click();
-	await expect(page.getByText('Read only')).toBeVisible();
+	await expect(page.getByText('buckets:read', { exact: true })).toBeVisible();
+	await page.getByRole('link', { name: 'Roll Build scripts' }).click();
+	await page.getByRole('button', { name: 'Roll token' }).click();
+	await expect(page.getByRole('heading', { name: 'Token Build scripts created' })).toBeVisible();
+	const replacement = await page.locator('#api-token').textContent();
+	expect(Boolean(first && replacement && first !== replacement)).toBe(true);
+	await page.getByRole('link', { name: 'Done' }).click();
+	await expect(page.getByRole('link', { name: 'Roll Build scripts' })).toHaveCount(1);
 	await page.getByRole('link', { name: 'Revoke Build scripts' }).click();
 	await page.getByRole('button', { name: 'Revoke token' }).click();
 	await expect(page.getByText('No API tokens yet.')).toBeVisible();

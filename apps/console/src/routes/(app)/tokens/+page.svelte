@@ -38,17 +38,22 @@
 					<tr>
 						<th scope="row">{token.name}</th>
 						<td>
-							<span class="badge">
-								{token.scopes.every((scope) => scope.endsWith(':read'))
-									? 'Read only'
-									: 'Can change things'}
-							</span>
+							{token.scopes.join(', ')}
 						</td>
 						<td>{token.buckets?.join(', ') ?? 'All'}</td>
 						<td>{token.expires_at ? dateTime(token.expires_at) : 'Never'}</td>
 						<td>{token.last_used_at ? dateTime(token.last_used_at) : 'Never'}</td>
 						<td>{token.created_by === data.user ? 'You' : token.created_by}</td>
 						<td>
+							{#if token.created_by === data.user}
+								<a
+									class="roll-link"
+									href={resolve(`/(app)/tokens/new?roll=${encodeURIComponent(token.id)}`)}
+									aria-label="Roll {token.name}"
+								>
+									Roll
+								</a>
+							{/if}
 							<a
 								href={resolve('/(app)/tokens/[id]/revoke', { id: token.id })}
 								aria-label="Revoke {token.name}"
@@ -64,3 +69,9 @@
 {:else}
 	<div class="card pad"><p>No API tokens yet.</p></div>
 {/if}
+
+<style>
+	.roll-link {
+		margin-inline-end: var(--space-2);
+	}
+</style>

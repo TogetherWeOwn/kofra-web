@@ -9,12 +9,14 @@
 		action,
 		csrf,
 		result,
+		invalidateAll = true,
 		children,
 		styled = true
 	}: {
 		action?: string;
 		csrf?: string;
 		result?: { field?: string; problem?: ShownProblem } | null;
+		invalidateAll?: boolean;
 		children: Snippet;
 		styled?: boolean;
 	} = $props();
@@ -26,7 +28,7 @@
 	class:form={styled}
 	use:enhance={({ formElement }) =>
 		async ({ update, result }) => {
-			await update({ reset: false });
+			await update({ reset: false, invalidateAll });
 			if (result.type === 'failure') await focusFirstInvalid(formElement);
 		}}
 >

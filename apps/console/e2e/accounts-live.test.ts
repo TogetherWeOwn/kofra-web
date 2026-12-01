@@ -228,7 +228,7 @@ test('CSRF is required and API tokens are made and revoked through the API', asy
 	await page.getByRole('button', { name: 'Create token' }).click();
 	await expect(page.getByText('Copy it now. You will not see it again.')).toBeVisible();
 	await page.getByRole('link', { name: 'Done' }).click();
-	await expect(page.getByText('Read only')).toBeVisible();
+	await expect(page.getByText('buckets:read', { exact: true })).toBeVisible();
 	expect(
 		sql(
 			`SELECT count(*) AS n FROM api_tokens WHERE name = 'Build scripts' AND revoked_at IS NULL AND user_id = ${userOf(addr('tokens'))}`
