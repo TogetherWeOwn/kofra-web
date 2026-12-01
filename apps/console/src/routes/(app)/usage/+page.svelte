@@ -88,7 +88,7 @@
 		used={u.stored_bytes}
 		limit={u.storage_limit_bytes}
 		meterLabel="Storage used of the plan"
-		noLimit={live ? 'Storage limit pending' : undefined}
+		noLimit={live ? 'Storage limit unavailable' : undefined}
 	/>
 	{#if traffic}
 		<UsageTile
