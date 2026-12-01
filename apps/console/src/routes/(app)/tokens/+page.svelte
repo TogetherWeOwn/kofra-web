@@ -48,7 +48,7 @@
 							{#if token.created_by === data.user}
 								<a
 									class="roll-link"
-									href={`${resolve('/(app)/tokens/new')}?roll=${encodeURIComponent(token.id)}`}
+									href={resolve(`/(app)/tokens/new?roll=${encodeURIComponent(token.id)}`)}
 									aria-label="Roll {token.name}"
 								>
 									Roll
