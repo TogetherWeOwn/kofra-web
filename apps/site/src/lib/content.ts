@@ -17,6 +17,7 @@ import ShieldCheck from '@lucide/svelte/icons/shield-check';
 import Smartphone from '@lucide/svelte/icons/smartphone';
 import Terminal from '@lucide/svelte/icons/terminal';
 import { SIGN_IN_URL, SIGN_UP_URL, SIGNUP_OPEN, STATUS_LIVE, STATUS_URL } from '#lib/site.js';
+import { supportPath } from '../../../../packages/billing-policy/seller.js';
 import {
 	GiB,
 	MAX_MULTIPART_BYTES,
@@ -100,6 +101,7 @@ export const FOOTER: FooterColumn[] = [
 				? { label: 'Create account', href: SIGN_UP_URL }
 				: { label: 'Early access', href: EARLY_ACCESS },
 			{ label: 'Questions and answers', href: '/faq' },
+			{ label: 'Support', href: supportPath },
 			...(STATUS_LIVE ? [{ label: 'Service status', href: STATUS_URL }] : [])
 		]
 	},

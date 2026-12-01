@@ -10,6 +10,7 @@ export const PAGES = [
 	'/docs/webdav',
 	'/docs/s3-compatibility',
 	'/faq',
+	'/support',
 	'/security',
 	'/early-access',
 	'/legal/terms',

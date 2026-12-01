@@ -2,6 +2,10 @@ import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
+import seller from '../../packages/billing-policy/seller-defaults.json' with { type: 'json' };
+import { assertSellerConfig } from '../../packages/billing-policy/seller-validation.mjs';
+
+assertSellerConfig(seller);
 /** wrangler.jsonc vars (full-line // comments only, no trailing commas). */
 const vars: Record<string, string> =
 	JSON.parse(readFileSync('wrangler.jsonc', 'utf8').replace(/^\s*\/\/.*$/gm, '')).vars ?? {};

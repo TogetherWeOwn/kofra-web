@@ -32,6 +32,12 @@ import {
 	TOKEN_TTL_S,
 	purgeExpired
 } from '#lib/waitlist-purge.js';
+import {
+	operator,
+	sellerLegalName,
+	supportEmail
+} from '../../../../../packages/billing-policy/seller.js';
+import { hasSellerPlaceholder } from '../../../../../packages/billing-policy/seller-validation.mjs';
 
 export { PENDING_RETENTION_S, SUPPRESSION_S, TOKEN_TTL_S };
 /** At most one confirmation email per address per hour. */
@@ -408,22 +414,41 @@ export function d1Store(db: D1Like): WaitlistStore {
 	};
 }
 
+type EmailPurpose =
+	| { kind: 'service' }
+	| { kind: 'marketing'; sellerAddress: string | undefined; unsubscribeUrl: string };
+
+/** Marketing sends require a protected postal address and an HTTPS opt-out link. */
+export function withWaitlistEmailFooter(body: string, purpose: EmailPurpose): string {
+	if (purpose.kind === 'service') return `${body}\n\n${operator} · ${supportEmail}`;
+	const address = purpose.sellerAddress?.trim();
+	if (!address || /[\p{Cc}{}[\]<>]/u.test(address) || hasSellerPlaceholder(address)) {
+		throw new Error('Invalid marketing email setting SELLER_ADDRESS');
+	}
+	const link = URL.parse(purpose.unsubscribeUrl);
+	if (link?.protocol !== 'https:' || link.username || link.password) {
+		throw new Error('Marketing email requires an HTTPS unsubscribe link');
+	}
+	return `${body}\n\n${sellerLegalName}, ${address}\nUnsubscribe: ${link.href}`;
+}
+
 /** The confirmation email, plain text only. */
 export function confirmationEmail(confirmUrl: string) {
 	return {
 		subject: 'Confirm your place on the Kofra early access list',
-		text: [
-			'Hello,',
-			'',
-			'Someone, hopefully you, asked to join the Kofra early access list with this address.',
-			'To confirm, open this link within 24 hours and press the Confirm button:',
-			'',
-			confirmUrl,
-			'',
-			'If this was not you, ignore this email. Unconfirmed addresses are deleted after 7 days.',
-			'',
-			'Kofra'
-		].join('\n')
+		text: withWaitlistEmailFooter(
+			[
+				'Hello,',
+				'',
+				'Someone, hopefully you, asked to join the Kofra early access list with this address.',
+				'To confirm, open this link within 24 hours and press the Confirm button:',
+				'',
+				confirmUrl,
+				'',
+				'If this was not you, ignore this email. Unconfirmed addresses are deleted after 7 days.'
+			].join('\n'),
+			{ kind: 'service' }
+		)
 	};
 }
 

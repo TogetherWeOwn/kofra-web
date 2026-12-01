@@ -2,6 +2,10 @@ import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { ANNOUNCER_STYLE_HASH } from './src/lib/csp.js';
+import seller from '../../packages/billing-policy/seller-defaults.json' with { type: 'json' };
+import { assertSellerConfig } from '../../packages/billing-policy/seller-validation.mjs';
+
+assertSellerConfig(seller);
 
 export default defineConfig({
 	plugins: [

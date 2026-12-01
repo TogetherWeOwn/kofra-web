@@ -40,7 +40,7 @@ describe('Markdown twins', () => {
 			expect(md).not.toMatch(/undefined|\[object |NaN/);
 			// Every Markdown link is absolute, so the file works on its own.
 			for (const [, href] of md.matchAll(/\]\(([^)]+)\)/g))
-				expect(href, p.path).toMatch(/^https:\/\//);
+				expect(href, p.path).toMatch(/^(?:https:\/\/|mailto:[^\s@]+@[^\s@]+$)/u);
 		});
 	}
 });

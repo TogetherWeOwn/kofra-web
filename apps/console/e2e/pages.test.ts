@@ -1,5 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+import seller from '../../../packages/billing-policy/seller-defaults.json' with { type: 'json' };
+import { hasSellerPlaceholder } from '../../../packages/billing-policy/seller-validation.mjs';
 import { PAGES, THEMES, VIEWPORTS } from './pages';
 
 for (const path of PAGES) {
@@ -11,6 +13,9 @@ for (const path of PAGES) {
 		page.on('pageerror', (e) => problems.push(e.message));
 		const response = await page.goto(path);
 		expect(response?.status()).toBe(200);
+		expect(hasSellerPlaceholder(await response!.text())).toBe(false);
+		const footer = page.getByRole('contentinfo');
+		await expect(footer).toHaveText(`© ${seller.COPYRIGHT_YEAR} ${seller.SELLER_LEGAL_NAME}`);
 		const h = response!.headers();
 		expect(h['x-robots-tag']).toBe('noindex');
 		expect(h['cache-control']).toBe('private, no-store');

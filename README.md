@@ -150,9 +150,10 @@ Data Processing Agreement and their Markdown copies return 404 until all require
 present. The sitemap and language-model files list the documents once they are available.
 
 Set the environment secret `KOFRA_LEGAL_SETTINGS` in the protected site release as a JSON
-object. It takes `SELLER_LEGAL_NAME`, `SELLER_ADDRESS`, `SELLER_JURISDICTION`, `SELLER_VENUE`, the verified
+object. It takes `SELLER_ADDRESS`, `SELLER_JURISDICTION`, `SELLER_VENUE`, the verified
 `BACKUP_PURGE_DAYS` and `KEY_ERASURE_DAYS`, `DB_REGION` and `LEGAL_EFFECTIVE_DATE` (YYYY-MM-DD).
-The billing policy supplies the public support address. `SUPPORT_EMAIL` may override it.
+The billing policy supplies `SELLER_LEGAL_NAME` and `SUPPORT_EMAIL`. If provided in the
+protected settings, those values must match the billing policy before the documents can publish.
 `PRIVACY_EMAIL` and `DMCA_AGENT` default to the support address. Match the seller settings
 and backup window used for API billing.
 
