@@ -18,7 +18,7 @@ Ground truth for measuring, optimizing or changing infra in this repo. Read this
 - **Deploy path:** CI here builds and tests only, never deploys; the console is built from kofra-web main and deployed by kofra-api's release workflow (observed 2026-11-30: kofra-api origin/main .github/workflows/release.yml checks out this repo and writes the console Worker config). [`.github/workflows/ci.yml`] !`wrangler deploy` [`.github/workflows/ci.yml:16`] `branches: [main]`
 - **Site deploy:** manual release on main. Production promotes the same site bundle after staging. [`.github/workflows/release.yml:9`] `options: [staging, production]` [`.github/workflows/release.yml:76`] `name: marketing-site-build`
 - **Environments:** staging and production both use the safe build defaults, including noindex. [`.github/workflows/release.yml:87`] `environment: ${{ inputs.target }}` [`README.md:159`] `workflow leaves launch switches at their safe defaults`
-- **Costs:** request CPU of two small Workers plus one hourly cron. The release configs enable Workers Logs and Traces at full sampling. Ingestion depends on the number and size of log entries and spans. [`apps/site/wrangler.jsonc:21`] `"crons"` [`apps/console/wrangler.jsonc:30`] `"head_sampling_rate": 1` [`apps/site/wrangler.jsonc:32`] `"head_sampling_rate": 1`
+- **Costs:** request CPU of two small Workers plus one hourly cron. Billing state lives in the API. The release configs enable Workers Logs and Traces at full sampling. Ingestion depends on the number and size of log entries and spans. [`apps/site/wrangler.jsonc:21`] `"crons"` [`apps/console/wrangler.jsonc:30`] `"head_sampling_rate": 1` [`apps/site/wrangler.jsonc:32`] `"head_sampling_rate": 1`
 
 ## Development and pull requests
 
