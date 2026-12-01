@@ -51,11 +51,12 @@
 						<td>
 							{#if token.created_by === data.user}
 								<a
+									class="roll-link"
 									href={resolve('/(app)/tokens/[id]/roll', { id: token.id })}
 									aria-label="Roll {token.name}"
 								>
 									Roll
-								</a>{' '}
+								</a>
 							{/if}
 							<a
 								href={resolve('/(app)/tokens/[id]/revoke', { id: token.id })}
@@ -72,3 +73,9 @@
 {:else}
 	<div class="card pad"><p>No API tokens yet.</p></div>
 {/if}
+
+<style>
+	.roll-link {
+		margin-inline-end: var(--space-2);
+	}
+</style>
