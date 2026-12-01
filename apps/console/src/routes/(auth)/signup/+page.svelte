@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Button } from '@kofra/ui';
+	import LegalLinks from '#lib/components/LegalLinks.svelte';
 	import ActionForm from '#lib/components/account/ActionForm.svelte';
 	import Field from '#lib/components/account/Field.svelte';
 
@@ -30,6 +31,12 @@
 			minlength={12}
 			result={form}
 		/>
+		{#if data.legalVersion}
+			<input type="hidden" name="legal_version" value={data.legalVersion} />
+			<p>
+				By creating an account, you agree to the <LegalLinks /> (effective {data.legalVersion}).
+			</p>
+		{/if}
 		<div class="actions"><Button type="submit">Create account</Button></div>
 	</ActionForm>
 {/if}

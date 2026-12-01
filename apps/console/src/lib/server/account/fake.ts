@@ -243,7 +243,9 @@ export function createFakeAccount(): Upstream {
 
 		switch (call) {
 			case 'POST signup': {
-				fields(['email', 'name', 'password'], ['invite']);
+				fields(['email', 'name', 'password'], ['invite', 'legal_version']);
+				const version = value('legal_version');
+				if (version && !/^\d{4}-\d{2}-\d{2}$/.test(version)) return refuse('invalid_request');
 				const address = validEmail();
 				if (value('invite') !== 'inv-e2e' || address !== 'new@example.com' || inviteUsed)
 					return refuse('invite_invalid');

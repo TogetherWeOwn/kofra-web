@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { Callout } from '@kofra/ui';
-	import { headingId, plain, type Block, type Tone } from '#lib/blocks.js';
+	import { headingId, plain, type Block } from '#lib/blocks.js';
 	import Blocks from './Blocks.svelte';
 	import PageHead from './PageHead.svelte';
 
@@ -10,19 +9,15 @@
 		blocks: Block[];
 		/** Show an "On this page" list of the h2 sections beside the text (wide screens) or above it. */
 		toc?: boolean;
-		/** A note under the lead, for example the draft notice. Also in the Markdown twin. */
-		notice?: { tone: Tone; title: string; text: string };
 	};
 
-	let { heading, lead, blocks, toc = false, notice }: Props = $props();
+	let { heading, lead, blocks, toc = false }: Props = $props();
 	const sections = $derived(
 		blocks.flatMap((b) => (b.type === 'h2' ? [{ id: headingId(b), text: plain(b.text) }] : []))
 	);
 </script>
 
-<PageHead {heading} {lead}>
-	{#if notice}<Callout tone={notice.tone} title={notice.title}><p>{notice.text}</p></Callout>{/if}
-</PageHead>
+<PageHead {heading} {lead} />
 
 <div class="wrap body" class:with-toc={toc}>
 	{#if toc}

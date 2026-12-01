@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LegalLinks from '#lib/components/LegalLinks.svelte';
 	import { resolve } from '$app/paths';
 	import Csrf from '#lib/components/account/Csrf.svelte';
 	import CreditCard from '@lucide/svelte/icons/credit-card';
@@ -123,6 +124,7 @@
 						Your first payment has a {live.pricing.refund_window_days}-day refund window.
 						<a href={resolve('/(app)/billing/terms')}>Read the refund and withdrawal terms</a>.
 					</p>
+					<p>Read the <LegalLinks billing />.</p>
 					<fieldset class="consents">
 						<legend>Subscription consent</legend>
 						<label>

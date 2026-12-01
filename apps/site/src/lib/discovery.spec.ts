@@ -3,19 +3,22 @@ import { PAGES as E2E_PAGES } from '../../e2e/pages';
 import { llmsFullTxt, llmsTxt, robotsTxt, sitemapXml } from './discovery';
 import { readFileSync } from 'node:fs';
 import { graphFor } from './jsonld';
-import { DRAFT_NOTICE } from './pages/legal';
-import { PAGES, pageFor, twinDocument, twinPath } from './registry';
+import fixture from '../../e2e/legal-config.json';
+import { readLegalConfig } from '../../../../packages/billing-policy/legal-config';
+import { PAGES, legalPages, pageFor, twinDocument, twinPath } from './registry';
 import { checkJsonLd } from './schema-check';
 import { PRICES_FINAL, SITE } from './site';
 
+const pages = [...PAGES, ...legalPages(readLegalConfig(fixture))];
+
 describe('page registry', () => {
 	it('lists exactly the pages the e2e suite checks', () => {
-		expect(PAGES.map((p) => p.path).sort()).toEqual([...E2E_PAGES].sort());
+		expect(pages.map((p) => p.path).sort()).toEqual([...E2E_PAGES].sort());
 	});
 
 	it('gives every page a unique title and a useful description', () => {
-		expect(new Set(PAGES.map((p) => p.title)).size).toBe(PAGES.length);
-		for (const p of PAGES) {
+		expect(new Set(pages.map((p) => p.title)).size).toBe(pages.length);
+		for (const p of pages) {
 			expect(p.description.length, p.path).toBeGreaterThanOrEqual(50);
 			expect(p.description.length, p.path).toBeLessThanOrEqual(170);
 		}
@@ -29,7 +32,7 @@ describe('page registry', () => {
 });
 
 describe('Markdown twins', () => {
-	for (const p of PAGES) {
+	for (const p of pages) {
 		it(`${p.path}: a complete document with absolute links`, () => {
 			const md = twinDocument(p);
 			expect(md).toMatch(/^<!-- Kofra: https:\/\/kofra\.app\S* /);
@@ -43,14 +46,12 @@ describe('Markdown twins', () => {
 });
 
 describe('twins carry what the page shows', () => {
-	it('legal twins keep the draft notice', () => {
-		for (const path of ['/legal/terms', '/legal/privacy']) {
-			expect(twinDocument(pageFor(path)!)).toContain(DRAFT_NOTICE);
-		}
-	});
-
-	it('the privacy twin omits the hosting retention placeholder', () => {
-		expect(twinDocument(pageFor('/legal/privacy')!)).not.toContain('[HOSTING PROVIDER');
+	it('the privacy twin carries the Cloudflare hosting retention notice', () => {
+		const privacy = twinDocument(pages.find((page) => page.path === '/legal/privacy')!);
+		expect(privacy).toContain(
+			'Our hosting provider, Cloudflare, processes your IP address and request details to deliver pages, protect the service and find and fix errors. These logs, which can include a request reference code, are kept for up to 7 days.'
+		);
+		expect(privacy).not.toContain('[HOSTING PROVIDER AND LOG RETENTION]');
 	});
 
 	it('the entry Worker uses the canonical origin', () => {
@@ -60,7 +61,7 @@ describe('twins carry what the page shows', () => {
 });
 
 describe('structured data', () => {
-	for (const p of PAGES) {
+	for (const p of pages) {
 		it(`${p.path}: valid schema.org JSON-LD`, () => {
 			expect(checkJsonLd(graphFor(p))).toEqual([]);
 		});
@@ -98,22 +99,22 @@ describe('structured data', () => {
 
 describe('discovery files', () => {
 	it('llms.txt links every page twin, absolutely, in the llmstxt.org shape', () => {
-		const txt = llmsTxt();
+		const txt = llmsTxt(pages);
 		expect(txt.startsWith('# Kofra\n\n> ')).toBe(true);
 		const links = [...txt.matchAll(/\]\((https:\/\/kofra\.app[^)]+)\)/g)].map((m) => m[1]);
-		expect(links.sort()).toEqual(PAGES.map((p) => `${SITE.origin}${twinPath(p.path)}`).sort());
+		expect(links.sort()).toEqual(pages.map((p) => `${SITE.origin}${twinPath(p.path)}`).sort());
 		expect(txt).toContain('Endpoint: https://s3.kofra.io');
 	});
 
 	it('llms-full.txt holds every page', () => {
-		const full = llmsFullTxt();
-		for (const p of PAGES)
+		const full = llmsFullTxt(pages);
+		for (const p of pages)
 			expect(full).toContain(`${SITE.origin}${p.path === '/' ? '/' : p.path} (Markdown`);
 	});
 
 	it('sitemap lists every canonical URL with a lastmod', () => {
-		const xml = sitemapXml();
-		expect(xml.match(/<url>/g)?.length).toBe(PAGES.length);
+		const xml = sitemapXml(pages);
+		expect(xml.match(/<url>/g)?.length).toBe(pages.length);
 		expect(xml).toContain(
 			'<loc>https://kofra.app/docs/s3-compatibility</loc><lastmod>2026-11-21</lastmod>'
 		);

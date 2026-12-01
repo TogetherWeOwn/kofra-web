@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import fixture from '../../../e2e/legal-config.json';
+import billingTerms from '../../../../../packages/billing-policy/terms.json';
+import {
+	legalMarker,
+	readLegalConfig
+} from '../../../../../packages/billing-policy/legal-config.js';
+import { headingId } from '#lib/blocks.js';
+import { llmsFullTxt, llmsTxt, sitemapXml } from '#lib/discovery.js';
+import { legalPages, twinDocument } from '#lib/registry.js';
+import { legalDocument } from './legal.js';
+
+describe('legal publishing', () => {
+	it('withholds every document and its discovery entry when any required value is blank', () => {
+		for (const key of Object.keys(fixture)) {
+			expect(legalPages(readLegalConfig({ ...fixture, [key]: ' ' })), key).toEqual([]);
+		}
+		expect(readLegalConfig({ ...fixture, BACKUP_PURGE_DAYS: '0' })).toBeNull();
+		expect(readLegalConfig({ ...fixture, KEY_ERASURE_DAYS: '-2' })).toBeNull();
+		expect(readLegalConfig({ ...fixture, DB_REGION: '[REGION]' })).toBeNull();
+		expect(readLegalConfig({ ...fixture, LEGAL_EFFECTIVE_DATE: '2026-02-31' })).toBeNull();
+		for (const render of [sitemapXml, llmsTxt, llmsFullTxt]) {
+			expect(render()).not.toContain('/legal/');
+		}
+	});
+
+	it('renders all three documents and their billing clauses without any placeholder', () => {
+		const config = readLegalConfig(fixture)!;
+		expect(config.PRIVACY_EMAIL).toBe(fixture.SUPPORT_EMAIL);
+		expect(
+			readLegalConfig({ ...fixture, PRIVACY_EMAIL: 'privacy@example.test' })?.PRIVACY_EMAIL
+		).toBe('privacy@example.test');
+		const pages = legalPages(config);
+		expect(pages.map((page) => page.path)).toEqual([
+			'/legal/terms',
+			'/legal/privacy',
+			'/legal/dpa'
+		]);
+		for (const page of pages) {
+			const markdown = twinDocument(page);
+			expect(markdown).toContain(`Effective ${fixture.LEGAL_EFFECTIVE_DATE}`);
+			expect(markdown).toContain(fixture.SELLER_LEGAL_NAME);
+			const withoutLinks = markdown.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1 $2');
+			expect(withoutLinks, page.path).not.toMatch(legalMarker);
+		}
+		const terms = legalDocument('terms', config)!;
+		const billing = terms.blocks.findIndex(
+			(block) => block.type === 'h3' && headingId(block) === 'billing'
+		);
+		expect(billing).toBeGreaterThan(0);
+		expect(terms.blocks[billing + 1]).toEqual({
+			type: 'ol',
+			items: billingTerms.map(
+				({ title, text }) =>
+					`**${title}** ${text.replace('{BACKUP_PURGE_DAYS}', fixture.BACKUP_PURGE_DAYS)}`
+			)
+		});
+	});
+});
