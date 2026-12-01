@@ -1,23 +1,26 @@
+import { isHttpError, isRedirect } from '@sveltejs/kit';
 import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
 import { withWebAnalytics } from '../../../packages/web-analytics/beacon.js';
+import { recordRequest } from '../../../packages/worker-observability/request.js';
 import { config, webAnalyticsToken } from '#lib/server/env.js';
 import { makeHandle } from '#lib/server/handle.js';
 
 const consoleHandle = makeHandle(config);
 
 export const handle: Handle = async (input) => {
-	const response = await consoleHandle(input);
-	if (response.status >= 400) {
-		try {
-			input.event.platform?.env?.WORKER_ERRORS?.writeDataPoint({
-				blobs: [input.event.route?.id ?? 'unmatched'],
-				doubles: [response.status]
-			});
-		} catch {
-			console.warn('Worker error counter unavailable');
-		}
+	const { request, platform, route } = input.event;
+	const started = Date.now();
+	let status = 500;
+	try {
+		const response = withWebAnalytics(await consoleHandle(input), webAnalyticsToken());
+		status = response.status;
+		return response;
+	} catch (error) {
+		if (isHttpError(error) || isRedirect(error)) status = error.status;
+		throw error;
+	} finally {
+		recordRequest(request, platform?.env?.WORKER_ERRORS, route?.id ?? 'unmatched', status, started);
 	}
-	return withWebAnalytics(response, webAnalyticsToken());
 };
 
 export const handleError: HandleServerError = ({ kind, event }) => {

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { RequestEvent } from '@sveltejs/kit';
 import { describe, expect, it, vi } from 'vitest';
+import { observeSiteRequest } from '../../../../packages/worker-observability/request.js';
 import { handleError } from '../hooks.server';
 import { catchAllHeaders, headersHook, siteHeaderList } from './headers';
 import {
@@ -55,24 +56,6 @@ describe('siteHeaderList', () => {
 });
 
 describe('siteHeaders hook', () => {
-	it('counts an error by route and status without sending its request URL', async () => {
-		const writeDataPoint = vi.fn();
-		const response = await headersHook(false)({
-			event: {
-				...event,
-				route: { id: '/early-access/confirm' },
-				url: new URL('https://example.test/early-access/confirm?token=synthetic-invite'),
-				platform: { env: { WORKER_ERRORS: { writeDataPoint } } }
-			},
-			resolve: async () => new Response('Not found', { status: 404 })
-		});
-		expect(response.status).toBe(404);
-		expect(writeDataPoint).toHaveBeenCalledExactlyOnceWith({
-			blobs: ['/early-access/confirm'],
-			doubles: [404]
-		});
-	});
-
 	it('omits the confirmation URL from same-origin Referer headers', async () => {
 		const response = await headersHook(false)({
 			event: { ...event, route: { id: '/early-access/confirm' } },
@@ -99,6 +82,64 @@ describe('siteHeaders hook', () => {
 		expect(response.headers.get('X-Robots-Tag')).toBe('noindex');
 		expect(response.headers.get('Content-Security-Policy')).toBeNull();
 	});
+});
+
+it('records the final status without secrets from the request URL or Referer', async () => {
+	const request = new Request('https://example.test/early-access/confirm?token=synthetic-invite', {
+		headers: {
+			referer: 'https://storage.example.test/object?X-Amz-Signature=synthetic-signature',
+			'cf-ray': '0123456789abcdef-AMS'
+		}
+	});
+	const writeDataPoint = vi.fn();
+	const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+	try {
+		const response = new Response('Not found', { status: 404 });
+		const routes = new Set(['/early-access/confirm']);
+		expect(await observeSiteRequest(request, { writeDataPoint }, routes, () => response)).toBe(
+			response
+		);
+		expect(response.bodyUsed).toBe(false);
+		expect(log).toHaveBeenCalledExactlyOnceWith({
+			msg: 'request',
+			cfRay: '0123456789abcdef',
+			route: '/early-access/confirm',
+			status: 404,
+			durationMs: expect.any(Number)
+		});
+		expect(writeDataPoint).toHaveBeenCalledExactlyOnceWith({
+			blobs: ['/early-access/confirm'],
+			doubles: [404]
+		});
+	} finally {
+		log.mockRestore();
+	}
+});
+
+it('counts a thrown site request as a sanitized 500 without logging the unknown path', async () => {
+	const request = new Request('https://example.test/synthetic-invite');
+	const writeDataPoint = vi.fn();
+	const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+	try {
+		await expect(
+			observeSiteRequest(request, { writeDataPoint }, new Set(['/']), () => {
+				throw new Error('https://storage.example.test/object?X-Amz-Signature=synthetic-signature');
+			})
+		).rejects.toThrow('Site request failed');
+		expect(log).toHaveBeenCalledExactlyOnceWith({
+			msg: 'request',
+			cfRay: null,
+			route: 'unmatched',
+			status: 500,
+			durationMs: expect.any(Number)
+		});
+		expect(writeDataPoint).toHaveBeenCalledExactlyOnceWith({
+			blobs: ['unmatched'],
+			doubles: [500]
+		});
+	} finally {
+		log.mockRestore();
+	}
 });
 
 it('logs the route and status when the request and its error carry synthetic credentials', () => {

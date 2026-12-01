@@ -51,16 +51,6 @@ export function headersHook(dev: boolean): Handle {
 		// Keep the confirmation token out of the Referer, including on a same-origin form POST.
 		if (event.route?.id === '/early-access/confirm')
 			response.headers.set('Referrer-Policy', 'strict-origin');
-		if (response.status >= 400) {
-			try {
-				event.platform?.env?.WORKER_ERRORS?.writeDataPoint({
-					blobs: [event.route?.id ?? 'unmatched'],
-					doubles: [response.status]
-				});
-			} catch {
-				console.warn('Worker error counter unavailable');
-			}
-		}
 		return response;
 	};
 }

@@ -96,6 +96,7 @@ async function deploy() {
 	assert.match(observability, /^(?:true|false)?$/, 'Invalid observability flag');
 	if (observability === 'true') {
 		assert.equal(config.observability?.redact_query_string, true, 'Missing URL redaction');
+		assert.equal(config.observability?.logs?.invocation_logs, false, 'Unsafe invocation logs');
 	} else {
 		config.observability = { enabled: false, redact_query_string: true };
 	}

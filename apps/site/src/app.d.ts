@@ -14,9 +14,7 @@ declare global {
 		// interface Locals {}
 		// interface PageData {}
 		// interface PageState {}
-		interface Platform {
-			env?: { WORKER_ERRORS?: AnalyticsEngineDataset };
-		}
+		// interface Platform {}
 	}
 }
 
