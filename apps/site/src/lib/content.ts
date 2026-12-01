@@ -17,6 +17,12 @@ import ShieldCheck from '@lucide/svelte/icons/shield-check';
 import Smartphone from '@lucide/svelte/icons/smartphone';
 import Terminal from '@lucide/svelte/icons/terminal';
 import { SIGN_IN_URL, SIGN_UP_URL, SIGNUP_OPEN, STATUS_LIVE, STATUS_URL } from '#lib/site.js';
+import {
+	GiB,
+	MAX_MULTIPART_BYTES,
+	MiB,
+	MULTIPART_LIMITS
+} from '../../../../packages/storage-policy/upload-limits.js';
 
 /** The S3 endpoint every example uses. */
 export const ENDPOINT = 'https://s3.kofra.io';
@@ -32,19 +38,24 @@ export const WEBDAV_HOST = 'dav.kofra.io';
  * connection per request for rclone. The guides, the home page and the limits all use these.
  */
 export const PROFILE = {
-	partMiB: 16,
+	partMiB: MULTIPART_LIMITS.partMiB,
+	maxParts: MULTIPART_LIMITS.maxParts,
 	concurrency: 16,
 	/** Largest single upload request (PutObject or UploadPart). */
 	maxRequestMiB: 99,
-	/** Largest object, with parts of 16 MiB. */
-	maxObjectGiB: 156,
-	/** Largest object when parts are larger than 16 MiB. */
-	maxObjectLargePartsGiB: 78,
-	/** Largest object with 5 MiB parts. */
-	maxObjectSmallPartsGiB: 48,
+	/** Exact limit with the recommended part size. */
+	maxObjectGiB: MAX_MULTIPART_BYTES / GiB,
+	/** Rounded planning ceiling for larger parts, which can use partial slices. */
+	maxObjectLargePartsGiB: Math.floor(
+		(MULTIPART_LIMITS.maxParts * MULTIPART_LIMITS.largePartSliceMiB * MiB) / GiB
+	),
+	/** Rounded-down limit with 5 MiB parts. */
+	maxObjectSmallPartsGiB: Math.floor((MULTIPART_LIMITS.maxParts * 5 * MiB) / GiB),
 	/** Largest file a WebDAV client can upload (one request per file). */
 	webdavMaxUploadMiB: 99
 } as const;
+
+export const OBJECT_SIZE_SUMMARY = `Up to ${PROFILE.maxObjectGiB} GiB with ${PROFILE.partMiB} MiB parts. With larger parts, plan for ${PROFILE.maxObjectLargePartsGiB} GiB or less per object, depending on part size.`;
 
 export const EARLY_ACCESS = '/early-access';
 
@@ -251,7 +262,7 @@ export const FAQ_GENERAL: FaqItem[] = [
 	},
 	{
 		q: 'How large can one file be?',
-		a: `Up to ${PROFILE.maxObjectGiB} GiB, uploaded in parts of ${PROFILE.partMiB} MiB. A single upload request can carry up to ${PROFILE.maxRequestMiB} MiB, so larger files go in parts; aws-cli and rclone do this for you with the settings in the guides.`
+		a: `${OBJECT_SIZE_SUMMARY} Set the part size in your S3 client, such as aws-cli, rclone or boto3. The console uses ${PROFILE.partMiB} MiB parts automatically.`
 	}
 ];
 

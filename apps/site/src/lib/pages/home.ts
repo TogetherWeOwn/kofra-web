@@ -1,5 +1,5 @@
 // Copy for the home page. The page template and its Markdown twin both read from here.
-import { ENDPOINT, PROFILE, REGION } from '#lib/content.js';
+import { ENDPOINT, OBJECT_SIZE_SUMMARY, REGION } from '#lib/content.js';
 import { SIGNUP_OPEN } from '#lib/site.js';
 
 export const HOME = {
@@ -24,7 +24,7 @@ export const HOME = {
 			['Endpoint', ENDPOINT],
 			['Region', REGION],
 			['Addressing', 'Path-style'],
-			['Largest file', `${PROFILE.maxObjectGiB} GiB, in parts of ${PROFILE.partMiB} MiB`]
+			['Object size limit', OBJECT_SIZE_SUMMARY]
 		] as [string, string][],
 		more: 'Read the quick-start guides'
 	},

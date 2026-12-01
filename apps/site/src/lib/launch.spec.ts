@@ -54,12 +54,13 @@ describe('documented client profile', () => {
 	});
 
 	it('matches the measured limits', () => {
-		// 16 MiB parts, 10,000 per object; requests up to 99 MiB (bodies above 100 MiB are
-		// refused at the edge); parts above 16 MiB are stored in 8 MiB slices.
+		// Exactly 10,000 full 16 MiB parts. Larger parts use 8 MiB slices,
+		// with a lower limit when their last slices are partial.
 		expect(PROFILE.partMiB).toBe(16);
+		expect(PROFILE.maxParts).toBe(10_000);
 		expect(PROFILE.concurrency).toBe(16);
 		expect(PROFILE.maxRequestMiB).toBe(99);
-		expect(PROFILE.maxObjectGiB).toBe(Math.floor((10_000 * 16) / 1024));
+		expect(PROFILE.maxObjectGiB).toBe(156.25);
 		expect(PROFILE.maxObjectLargePartsGiB).toBe(Math.floor((10_000 * 8) / 1024));
 		expect(PROFILE.maxObjectSmallPartsGiB).toBe(Math.floor((10_000 * 5) / 1024));
 	});
@@ -94,7 +95,20 @@ describe('documented client profile', () => {
 	it('gives AI assistants the same limits and status as the pages', () => {
 		const t = llmsTxt();
 		expect(t).toContain('up to 99 MiB');
-		expect(t).toContain('Largest object: 156 GiB, with 16 MiB parts');
+		const tunedLimit = 'Up to 156.25 GiB with 16 MiB parts.';
+		const largerParts =
+			'With larger parts, plan for 78 GiB or less per object, depending on part size.';
+		expect(t).toContain(`Object size limit: ${tunedLimit} ${largerParts}`);
+		for (const path of ['/', '/faq', '/docs', '/docs/rclone']) {
+			const page = PAGES.find((p) => p.path === path)!;
+			expect(page.markdown(), path).toContain(tunedLimit);
+			expect(page.markdown(), path).toContain(largerParts);
+		}
+		for (const path of ['/docs/aws-cli', '/docs/s3-compatibility']) {
+			const page = PAGES.find((p) => p.path === path)!;
+			expect(page.markdown(), path).toContain('156.25 GiB');
+			expect(page.markdown(), path).toContain('About 78 GiB or less');
+		}
 		expect(t).toContain('upload_cutoff=16M');
 		expect(t).not.toMatch(/\b95\s?(MiB|M)\b/);
 		expect(t).toContain('It is in early access: not yet open for sign-ups');

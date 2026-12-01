@@ -88,17 +88,23 @@ export const S3_BLOCKS: Block[] = [
 				`${PROFILE.maxRequestMiB} MiB`,
 				'Larger bodies are refused with `EntityTooLarge`, or with HTTP 413 above 100 MiB.'
 			],
-			['Parts in one multipart upload', '10,000', ''],
+			['Parts in one multipart upload', PROFILE.maxParts.toLocaleString('en-US'), ''],
 			[
 				'Part size',
 				`5 MiB to ${PROFILE.maxRequestMiB} MiB`,
 				`The last part may be smaller than 5 MiB. ${PROFILE.partMiB} MiB is recommended.`
 			],
 			[
-				'Largest object',
+				`Object size with ${PROFILE.partMiB} MiB parts`,
 				`${PROFILE.maxObjectGiB} GiB`,
-				`With ${PROFILE.partMiB} MiB parts. With parts above ${PROFILE.partMiB} MiB: ${PROFILE.maxObjectLargePartsGiB} GiB. With 5 MiB parts: ${PROFILE.maxObjectSmallPartsGiB} GiB.`
+				'The console uses this part size automatically.'
 			],
+			[
+				`Object size with parts above ${PROFILE.partMiB} MiB`,
+				`About ${PROFILE.maxObjectLargePartsGiB} GiB or less`,
+				'The limit varies by part size.'
+			],
+			['Object size with 5 MiB parts', `About ${PROFILE.maxObjectSmallPartsGiB} GiB`, ''],
 			['Presigned URL lifetime', '7 days', '`X-Amz-Expires` up to 604800.'],
 			['Byte ranges per GET', '1', 'A request for several ranges returns `InvalidRequest`.']
 		]

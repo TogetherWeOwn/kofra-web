@@ -2,7 +2,7 @@
 // quick-starts for the tools without a page of their own. Rendered to HTML by Blocks.svelte and
 // to Markdown by toMarkdown, from these blocks only.
 import type { Block } from '#lib/blocks.js';
-import { ENDPOINT, ENDPOINT_HOST, PROFILE, REGION } from '#lib/content.js';
+import { ENDPOINT, ENDPOINT_HOST, OBJECT_SIZE_SUMMARY, PROFILE, REGION } from '#lib/content.js';
 import { CONSOLE_ORIGIN, SIGNUP_OPEN } from '#lib/site.js';
 
 export const DOCS = {
@@ -71,7 +71,7 @@ export const DOCS_BLOCKS: Block[] = [
 	{
 		type: 'ul',
 		items: [
-			`**Parts of ${PROFILE.partMiB} MiB, from ${PROFILE.partMiB} MiB.** Files of ${PROFILE.partMiB} MiB and more go up as a multipart upload in ${PROFILE.partMiB} MiB parts. This also allows the largest objects: ${PROFILE.maxObjectGiB} GiB.`,
+			`**Parts of ${PROFILE.partMiB} MiB, from ${PROFILE.partMiB} MiB.** Use multipart uploads for files of ${PROFILE.partMiB} MiB and above. ${OBJECT_SIZE_SUMMARY}`,
 			`**About ${PROFILE.concurrency} requests at once.** Uploads through Kofra gain a lot from parallel requests: in our tests, 16 at once was 1.3 to 3.6 times as fast as 4 at once, most for many small files.`,
 			'**One connection per request (rclone).** By default rclone sends every request over one HTTP/2 connection, which limits its speed. Turn HTTP/2 off for the Kofra remote.'
 		]
@@ -139,7 +139,7 @@ export const DOCS_BLOCKS: Block[] = [
 		type: 'code',
 		title: 'Python (boto3)',
 		lang: 'python',
-		code: `import boto3\nfrom boto3.s3.transfer import TransferConfig\nfrom botocore.config import Config\n\ns3 = boto3.client(\n    "s3",\n    endpoint_url="${ENDPOINT}",\n    region_name="${REGION}",\n    config=Config(s3={"addressing_style": "path"}),\n)  # reads AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY\nprint(s3.list_buckets()["Buckets"])\n\nMiB = 1024 * 1024\nparts = TransferConfig(multipart_threshold=16 * MiB, multipart_chunksize=16 * MiB, max_concurrency=16)\ns3.upload_file("video.mp4", "my-bucket", "videos/video.mp4", Config=parts)`
+		code: `import boto3\nfrom boto3.s3.transfer import TransferConfig\nfrom botocore.config import Config\n\ns3 = boto3.client(\n    "s3",\n    endpoint_url="${ENDPOINT}",\n    region_name="${REGION}",\n    config=Config(s3={"addressing_style": "path"}),\n)  # reads AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY\nprint(s3.list_buckets()["Buckets"])\n\nMiB = 1024 * 1024\nparts = TransferConfig(multipart_threshold=${PROFILE.partMiB} * MiB, multipart_chunksize=${PROFILE.partMiB} * MiB, max_concurrency=${PROFILE.concurrency})\ns3.upload_file("video.mp4", "my-bucket", "videos/video.mp4", Config=parts)`
 	},
 	{
 		type: 'code',

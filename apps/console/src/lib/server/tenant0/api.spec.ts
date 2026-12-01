@@ -354,6 +354,23 @@ describe('tenant0 files', () => {
 		expect(fake.buckets.get('files')!.objects.get('big.bin')!.body.length).toBe(size);
 	});
 
+	it('uses 16 MiB parts through the console limit and tells users to split larger files', async () => {
+		const { files } = setup();
+		const maxBytes = 167_772_160_000;
+		const start = (size: number) =>
+			files.startUpload('files', 'big.bin', size, 'application/octet-stream', 'https://c');
+		await expect(start(maxBytes)).resolves.toMatchObject({
+			method: 'MULTIPART',
+			part_count: 10_000,
+			part_size: 16 * 1024 ** 2
+		});
+		await expect(start(maxBytes + 1)).rejects.toMatchObject({
+			status: 413,
+			message: 'The console uploads files up to 156.25 GiB using 16 MiB parts.',
+			hint: 'Split larger files and upload the pieces separately.'
+		});
+	});
+
 	it('deletes exactly the files the confirmation listed, at the versions it showed', async () => {
 		const { files, fake } = setup();
 		const c = await files.confirmDelete('files', ['notes.txt', 'docs/readme.txt', 'gone.txt']);

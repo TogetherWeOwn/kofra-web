@@ -1,7 +1,7 @@
 // rclone guide: a Kofra remote with the measured upload settings, copy, sync and mount, moving
 // data from another cloud, and checking a copy.
 import type { Block } from '#lib/blocks.js';
-import { ENDPOINT, PROFILE, REGION } from '#lib/content.js';
+import { ENDPOINT, OBJECT_SIZE_SUMMARY, PROFILE, REGION } from '#lib/content.js';
 import { EARLY_NOTE, KEY_ENV } from '#lib/pages/docs.js';
 
 export const RCLONE = {
@@ -70,7 +70,7 @@ export const RCLONE_BLOCKS: Block[] = [
 	},
 	{
 		type: 'p',
-		text: `For a single large file, send its parts in parallel instead of several files at once. The largest object is ${PROFILE.maxObjectGiB} GiB with ${PROFILE.partMiB} MiB parts.`
+		text: `For a single large file, send its parts in parallel instead of several files at once. ${OBJECT_SIZE_SUMMARY}`
 	},
 	{
 		type: 'code',

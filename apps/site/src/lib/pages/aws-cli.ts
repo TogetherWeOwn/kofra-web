@@ -91,13 +91,13 @@ export const AWS_CLI_BLOCKS: Block[] = [
 			[`${PROFILE.partMiB} MiB (recommended)`, `${PROFILE.maxObjectGiB} GiB`],
 			[
 				`Above ${PROFILE.partMiB} MiB, up to ${PROFILE.maxRequestMiB} MiB`,
-				`${PROFILE.maxObjectLargePartsGiB} GiB`
+				`About ${PROFILE.maxObjectLargePartsGiB} GiB or less, depending on part size`
 			]
 		]
 	},
 	{
 		type: 'p',
-		text: `Keep the part size at ${PROFILE.partMiB} MiB: larger parts do not raise the limit. A file above ${PROFILE.maxObjectGiB} GiB does not fit in one object; split it first (for example with \`split -b 100G\`).`
+		text: `Use the ${PROFILE.partMiB} MiB profile above to reach the ${PROFILE.maxObjectGiB} GiB limit. For larger files, split the file into smaller objects before uploading.`
 	},
 
 	{ type: 'h2', text: 'Share a file with a link', id: 'presign' },
