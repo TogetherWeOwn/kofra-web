@@ -51,6 +51,7 @@
 			used={u.stored_bytes}
 			limit={u.storage_limit_bytes}
 			meterLabel="Storage used of the plan"
+			noLimit={data.ws.kind === 'live' ? 'Storage limit unavailable' : undefined}
 		/>
 		{#if f.traffic}
 			<UsageTile
