@@ -32,7 +32,12 @@ function usagePage(traffic: boolean, dailyStatus: number, totalsStatus = 200) {
 describe('Usage page', () => {
 	it('shows live totals and buckets without asking for unsupported daily history', async () => {
 		const { event, totals, buckets, fetch } = usagePage(false, 503);
-		await expect(load(event)).resolves.toMatchObject({ usage: totals, buckets, days: null });
+		await expect(load(event)).resolves.toMatchObject({
+			usage: totals,
+			buckets,
+			days: null,
+			notice: 'Downloads and daily history are pending.'
+		});
 		expect(fetch).toHaveBeenCalledTimes(2);
 	});
 

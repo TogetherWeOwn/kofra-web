@@ -9,10 +9,8 @@
 
 	let { data } = $props();
 	const traffic = $derived(data.ws.features.traffic);
-	const live = $derived(data.ws.kind === 'live');
 	const u = $derived(data.usage);
 	const dl = $derived(u.downloads);
-	const periodStart = $derived(u.downloads.period_start.slice(0, 10));
 	const days = $derived(data.days ?? []);
 	const stored = $derived(
 		days.map((d) => ({
@@ -26,7 +24,7 @@
 			day: d.day,
 			value: d.downloaded_bytes,
 			provisional: d.status !== 'final',
-			current: d.day >= periodStart
+			current: d.day >= dl.period_start.slice(0, 10)
 		}))
 	);
 	const requests = $derived(days.reduce((n, d) => n + d.requests_approx, 0));
@@ -48,21 +46,7 @@
 <div class="ph">
 	<div>
 		<h1>Usage</h1>
-		{#if data.days}
-			<p>
-				Updated {dateTime(u.as_of)}. Figures for the last two days are provisional and can still
-				change.
-			</p>
-		{:else if live && !traffic}
-			<p>Updated {dateTime(u.as_of)}. Downloads and daily history are pending.</p>
-		{:else if traffic}
-			<p>Updated {dateTime(u.as_of)}. Daily history is temporarily unavailable.</p>
-		{:else}
-			<p>
-				Updated {dateTime(u.as_of)}. Stored amounts only: uploads, downloads and requests are not
-				measured for this workspace yet.
-			</p>
-		{/if}
+		<p>Updated {dateTime(u.as_of)}. {data.notice}</p>
 	</div>
 	{#if data.days}
 		<div class="ph-act">
@@ -88,7 +72,7 @@
 		used={u.stored_bytes}
 		limit={u.storage_limit_bytes}
 		meterLabel="Storage used of the plan"
-		noLimit={live ? 'Storage limit unavailable' : undefined}
+		noLimit={data.ws.kind === 'live' ? 'Storage limit unavailable' : undefined}
 	/>
 	{#if traffic}
 		<UsageTile
