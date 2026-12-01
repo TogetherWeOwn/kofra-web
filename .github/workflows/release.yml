@@ -109,6 +109,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           KOFRA_WEB_ANALYTICS_TOKEN: ${{ secrets.KOFRA_WEB_ANALYTICS_TOKEN }}
           SITE_STAGING_HOST: ${{ secrets.SITE_STAGING_HOST }}
+          WORKERS_OBSERVABILITY_ENABLED: ${{ vars.WORKERS_OBSERVABILITY_ENABLED }}
         run: node scripts/site-release.mjs deploy
       - name: Verify the site at the edge
         env:

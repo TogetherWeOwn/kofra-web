@@ -24,6 +24,7 @@ test('the confirmation page and action do not exist while the waitlist is off', 
 }) => {
 	const page = await request.get(`/early-access/confirm?token=${TOKEN}`);
 	expect(page.status()).toBe(404);
+	expect(page.headers()['referrer-policy']).toBe('strict-origin');
 	expect(await page.text()).not.toContain(TOKEN);
 	const action = await request.post('/early-access/confirm', {
 		headers: { origin: ORIGIN },

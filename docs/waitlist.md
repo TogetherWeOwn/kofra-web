@@ -101,8 +101,9 @@ launch email), and that the form uses Cloudflare Turnstile.
   emails. This has not been verified. Check the log and its retention before enabling, and cover
   it in the privacy policy.
 - **Worker logs.** The confirmation link carries the token in its query string
-  (`/early-access/confirm?token=...`). The Wrangler config enables invocation logs and traces with
-  `redact_query_string` to remove query strings from stored request URLs. A logged token can confirm
+  (`/early-access/confirm?token=...`). The release requires URL query redaction when enabling
+  invocation logs and traces. The confirmation page also sends `Referrer-Policy: strict-origin`
+  so a same-origin form submission leaves the query out of its Referer. A logged token can confirm
   an address for 24 hours.
 - The Worker's own log lines are fixed strings without an address.
 

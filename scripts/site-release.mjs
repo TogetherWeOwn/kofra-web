@@ -89,6 +89,13 @@ async function deploy() {
 	config.name = worker;
 	config.workers_dev = false;
 	config.preview_urls = false;
+	const observability = process.env.WORKERS_OBSERVABILITY_ENABLED ?? '';
+	assert.match(observability, /^(?:true|false)?$/, 'Invalid observability flag');
+	if (observability === 'true') {
+		assert.equal(config.observability?.redact_query_string, true, 'Missing URL redaction');
+	} else {
+		config.observability = { enabled: false, redact_query_string: true };
+	}
 	writeFileSync(configPath, JSON.stringify(config));
 	// With no routes configured, Wrangler updates the Worker and its schedule without
 	// republishing Custom Domains. Attach only missing domains via the API below.

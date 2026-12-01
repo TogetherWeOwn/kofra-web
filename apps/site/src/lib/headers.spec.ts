@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { RequestEvent } from '@sveltejs/kit';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { handleError } from '../hooks.server';
 import { catchAllHeaders, headersHook, siteHeaderList } from './headers';
 import {
 	TURNSTILE_ORIGIN,
@@ -54,6 +55,14 @@ describe('siteHeaderList', () => {
 });
 
 describe('siteHeaders hook', () => {
+	it('omits the confirmation URL from same-origin Referer headers', async () => {
+		const response = await headersHook(false)({
+			event: { ...event, route: { id: '/early-access/confirm' } },
+			resolve: async () => new Response('ok')
+		});
+		expect(response.headers.get('Referrer-Policy')).toBe('strict-origin');
+	});
+
 	it('adds the headers to rendered responses and overrides weaker ones', async () => {
 		const response = await headersHook(false)({
 			event,
@@ -72,6 +81,27 @@ describe('siteHeaders hook', () => {
 		expect(response.headers.get('X-Robots-Tag')).toBe('noindex');
 		expect(response.headers.get('Content-Security-Policy')).toBeNull();
 	});
+});
+
+it('logs the route and status when the request and its error carry synthetic credentials', () => {
+	const url = new URL('https://example.test/early-access/confirm?token=synthetic-invite');
+	const presigned =
+		'https://storage.example.test/object?X-Amz-Credential=synthetic-key&X-Amz-Signature=synthetic-signature';
+	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+	try {
+		handleError({
+			kind: 'unknown',
+			event: { ...event, url, request: new Request(url), route: { id: '/early-access/confirm' } },
+			error: new Error(`Request ${url.href} failed while handling ${presigned}`)
+		});
+		expect(log).toHaveBeenCalledExactlyOnceWith({
+			event: 'request_failed',
+			route: '/early-access/confirm',
+			status: 500
+		});
+	} finally {
+		log.mockRestore();
+	}
 });
 
 describe('Turnstile policy for the waitlist form page', () => {

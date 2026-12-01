@@ -51,8 +51,7 @@ function unavailable(message: string) {
 
 function stripeFailed(err: unknown) {
 	if (!(err instanceof StripeError)) throw err;
-	// Logged without the key (the error never holds it) so the cause can be found.
-	console.error('billing: payment provider refused the request', err.status, err.message);
+	console.error('billing: payment provider refused the request', err.status);
 	return fail(502, {
 		problem: { message: 'The payment page could not be opened.', hint: 'Try again in a minute.' }
 	});

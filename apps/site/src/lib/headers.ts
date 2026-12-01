@@ -48,6 +48,9 @@ export function headersHook(dev: boolean): Handle {
 	return async ({ event, resolve }) => {
 		const response = await resolve(event);
 		for (const [name, value] of headers) response.headers.set(name, value);
+		// Keep the confirmation token out of the Referer, including on a same-origin form POST.
+		if (event.route?.id === '/early-access/confirm')
+			response.headers.set('Referrer-Policy', 'strict-origin');
 		return response;
 	};
 }
