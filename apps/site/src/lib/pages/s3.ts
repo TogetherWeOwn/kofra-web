@@ -94,11 +94,7 @@ export const S3_BLOCKS: Block[] = [
 				`5 MiB to ${PROFILE.maxRequestMiB} MiB`,
 				`The last part may be smaller than 5 MiB. ${PROFILE.partMiB} MiB is recommended.`
 			],
-			[
-				`Object size with ${PROFILE.partMiB} MiB parts`,
-				`${PROFILE.maxObjectGiB} GiB`,
-				'The console uses this part size automatically.'
-			],
+			[`Object size with ${PROFILE.partMiB} MiB parts`, `${PROFILE.maxObjectGiB} GiB`, ''],
 			[
 				`Object size with parts above ${PROFILE.partMiB} MiB`,
 				`About ${PROFILE.maxObjectLargePartsGiB} GiB or less`,
