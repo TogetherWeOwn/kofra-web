@@ -1,7 +1,14 @@
 // S3 compatibility reference: what the API supports today, its limits and its errors.
 // Keep this page true to the service as deployed; it is what tools and AI assistants rely on.
 import type { Block } from '#lib/blocks.js';
-import { ENDPOINT, ENDPOINT_HOST, PROFILE, REGION } from '#lib/content.js';
+import {
+	AWS_CLI_SIZE_GUIDANCE,
+	ENDPOINT,
+	ENDPOINT_HOST,
+	PROFILE,
+	RCLONE_SIZE_GUIDANCE,
+	REGION
+} from '#lib/content.js';
 import { EARLY_NOTE } from '#lib/pages/docs.js';
 
 export const S3 = {
@@ -96,18 +103,31 @@ export const S3_BLOCKS: Block[] = [
 			],
 			[`Object size with ${PROFILE.partMiB} MiB parts`, `${PROFILE.maxObjectGiB} GiB`, ''],
 			[
+				`Object size with fixed ${PROFILE.awsCliDefaultPartMiB} MiB parts`,
+				`${PROFILE.maxObjectFixedAwsCliPartsGiB} GiB`,
+				''
+			],
+			[
 				`Object size with parts above ${PROFILE.partMiB} MiB`,
 				`About ${PROFILE.maxObjectLargePartsGiB} GiB or less`,
 				'The limit varies by part size.'
 			],
-			['Object size with 5 MiB parts', `About ${PROFILE.maxObjectSmallPartsGiB} GiB`, ''],
+			[
+				`Object size with fixed ${PROFILE.rcloneDefaultPartMiB} MiB parts`,
+				`About ${PROFILE.maxObjectFixedRclonePartsGiB} GiB`,
+				''
+			],
 			['Presigned URL lifetime', '7 days', '`X-Amz-Expires` up to 604800.'],
 			['Byte ranges per GET', '1', 'A request for several ranges returns `InvalidRequest`.']
 		]
 	},
 	{
 		type: 'p',
-		text: `Tool defaults: aws-cli and restic work as they are. rclone needs a lower \`upload_cutoff\`, because its default single-upload cutoff is 200 MiB. For speed and the largest objects, use ${PROFILE.partMiB} MiB parts and about ${PROFILE.concurrency} requests at once: see the [recommended settings](/docs#recommended).`
+		text: AWS_CLI_SIZE_GUIDANCE
+	},
+	{
+		type: 'p',
+		text: `${RCLONE_SIZE_GUIDANCE} See the [recommended settings](/docs#recommended).`
 	},
 
 	{ type: 'h2', text: 'Error codes', id: 'errors' },

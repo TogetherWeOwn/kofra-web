@@ -2,7 +2,15 @@
 // quick-starts for the tools without a page of their own. Rendered to HTML by Blocks.svelte and
 // to Markdown by toMarkdown, from these blocks only.
 import type { Block } from '#lib/blocks.js';
-import { ENDPOINT, ENDPOINT_HOST, OBJECT_SIZE_SUMMARY, PROFILE, REGION } from '#lib/content.js';
+import {
+	AWS_CLI_SIZE_GUIDANCE,
+	ENDPOINT,
+	ENDPOINT_HOST,
+	OBJECT_SIZE_SUMMARY,
+	PROFILE,
+	RCLONE_SIZE_GUIDANCE,
+	REGION
+} from '#lib/content.js';
 import { CONSOLE_ORIGIN, SIGNUP_OPEN } from '#lib/site.js';
 
 export const DOCS = {
@@ -72,7 +80,7 @@ export const DOCS_BLOCKS: Block[] = [
 	{ type: 'h2', text: 'Recommended upload settings', id: 'recommended' },
 	{
 		type: 'p',
-		text: `These settings were measured with aws-cli and rclone against Kofra. They give the fastest uploads and the largest files.`
+		text: 'These settings were measured with aws-cli and rclone against Kofra.'
 	},
 	{
 		type: 'ul',
@@ -81,6 +89,14 @@ export const DOCS_BLOCKS: Block[] = [
 			`**About ${PROFILE.concurrency} requests at once.** Uploads through Kofra gain a lot from parallel requests: in our tests, 16 at once was 1.3 to 3.6 times as fast as 4 at once, most for many small files.`,
 			'**One connection per request (rclone).** By default rclone sends every request over one HTTP/2 connection, which limits its speed. Turn HTTP/2 off for the Kofra remote.'
 		]
+	},
+	{
+		type: 'p',
+		text: AWS_CLI_SIZE_GUIDANCE
+	},
+	{
+		type: 'p',
+		text: RCLONE_SIZE_GUIDANCE
 	},
 	{
 		type: 'p',

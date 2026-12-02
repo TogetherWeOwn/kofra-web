@@ -24,7 +24,7 @@ export const HOME = {
 			['Endpoint', ENDPOINT],
 			['Region', REGION],
 			['Addressing', 'Path-style'],
-			['Object size limit', OBJECT_SIZE_SUMMARY]
+			['Largest file', OBJECT_SIZE_SUMMARY]
 		] as [string, string][],
 		more: 'Read the quick-start guides'
 	},

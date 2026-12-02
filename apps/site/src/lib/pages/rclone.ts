@@ -1,7 +1,13 @@
 // rclone guide: a Kofra remote with the measured upload settings, copy, sync and mount, moving
 // data from another cloud, and checking a copy.
 import type { Block } from '#lib/blocks.js';
-import { ENDPOINT, OBJECT_SIZE_SUMMARY, PROFILE, REGION } from '#lib/content.js';
+import {
+	ENDPOINT,
+	OBJECT_SIZE_SUMMARY,
+	PROFILE,
+	RCLONE_SIZE_GUIDANCE,
+	REGION
+} from '#lib/content.js';
 import { EARLY_NOTE, KEY_ENV } from '#lib/pages/docs.js';
 
 export const RCLONE = {
@@ -44,7 +50,7 @@ export const RCLONE_BLOCKS: Block[] = [
 	{
 		type: 'ul',
 		items: [
-			`\`upload_cutoff\` and \`chunk_size\`: files of ${PROFILE.partMiB} MiB and more go up in ${PROFILE.partMiB} MiB parts. rclone’s own cutoff (200 MiB) is above the largest single request Kofra takes (${PROFILE.maxRequestMiB} MiB), so it must be lowered.`,
+			`\`upload_cutoff\` and \`chunk_size\`: switch to multipart at ${PROFILE.partMiB} MiB and start with ${PROFILE.partMiB} MiB parts.`,
 			'`disable_http2`: gives each request its own connection. With HTTP/2, rclone sends every request over one connection, and that connection limits the speed whatever the number of transfers.',
 			'`no_check_bucket`: buckets are created in the Kofra console, so rclone does not try to create them.',
 			`\`upload_concurrency = 1\` with \`--transfers ${PROFILE.concurrency}\` (below): up to ${PROFILE.concurrency} requests at once, one per file.`
@@ -71,6 +77,10 @@ export const RCLONE_BLOCKS: Block[] = [
 	{
 		type: 'p',
 		text: `For a single large file, send its parts in parallel instead of several files at once. ${OBJECT_SIZE_SUMMARY}`
+	},
+	{
+		type: 'p',
+		text: RCLONE_SIZE_GUIDANCE
 	},
 	{
 		type: 'code',

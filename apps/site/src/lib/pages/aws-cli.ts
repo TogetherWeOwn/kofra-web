@@ -1,7 +1,7 @@
 // aws-cli guide: a Kofra profile with the measured upload settings, everyday commands, large
 // files, presigned links and common errors.
 import type { Block } from '#lib/blocks.js';
-import { ENDPOINT, PROFILE, REGION } from '#lib/content.js';
+import { AWS_CLI_SIZE_GUIDANCE, ENDPOINT, PROFILE, REGION } from '#lib/content.js';
 import { EARLY_NOTE } from '#lib/pages/docs.js';
 
 export const AWS_CLI = {
@@ -51,7 +51,7 @@ export const AWS_CLI_BLOCKS: Block[] = [
 	{
 		type: 'ul',
 		items: [
-			`\`multipart_threshold\` and \`multipart_chunksize\`: files of ${PROFILE.partMiB} MiB and more go up in ${PROFILE.partMiB} MiB parts (aws-cli’s \`MB\` means MiB). The default, 8 MiB, works, but stores each file in more, smaller pieces, which makes uploads slower.`,
+			`\`multipart_threshold\` and \`multipart_chunksize\`: switch to multipart at ${PROFILE.partMiB} MiB and start with ${PROFILE.partMiB} MiB parts (aws-cli’s \`MB\` means MiB). This sends fewer requests than smaller parts.`,
 			`\`max_concurrent_requests\`: ${PROFILE.concurrency} requests at once instead of 10. Uploads through Kofra gain a lot from parallel requests.`,
 			'`preferred_transfer_client = classic`: keeps the three settings above in force. On some computers aws-cli picks a different transfer client that ignores them.',
 			'`endpoint_url` in a profile needs aws-cli 2.13 or later. On an older version, add `--endpoint-url ' +
@@ -81,7 +81,7 @@ export const AWS_CLI_BLOCKS: Block[] = [
 	{ type: 'h2', text: 'Large files', id: 'large-files' },
 	{
 		type: 'p',
-		text: `aws-cli splits large files into parts by itself. The largest object depends on the part size:`
+		text: AWS_CLI_SIZE_GUIDANCE
 	},
 	{
 		type: 'table',
@@ -89,6 +89,10 @@ export const AWS_CLI_BLOCKS: Block[] = [
 		head: ['Part size', 'Largest object'],
 		rows: [
 			[`${PROFILE.partMiB} MiB (recommended)`, `${PROFILE.maxObjectGiB} GiB`],
+			[
+				`${PROFILE.awsCliDefaultPartMiB} MiB (fixed)`,
+				`${PROFILE.maxObjectFixedAwsCliPartsGiB} GiB`
+			],
 			[
 				`Above ${PROFILE.partMiB} MiB, up to ${PROFILE.maxRequestMiB} MiB`,
 				`About ${PROFILE.maxObjectLargePartsGiB} GiB or less, depending on part size`
