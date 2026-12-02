@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dollars, labelPlan, readCheckout } from './checkout.js';
+import { dollars, labelPlan, liveAction, readCheckout } from './checkout.js';
 
 const form = (fields: Record<string, string>) => {
 	const f = new FormData();
@@ -33,6 +33,19 @@ describe('readCheckout', () => {
 		['a long plan', { ...ok, plan: 'p'.repeat(41) }]
 	])('refuses %s', (_, fields) => {
 		expect(readCheckout(form(fields))).toBeNull();
+	});
+});
+
+describe('hosted billing redirects', () => {
+	it.each([
+		['checkout', 'https://checkout.stripe.com/test'],
+		['portal', 'https://billing.stripe.com/test']
+	] as const)('redirects to Stripe-hosted %s', async (operation, url) => {
+		const apiFetch = async () => Response.json({ url });
+		await expect(liveAction({ apiFetch }, operation)).rejects.toMatchObject({
+			status: 303,
+			location: url
+		});
 	});
 });
 

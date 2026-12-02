@@ -62,7 +62,7 @@ export function readCheckout(fields: FormData): CheckoutSelection | null {
 
 /** Opens hosted Checkout or the Customer Portal and redirects there; a failure is shown. */
 export async function liveAction(
-	locals: App.Locals,
+	locals: Pick<App.Locals, 'apiFetch'>,
 	operation: 'checkout' | 'portal',
 	selection?: CheckoutSelection
 ) {
@@ -82,5 +82,7 @@ export async function liveAction(
 			}
 		});
 	}
-	redirect(303, target);
+	const origin =
+		operation === 'checkout' ? 'https://checkout.stripe.com' : 'https://billing.stripe.com';
+	redirect(303, target, { external: [origin] });
 }
