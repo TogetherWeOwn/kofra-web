@@ -62,7 +62,7 @@
 			/>{/if}
 		{@render fields()}
 		{#if data.turnstileSiteKey}
-			<div class="cf-turnstile" data-sitekey={data.turnstileSiteKey}></div>
+			<div class="cf-turnstile" data-sitekey={data.turnstileSiteKey} data-action="signup"></div>
 		{/if}
 		<div class="actions"><Button type="submit">Create account</Button></div>
 	</form>
