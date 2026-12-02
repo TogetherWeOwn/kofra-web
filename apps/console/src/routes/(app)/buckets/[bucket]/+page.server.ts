@@ -5,6 +5,7 @@ import { loadFailed } from '#lib/server/api.js';
 import { FileError, MAX_DELETE } from '#lib/server/files.js';
 import type { ConsoleAccess, FileListing } from '#lib/server/files.js';
 import { folderCrumbs, validPrefix } from '#lib/paths.js';
+import { S3_OBJECT_SIZE_LIMIT } from '../../../../../../../packages/storage-policy/upload-limits.js';
 import type { PageServerLoad } from './$types';
 
 const count = (v: string | null) => (v && /^[0-9]{1,4}$/.test(v) ? Number(v) : 0);
@@ -48,6 +49,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		isProtected: locals.workspace.protectedBuckets.includes(bucket.name),
 		sample: features.sample,
 		filesUnavailable,
+		uploadHint: filesUnavailable ? `and an S3 client to upload files. ${S3_OBJECT_SIZE_LIMIT}` : '',
 		connect: features.connect,
 		countsComplete,
 		folders: folderCrumbs(prefix),

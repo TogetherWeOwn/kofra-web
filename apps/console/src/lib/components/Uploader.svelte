@@ -5,7 +5,6 @@
 	import { page } from '$app/state';
 	import { bytes } from '#lib/format.js';
 	import { uploadKey, validKey } from '#lib/paths.js';
-	import { S3_OBJECT_SIZE_LIMIT } from '../../../../../packages/storage-policy/upload-limits.js';
 
 	let {
 		bucket,
@@ -271,7 +270,6 @@
 			{#if sample}
 				The demo accepts files up to 25 MB and keeps only their names and sizes.
 			{:else}
-				{S3_OBJECT_SIZE_LIMIT}
 				A file with the same name is never replaced: delete it first.
 			{/if}
 		</p>

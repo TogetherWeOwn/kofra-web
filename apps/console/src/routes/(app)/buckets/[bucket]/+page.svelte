@@ -15,8 +15,6 @@
 	import Notice from '#lib/components/Notice.svelte';
 	import Uploader from '#lib/components/Uploader.svelte';
 	import { bytes, count, date, dateTime } from '#lib/format.js';
-	import { DOCS_URL } from '#lib/nav.js';
-	import { S3_OBJECT_SIZE_LIMIT } from '../../../../../../../packages/storage-policy/upload-limits.js';
 
 	let { data } = $props();
 	const b = $derived(data.bucket);
@@ -80,11 +78,8 @@
 	<section class="card pad" aria-labelledby="files-h">
 		<h2 id="files-h">Files</h2>
 		<p>
-			Use an <a href={resolve('/(app)/keys/new')}>access key</a> to work with files in this bucket.
-		</p>
-		<p>
-			Upload with an S3 client. {S3_OBJECT_SIZE_LIMIT}
-			<a href={`${DOCS_URL}#recommended`} rel="external">Recommended upload settings</a>
+			Use an <a href={resolve('/(app)/keys/new')}>access key</a>
+			{data.uploadHint}
 		</p>
 	</section>
 {:else}
