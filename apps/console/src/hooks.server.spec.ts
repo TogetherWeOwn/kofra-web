@@ -2,7 +2,12 @@ import type { RequestEvent } from '@sveltejs/kit';
 import { expect, it, vi } from 'vitest';
 import { handle, handleError } from './hooks.server';
 
-vi.mock('#lib/server/env.js', () => ({ config: vi.fn(), webAnalyticsToken: vi.fn() }));
+const { writeDataPoint } = vi.hoisted(() => ({ writeDataPoint: vi.fn() }));
+vi.mock('#lib/server/env.js', () => ({
+	config: vi.fn(),
+	webAnalyticsToken: vi.fn(),
+	workerErrors: () => ({ writeDataPoint })
+}));
 vi.mock('#lib/server/handle.js', () => ({
 	makeHandle: () => (input: { event: RequestEvent; resolve: (event: RequestEvent) => Response }) =>
 		input.resolve(input.event)
@@ -34,9 +39,8 @@ it('logs only the route and status when the request and its error carry credenti
 });
 
 it('counts errors without writing the request URL or response body to Analytics Engine', async () => {
-	const writeDataPoint = vi.fn();
 	const input = {
-		event: { ...event, platform: { env: { WORKER_ERRORS: { writeDataPoint } } } },
+		event,
 		resolve: async () => new Response('synthetic response credential', { status: 401 })
 	};
 	const log = vi.spyOn(console, 'log').mockImplementation(() => {});

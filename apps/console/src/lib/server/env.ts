@@ -8,6 +8,7 @@ import { readConfig, type Upstream } from './config.js';
 export const config = () => readConfig(env as unknown as Record<string, unknown>);
 export const webAnalyticsToken = () =>
 	(env as { KOFRA_WEB_ANALYTICS_TOKEN?: string }).KOFRA_WEB_ANALYTICS_TOKEN;
+export const workerErrors = () => (env as { WORKER_ERRORS?: AnalyticsEngineDataset }).WORKER_ERRORS;
 
 export async function publishedLegalVersion(mode: string): Promise<string | null> {
 	const settings = env as {
