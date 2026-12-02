@@ -63,18 +63,27 @@ export const markStart = (cookies: Cookies) => cookies.set(START_COOKIE, '1', pl
 
 export const startMarked = (cookies: Cookies) => cookies.get(START_COOKIE) === '1';
 
-/** The path is finished (the first file is stored): forget the plan and the marker. */
-export function finishStart(cookies: Cookies) {
-	cookies.delete(PLAN_COOKIE, { ...planCookie, maxAge: undefined });
-	cookies.delete(START_COOKIE, { ...planCookie, maxAge: undefined });
+/**
+ * The bucket name /start is about to create, kept before anything is created: if the answer
+ * is lost (a closed tab, a dropped connection), the next visit reuses the same name, so the
+ * same bucket and key requests are replayed instead of new ones made.
+ */
+export const FIRST_BUCKET_COOKIE = '__Host-kofra_first_bucket';
+
+export const keepFirstBucket = (cookies: Cookies, bucket: string) =>
+	cookies.set(FIRST_BUCKET_COOKIE, bucket, planCookie);
+
+export function firstBucket(cookies: Cookies): string | null {
+	const v = cookies.get(FIRST_BUCKET_COOKIE);
+	return v && BUCKET_NAME.test(v) ? v : null;
 }
 
 /**
  * The idempotency key for the first-upload key of `bucket`: a second click or a reload
  * replays the first answer (without the secret) instead of creating another key.
  */
-export const firstUploadKey = (workspace: string, bucket: string) =>
-	`first-upload:${workspace}:${bucket}`;
+export const firstUploadKey = (workspace: string, bucket: string, attempt = 1) =>
+	`first-upload:${workspace}:${bucket}${attempt > 1 ? `:${attempt}` : ''}`;
 
 export const setPlan = (cookies: Cookies, plan: string) =>
 	cookies.set(PLAN_COOKIE, plan, planCookie);

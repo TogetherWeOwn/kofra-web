@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readCheckout } from './checkout.js';
+import { dollars, labelPlan, readCheckout } from './checkout.js';
 
 const form = (fields: Record<string, string>) => {
 	const f = new FormData();
@@ -33,5 +33,32 @@ describe('readCheckout', () => {
 		['a long plan', { ...ok, plan: 'p'.repeat(41) }]
 	])('refuses %s', (_, fields) => {
 		expect(readCheckout(form(fields))).toBeNull();
+	});
+});
+
+describe('prices on the checkout form', () => {
+	it('keeps the catalogue precision for sub-cent rates and cents elsewhere', () => {
+		expect(dollars.format(0.001)).toBe('$0.001');
+		expect(dollars.format(0.01)).toBe('$0.01');
+		expect(dollars.format(6)).toBe('$6.00');
+	});
+
+	it('labels annual and two-year plans by their interval', () => {
+		const plan = {
+			id: 'capacity',
+			label: 'Capacity',
+			amount: 600,
+			first_term_amount: null,
+			minimum_monthly: null,
+			founders_spots_left: null,
+			interval: 'year' as const,
+			interval_count: 1,
+			capacity_tb: 10,
+			downloads_tb: 30
+		};
+		expect(labelPlan(plan).displayLabel).toBe('Capacity — $600.00 per year');
+		expect(labelPlan({ ...plan, interval_count: 2 }).displayLabel).toBe(
+			'Capacity — $600.00 per 2 years'
+		);
 	});
 });

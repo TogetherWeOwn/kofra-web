@@ -109,6 +109,13 @@ export async function handleLive(
 	locals.member = null;
 	locals.countsComplete = async () => true;
 
+	// The self-serve pages do not exist while self-serve is off: no sign-in redirect, no session
+	// lookup, the same 404 for everyone.
+	if ((path === '/start' || path === '/start/first-put') && !locals.selfServe?.on)
+		return finish(
+			new Response('Not found.', { status: 404, headers: { 'content-type': 'text/plain' } })
+		);
+
 	{
 		if (path === '/__fake/last-token') {
 			if (cfg.mode !== 'live-fake' || event.request.method !== 'GET')

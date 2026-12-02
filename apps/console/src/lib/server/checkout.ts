@@ -4,7 +4,12 @@ import { fail, redirect } from '@sveltejs/kit';
 import { count } from '#lib/format.js';
 import { BillingError, type BillingState, type CheckoutSelection, openBilling } from './billing.js';
 
-export const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+/** US dollars with cents, and more digits when the catalogue has them ($0.001 stays $0.001). */
+export const dollars = new Intl.NumberFormat('en-US', {
+	style: 'currency',
+	currency: 'USD',
+	maximumFractionDigits: 6
+});
 
 export type LabelledPlan = ReturnType<typeof labelPlan>;
 

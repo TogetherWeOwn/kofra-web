@@ -8,8 +8,9 @@ import {
 	BUCKET_NAME,
 	chosenPlan,
 	planId,
-	finishStart,
+	firstBucket,
 	firstUploadKey,
+	keepFirstBucket,
 	markStart,
 	setPlan,
 	suggestBucket,
@@ -60,12 +61,10 @@ export const load: PageServerLoad = async ({ locals, url, cookies, request, plat
 					: live.plan
 						? ('billing' as const)
 						: ('waiting' as const);
-	// "Check again" without JavaScript: one check on this load.
-	let firstStored: boolean | null = null;
-	if (stage === 'paid' && url.searchParams.get('check') === '1') {
-		firstStored = await firstPutStored(locals.apiFetch!).catch(() => null);
-		if (firstStored) finishStart(cookies);
-	}
+	// Once paid, each load checks for the first file (this is also "Check again" without
+	// JavaScript), so a finished path shows its result instead of offering another key.
+	const firstStored =
+		stage === 'paid' ? await firstPutStored(locals.apiFetch!).catch(() => null) : null;
 	return {
 		stage,
 		firstStored,
@@ -75,7 +74,7 @@ export const load: PageServerLoad = async ({ locals, url, cookies, request, plat
 		extraDownloadPrice: dollars.format(live.pricing.extra_per_gb),
 		preferredPlan: asked ?? chosenPlan(cookies) ?? live.preferred_plan,
 		region: taxRegion(country),
-		bucket: suggestBucket(),
+		bucket: firstBucket(cookies) ?? suggestBucket(),
 		webdav: locals.selfServe!.webdavEndpoint
 	};
 };
@@ -95,7 +94,7 @@ export const actions: Actions = {
 		if (plan) setPlan(cookies, plan);
 		return liveAction(locals, 'checkout', selection);
 	},
-	provision: async ({ locals, request }) => {
+	provision: async ({ locals, request, cookies }) => {
 		open(locals);
 		const form = await request.formData();
 		const bucket = String(form.get('bucket') ?? '').trim();
@@ -119,6 +118,8 @@ export const actions: Actions = {
 					hint: 'Reload this page in a moment.'
 				}
 			});
+		// Kept before anything is created, so a lost answer is retried with the same name.
+		keepFirstBucket(cookies, bucket);
 		try {
 			await locals.api.buckets.create({ body: { name: bucket } });
 		} catch (err) {
@@ -132,25 +133,56 @@ export const actions: Actions = {
 			}
 		}
 		try {
-			const key = await locals.api.keys.create(
-				{ body: { name: 'First upload', grants: [{ bucket, access: 'read_write' }] } },
-				{ idempotencyKey: firstUploadKey(locals.member!.id, bucket) }
-			);
-			// The only time the secret exists outside the API: this one response, shown once and
-			// neither stored nor logged (pages are private, no-store). A replay of the same
-			// request answers without the secret; the page then explains what to do.
-			return {
-				created: {
-					id: key.id,
-					name: key.name,
-					grants: key.grants,
-					secret: key.secret_access_key ?? null,
-					endpoint: key.s3_endpoint,
-					bucket
-				}
-			};
+			const created = await firstUploadKeyFor(locals, bucket);
+			if (!created)
+				return fail(409, {
+					bucket,
+					problem: {
+						message: 'The key could not be created.',
+						hint: 'Create one on the Access keys page.'
+					}
+				});
+			return { created: { ...created, bucket } };
 		} catch (err) {
 			return actionFailed(err, { bucket });
 		}
 	}
 };
+
+const MAX_KEY_ATTEMPTS = 5;
+
+/**
+ * Creates the bucket's first-upload key and returns it with its secret. Each attempt has its
+ * own stable idempotency key, so a retried request replays its earlier answer. A replay has no
+ * secret: nobody saw that key's secret, so it is revoked before the next attempt, and no
+ * active key whose secret was never shown is left behind.
+ */
+async function firstUploadKeyFor(locals: App.Locals, bucket: string) {
+	const body = { name: 'First upload', grants: [{ bucket, access: 'read_write' as const }] };
+	let replaced = false;
+	for (let attempt = 1; attempt <= MAX_KEY_ATTEMPTS; attempt++) {
+		const key = await locals.api.keys.create(
+			{ body },
+			{ idempotencyKey: firstUploadKey(locals.member!.id, bucket, attempt) }
+		);
+		// The only time the secret exists outside the API: this one response, shown once and
+		// neither stored nor logged (pages are private, no-store).
+		if (key.secret_access_key)
+			return {
+				id: key.id,
+				name: key.name,
+				grants: key.grants,
+				secret: key.secret_access_key,
+				endpoint: key.s3_endpoint,
+				replaced
+			};
+		try {
+			await locals.api.keys.revoke({ key_id: key.id });
+		} catch (err) {
+			// Already revoked by an earlier attempt: go on to the next one.
+			if (!(err instanceof KofraError && (err.status === 404 || err.status === 409))) throw err;
+		}
+		replaced = true;
+	}
+	return null;
+}

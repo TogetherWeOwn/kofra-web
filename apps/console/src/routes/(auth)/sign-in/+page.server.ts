@@ -25,7 +25,18 @@ export const actions: Actions = {
 			else if (answer.state === 'second_step')
 				redirect(303, `/two-factor?${new URLSearchParams({ next })}`);
 		} catch (err) {
-			return refused(err, '/sign-in', { email }, { invalid_email: 'email' });
+			// An unconfirmed address gets the same answer as a wrong password (the service never
+			// says which), so the hint covers both.
+			return refused(
+				err,
+				'/sign-in',
+				{ email },
+				{ invalid_email: 'email' },
+				{
+					invalid_credentials:
+						'If you just created your account, confirm your email first (check your inbox).'
+				}
+			);
 		}
 		redirect(303, next);
 	}

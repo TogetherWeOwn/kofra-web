@@ -3,8 +3,10 @@ import {
 	BUCKET_NAME,
 	chosenPlan,
 	defaultWorkspaceName,
-	finishStart,
+	FIRST_BUCKET_COOKIE,
+	firstBucket,
 	firstUploadKey,
+	keepFirstBucket,
 	isFixtureAddress,
 	markStart,
 	PLAN_COOKIE,
@@ -88,9 +90,11 @@ describe('the plan cookie', () => {
 			options: { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 86_400 }
 		});
 		expect(startMarked(cookies as never)).toBe(true);
-		finishStart(cookies as never);
-		expect(chosenPlan(cookies as never)).toBeNull();
-		expect(startMarked(cookies as never)).toBe(false);
+		keepFirstBucket(cookies as never, 'files-ab12cd');
+		expect(cookies.calls[2]?.name).toBe(FIRST_BUCKET_COOKIE);
+		expect(firstBucket(cookies as never)).toBe('files-ab12cd');
+		cookies.set(FIRST_BUCKET_COOKIE, 'Not A Bucket', {});
+		expect(firstBucket(cookies as never)).toBeNull();
 	});
 });
 
@@ -109,6 +113,7 @@ describe('the first-upload idempotency key', () => {
 	it('is stable per workspace and bucket', () => {
 		expect(firstUploadKey('ws_1', 'files-ab12cd')).toBe('first-upload:ws_1:files-ab12cd');
 		expect(firstUploadKey('ws_1', 'files-ab12cd')).toBe(firstUploadKey('ws_1', 'files-ab12cd'));
+		expect(firstUploadKey('ws_1', 'files-ab12cd', 2)).toBe('first-upload:ws_1:files-ab12cd:2');
 		expect(firstUploadKey('ws_2', 'files-ab12cd')).not.toBe(firstUploadKey('ws_1', 'files-ab12cd'));
 	});
 });

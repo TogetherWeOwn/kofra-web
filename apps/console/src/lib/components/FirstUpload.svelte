@@ -16,7 +16,13 @@
 		created,
 		webdav = null
 	}: {
-		created: { id: string; secret: string | null; endpoint: string; bucket: string };
+		created: {
+			id: string;
+			secret: string;
+			endpoint: string;
+			bucket: string;
+			replaced?: boolean;
+		};
 		webdav?: string | null;
 	} = $props();
 
@@ -79,28 +85,23 @@
 	});
 </script>
 
-{#if created.secret}
-	<Notice tone="warning" title="Copy the secret now" live>
+<Notice tone="warning" title="Copy the secret now" live>
+	<p>
+		This is the only time the secret is shown. If you lose it, revoke the key and create a new one.
+		The commands below ask for it, so it stays out of your shell history.
+	</p>
+	{#if created.replaced}
 		<p>
-			This is the only time the secret is shown. If you lose it, revoke the key and create a new
-			one. The commands below ask for it, so it stays out of your shell history.
+			A key made earlier for this bucket was revoked, because its secret could not be shown again.
+			Use this one.
 		</p>
-	</Notice>
-{:else}
-	<Notice tone="info" title="This key was already created" live>
-		<p>
-			Its secret was shown when it was created and cannot be shown again. If you did not keep it,
-			revoke key {created.id} on <a href={resolve('/(app)/keys')}>Access keys</a> and create a new one.
-		</p>
-	</Notice>
-{/if}
+	{/if}
+</Notice>
 
 <section class="card pad first" aria-labelledby="first-h">
 	<h2 id="first-h">Upload your first file to {created.bucket}</h2>
 	<CopyField id="key-id" label="Access key ID" value={created.id} />
-	{#if created.secret}
-		<CopyField id="key-secret" label="Secret access key" value={created.secret} />
-	{/if}
+	<CopyField id="key-secret" label="Secret access key" value={created.secret} />
 	<CopyField id="key-endpoint" label="S3 endpoint" value={created.endpoint} />
 	{#each steps as s (s.id)}
 		<div class="snip">

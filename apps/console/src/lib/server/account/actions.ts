@@ -63,7 +63,8 @@ export function refused<T extends Record<string, unknown>>(
 	err: unknown,
 	path: string,
 	extra: T,
-	fields: Record<string, string> = {}
+	fields: Record<string, string> = {},
+	hints: Record<string, string> = {}
 ) {
 	if (!(err instanceof AccountProblem)) throw err;
 	if (err.code === 'step_required') requireIdentity(path);
@@ -76,7 +77,12 @@ export function refused<T extends Record<string, unknown>>(
 	return fail(err.status, {
 		...extra,
 		field: fields[err.code],
-		problem: { message, code: err.code, requestId: err.requestId }
+		problem: {
+			message,
+			...(hints[err.code] ? { hint: hints[err.code] } : {}),
+			code: err.code,
+			requestId: err.requestId
+		}
 	});
 }
 

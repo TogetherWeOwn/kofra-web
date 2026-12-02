@@ -152,13 +152,6 @@ describe('live-fake stage gating', () => {
 			resolve: async () => new Response('page')
 		} as never);
 
-	it('answers the first-upload check with JSON 401 when signed out, not a redirect', async () => {
-		const res = await run('/start/first-put');
-		expect(res.status).toBe(401);
-		expect(res.headers.get('location')).toBeNull();
-		expect(await res.json()).toEqual({ stored: false, signed_in: false });
-	});
-
 	it('refuses a POST to an account route without a session', async () => {
 		const res = await run('/account?/profile', {
 			method: 'POST',
@@ -244,4 +237,53 @@ it('refuses requests when the legacy mode disagrees with the selected data mode'
 	const resolve = vi.fn(async () => new Response('page'));
 	expect((await handle({ event: event(), resolve })).status).toBe(503);
 	expect(resolve).not.toHaveBeenCalled();
+});
+
+describe('self-serve /start gate', () => {
+	const key = Uint8Array.from({ length: 32 }, (_, i) => i);
+	const account = vi.fn(async () => Response.json({}));
+	const handleWith = (on: boolean) =>
+		makeHandle(() => ({
+			...readConfig({ CONSOLE_MODE: 'demo' }),
+			mode: 'live',
+			account: { fetch: account },
+			api: { fetch: async () => Response.json({}) },
+			assertionKey: key,
+			selfServe: { on, turnstileSiteKey: null, webdavEndpoint: null }
+		}));
+	const run = (on: boolean, path: string) =>
+		handleWith(on)({
+			event: {
+				...event(),
+				url: new URL(`https://console.example${path}`),
+				request: new Request(`https://console.example${path}`),
+				getClientAddress: () => '192.0.2.1',
+				cookies: { get: () => undefined, set: () => {}, delete: () => {}, serialize: () => '' },
+				route: { id: path === '/start' ? '/(app)/start' : '/(app)/start/first-put' }
+			},
+			resolve: async () => new Response('page')
+		} as never);
+
+	it.each(['/start', '/start/first-put'])(
+		'answers 404 on %s while self-serve is off',
+		async (path) => {
+			const res = await run(false, path);
+			expect(res.status).toBe(404);
+			expect(res.headers.get('location')).toBeNull();
+			expect(account).not.toHaveBeenCalled();
+		}
+	);
+
+	it('answers the first-upload check with JSON 401 when signed out, not a redirect', async () => {
+		const res = await run(true, '/start/first-put');
+		expect(res.status).toBe(401);
+		expect(res.headers.get('location')).toBeNull();
+		expect(await res.json()).toEqual({ stored: false, signed_in: false });
+	});
+
+	it('sends a signed-out visitor of /start to sign in', async () => {
+		const res = await run(true, '/start');
+		expect(res.status).toBe(303);
+		expect(res.headers.get('location')).toBe('/sign-in?next=%2Fstart');
+	});
 });
