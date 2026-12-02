@@ -126,7 +126,7 @@ export const actions: Actions = {
 		} catch (err) {
 			return stripeFailed(err);
 		}
-		redirect(303, target);
+		redirect(303, target, { external: ['https://checkout.stripe.com'] });
 	},
 	portal: async ({ locals, url }) => {
 		noBilling(locals);
@@ -148,6 +148,6 @@ export const actions: Actions = {
 		} catch (err) {
 			return stripeFailed(err);
 		}
-		redirect(303, target);
+		redirect(303, target, { external: ['https://billing.stripe.com'] });
 	}
 };
