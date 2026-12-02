@@ -2,12 +2,13 @@ import { redirect } from '@sveltejs/kit';
 import { account, field, refused } from '#lib/server/account/actions.js';
 import { nextPath, setSession } from '#lib/server/account/session.js';
 import { afterSignIn } from '#lib/server/account/start.js';
-import { chosenPlan } from '#lib/server/self-serve.js';
+import { chosenPlan, openSignup } from '#lib/server/self-serve.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = ({ url }) => ({
+export const load: PageServerLoad = ({ url, locals }) => ({
 	reset: url.searchParams.get('reset') === '1',
-	verified: url.searchParams.get('verified') === '1'
+	verified: url.searchParams.get('verified') === '1',
+	openSignup: openSignup(locals.selfServe)
 });
 
 export const actions: Actions = {

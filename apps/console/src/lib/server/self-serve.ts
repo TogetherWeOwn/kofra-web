@@ -38,6 +38,13 @@ export function readSelfServe(env: Record<string, unknown>): SelfServe {
 	};
 }
 
+/**
+ * Whether anyone may create an account without an invite: self-serve on and the Turnstile
+ * challenge configured (the API requires it for open sign-up).
+ */
+export const openSignup = (s: SelfServe | undefined) =>
+	s?.on === true && Boolean(s.turnstileSiteKey);
+
 /* ---------------- The chosen plan, carried from sign-up to /start ---------------- */
 
 export const PLAN_COOKIE = '__Host-kofra_plan';
@@ -64,26 +71,11 @@ export const markStart = (cookies: Cookies) => cookies.set(START_COOKIE, '1', pl
 export const startMarked = (cookies: Cookies) => cookies.get(START_COOKIE) === '1';
 
 /**
- * The bucket name /start is about to create, kept before anything is created: if the answer
- * is lost (a closed tab, a dropped connection), the next visit reuses the same name, so the
- * same bucket and key requests are replayed instead of new ones made.
- */
-export const FIRST_BUCKET_COOKIE = '__Host-kofra_first_bucket';
-
-export const keepFirstBucket = (cookies: Cookies, bucket: string) =>
-	cookies.set(FIRST_BUCKET_COOKIE, bucket, planCookie);
-
-export function firstBucket(cookies: Cookies): string | null {
-	const v = cookies.get(FIRST_BUCKET_COOKIE);
-	return v && BUCKET_NAME.test(v) ? v : null;
-}
-
-/**
  * The idempotency key for the first-upload key of `bucket`: a second click or a reload
  * replays the first answer (without the secret) instead of creating another key.
  */
-export const firstUploadKey = (workspace: string, bucket: string, attempt = 1) =>
-	`first-upload:${workspace}:${bucket}${attempt > 1 ? `:${attempt}` : ''}`;
+export const firstUploadKey = (workspace: string, bucket: string) =>
+	`first-upload:${workspace}:${bucket}`;
 
 export const setPlan = (cookies: Cookies, plan: string) =>
 	cookies.set(PLAN_COOKIE, plan, planCookie);
@@ -115,12 +107,15 @@ export function taxRegion(country: string | null | undefined): 'EU' | 'UK' | 'ot
 
 export const BUCKET_NAME = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
 
-/** A name for the first bucket, such as "files-k3v9qa". */
-export function suggestBucket(random: (n: number) => Uint8Array = randomBytes): string {
-	const alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789';
-	return `files-${Array.from(random(6), (b) => alphabet[b % alphabet.length]).join('')}`;
-}
-
-function randomBytes(n: number) {
-	return crypto.getRandomValues(new Uint8Array(n));
+/**
+ * The first bucket's suggested name, such as "files-k3v9qa": derived from the workspace ID
+ * (SHA-256), so every visit suggests the same name. A retry after a lost answer then repeats
+ * the same bucket and key requests (and idempotency keys) with no state kept in the browser.
+ */
+export async function firstBucketName(workspace: string): Promise<string> {
+	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(workspace));
+	const hex = Array.from(new Uint8Array(digest).subarray(0, 8), (b) =>
+		b.toString(16).padStart(2, '0')
+	).join('');
+	return `files-${(BigInt(`0x${hex}`) % 36n ** 6n).toString(36).padStart(6, '0')}`;
 }

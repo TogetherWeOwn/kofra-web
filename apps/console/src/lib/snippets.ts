@@ -59,7 +59,12 @@ export interface FirstUpload {
 /** Single-quoted for a POSIX shell, so no value is ever read as shell syntax. */
 const q = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
 
-export const HELLO_FILE = "printf 'hello from kofra\\n' > hello.txt";
+/**
+ * Every block starts by writing its test file into a new temporary directory (never the
+ * current one) and uploads it under a new name, so running a block twice overwrites nothing.
+ */
+export const TEST_FILE = 'd=$(mktemp -d) && printf \'hello from kofra\\n\' > "$d/hello.txt"';
+const OBJECT = '"kofra-first-upload-$(date +%s).txt"';
 
 /**
  * Opens a subshell that asks for the secret on the terminal without echoing it (and with
@@ -72,6 +77,7 @@ export const SECRET_PROMPT =
 /** rclone with the remote in environment variables: nothing is written to rclone.conf. */
 export function rcloneFirstUpload(k: FirstUpload): string {
 	return [
+		TEST_FILE,
 		SECRET_PROMPT,
 		'  RCLONE_CONFIG_KOFRA_TYPE=s3 \\',
 		'  RCLONE_CONFIG_KOFRA_PROVIDER=Other \\',
@@ -80,7 +86,7 @@ export function rcloneFirstUpload(k: FirstUpload): string {
 		`  RCLONE_CONFIG_KOFRA_ENDPOINT=${q(k.endpoint)} \\`,
 		`  RCLONE_CONFIG_KOFRA_REGION=${REGION} \\`,
 		'  RCLONE_CONFIG_KOFRA_FORCE_PATH_STYLE=true \\',
-		`  rclone copy hello.txt ${q(`kofra:${k.bucket}/`)} )`
+		`  rclone copyto "$d/hello.txt" ${q(`kofra:${k.bucket}/`)}${OBJECT} )`
 	].join('\n');
 }
 
@@ -93,11 +99,12 @@ export function rcloneFirstUpload(k: FirstUpload): string {
  */
 export function awsFirstUpload(k: FirstUpload, profile = 'kofra'): string {
 	return [
+		TEST_FILE,
 		`aws configure set region ${REGION} --profile ${profile}`,
 		`aws configure set s3.addressing_style path --profile ${profile}`,
 		SECRET_PROMPT,
 		`  AWS_PROFILE=${profile} AWS_ACCESS_KEY_ID=${q(k.id)} AWS_SECRET_ACCESS_KEY="$KOFRA_SECRET" \\`,
-		`  aws s3 cp hello.txt ${q(`s3://${k.bucket}/`)} --endpoint-url ${q(k.endpoint)} )`
+		`  aws s3 cp "$d/hello.txt" ${q(`s3://${k.bucket}/`)}${OBJECT} --endpoint-url ${q(k.endpoint)} )`
 	].join('\n');
 }
 
@@ -106,5 +113,8 @@ export function awsFirstUpload(k: FirstUpload, profile = 'kofra'): string {
  * password's ID and asks for its secret itself, so the secret is never in the command line.
  */
 export function webdavFirstUpload(endpoint: string, bucket: string): string {
-	return `curl --fail -T hello.txt -u 'APP_PASSWORD_ID' ${q(`${endpoint}/${bucket}/hello.txt`)}`;
+	return [
+		TEST_FILE,
+		`curl -q --fail -T "$d/hello.txt" -u 'APP_PASSWORD_ID' ${q(`${endpoint}/${bucket}/`)}${OBJECT}`
+	].join('\n');
 }

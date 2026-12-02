@@ -5,12 +5,7 @@
 	import CopyButton from './CopyButton.svelte';
 	import CopyField from './CopyField.svelte';
 	import Notice from './Notice.svelte';
-	import {
-		awsFirstUpload,
-		HELLO_FILE,
-		rcloneFirstUpload,
-		webdavFirstUpload
-	} from '#lib/snippets.js';
+	import { awsFirstUpload, rcloneFirstUpload, webdavFirstUpload } from '#lib/snippets.js';
 
 	let {
 		created,
@@ -31,14 +26,13 @@
 
 	const target = $derived({ id: created.id, endpoint: created.endpoint, bucket: created.bucket });
 	const steps = $derived([
-		{ id: 'file', title: '1. Make a small test file', text: HELLO_FILE },
-		{ id: 'rclone', title: '2. Upload it with rclone', text: rcloneFirstUpload(target) },
-		{ id: 'aws', title: 'Or upload it with the AWS CLI', text: awsFirstUpload(target) },
+		{ id: 'rclone', title: 'Upload a test file with rclone', text: rcloneFirstUpload(target) },
+		{ id: 'aws', title: 'Or with the AWS CLI', text: awsFirstUpload(target) },
 		...(webdav
 			? [
 					{
 						id: 'webdav',
-						title: 'Or upload it over WebDAV (needs an app password)',
+						title: 'Or over WebDAV (needs an app password)',
 						text: webdavFirstUpload(webdav, target.bucket)
 					}
 				]
@@ -91,10 +85,7 @@
 		The commands below ask for it, so it stays out of your shell history.
 	</p>
 	{#if created.replaced}
-		<p>
-			A key made earlier for this bucket was revoked, because its secret could not be shown again.
-			Use this one.
-		</p>
+		<p>The earlier key for this bucket was revoked. Use this one.</p>
 	{/if}
 </Notice>
 

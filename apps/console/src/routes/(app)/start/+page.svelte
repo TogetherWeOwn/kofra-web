@@ -3,12 +3,14 @@
 	import { resolve } from '$app/paths';
 	import Csrf from '#lib/components/account/Csrf.svelte';
 	import CheckoutForm from '#lib/components/CheckoutForm.svelte';
+	import CopyField from '#lib/components/CopyField.svelte';
 	import FirstUpload from '#lib/components/FirstUpload.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import ProblemNotice from '#lib/components/ProblemNotice.svelte';
 
 	let { data, form } = $props();
 	const created = $derived(form && 'created' in form ? form.created : null);
+	const replay = $derived(form && 'replay' in form ? form.replay : null);
 	const invalid = $derived(form && 'invalid' in form ? form.invalid : null);
 	// Stages that wait on something outside the page reload themselves.
 	const refresh = $derived(
@@ -38,6 +40,21 @@
 
 {#if created}
 	<FirstUpload {created} webdav={data.stage === 'paid' ? data.webdav : null} />
+{:else if replay}
+	<section class="card pad" aria-labelledby="replay-h">
+		<h2 id="replay-h">Your key for {replay.bucket}</h2>
+		<p>
+			A key for this bucket was already created. If you saved its secret, use it. If not, replace
+			it.
+		</p>
+		<CopyField id="replay-key-id" label="Access key ID" value={replay.id} />
+		<form method="POST" action="?/replace" aria-labelledby="replay-h">
+			<Csrf />
+			<input type="hidden" name="key_id" value={replay.id} />
+			<input type="hidden" name="bucket" value={replay.bucket} />
+			<button class="btn-plain" type="submit">Replace this key</button>
+		</form>
+	</section>
 {:else if data.stage === 'setting_up'}
 	<Notice tone="info" title="Setting up your workspace" live>
 		<p>This takes a few seconds. The page continues on its own.</p>

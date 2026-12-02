@@ -3,10 +3,10 @@ import {
 	awsCliCommands,
 	awsFirstUpload,
 	envLines,
-	HELLO_FILE,
 	rcloneConfig,
 	rcloneFirstUpload,
 	SECRET_PROMPT,
+	TEST_FILE,
 	webdavFirstUpload
 } from './snippets.js';
 
@@ -35,7 +35,6 @@ describe('key snippets', () => {
 describe('first upload commands', () => {
 	const f = { id: k.id, endpoint: k.endpoint, bucket: 'files-ab12cd' };
 	const all = () => [
-		HELLO_FILE,
 		rcloneFirstUpload(f),
 		awsFirstUpload(f),
 		webdavFirstUpload('https://dav.kofra.io', f.bucket)
@@ -52,29 +51,43 @@ describe('first upload commands', () => {
 		for (const cmd of [rcloneFirstUpload(f), awsFirstUpload(f)]) {
 			expect(cmd).toContain(SECRET_PROMPT);
 			expect(cmd.endsWith(' )')).toBe(true);
-			// One subshell: exactly one opening and one closing parenthesis.
-			expect(cmd.split('(').length - 1).toBe(1);
-			expect(cmd.split(')').length - 1).toBe(1);
+			// One subshell besides the $(...) substitutions.
+			const bare = cmd.replaceAll(/\$\([^)]*\)/g, '');
+			expect(bare.split('(').length - 1).toBe(1);
+			expect(bare.split(')').length - 1).toBe(1);
+		}
+	});
+
+	it('writes the test file to a new temporary directory and uploads it under a new name', () => {
+		expect(TEST_FILE).toBe(`d=$(mktemp -d) && printf 'hello from kofra\\n' > "$d/hello.txt"`);
+		for (const cmd of all()) {
+			expect(cmd.split('\n')[0]).toBe(TEST_FILE);
+			expect(cmd).toContain('"$d/hello.txt"');
+			expect(cmd).toContain('"kofra-first-upload-$(date +%s).txt"');
+			expect(cmd).not.toMatch(/(^|\s)hello\.txt/);
 		}
 	});
 
 	it('copies with rclone from environment variables only', () => {
 		const lines = rcloneFirstUpload(f).split('\n');
-		expect(lines[0]).toBe(SECRET_PROMPT);
+		expect(lines[1]).toBe(SECRET_PROMPT);
 		expect(lines).toContain("  RCLONE_CONFIG_KOFRA_ACCESS_KEY_ID='KFABCDEFGHJKLMNP' \\");
 		expect(lines).toContain('  RCLONE_CONFIG_KOFRA_SECRET_ACCESS_KEY="$KOFRA_SECRET" \\');
 		expect(lines).toContain("  RCLONE_CONFIG_KOFRA_ENDPOINT='https://s3.kofra.io' \\");
 		expect(lines).toContain('  RCLONE_CONFIG_KOFRA_FORCE_PATH_STYLE=true \\');
-		expect(lines.at(-1)).toBe("  rclone copy hello.txt 'kofra:files-ab12cd/' )");
+		expect(lines.at(-1)).toBe(
+			`  rclone copyto "$d/hello.txt" 'kofra:files-ab12cd/'"kofra-first-upload-$(date +%s).txt" )`
+		);
 	});
 
 	it('copies with the AWS CLI: settings in the profile, the key only in the subshell', () => {
 		expect(awsFirstUpload(f).split('\n')).toEqual([
+			TEST_FILE,
 			'aws configure set region auto --profile kofra',
 			'aws configure set s3.addressing_style path --profile kofra',
 			SECRET_PROMPT,
 			`  AWS_PROFILE=kofra AWS_ACCESS_KEY_ID='KFABCDEFGHJKLMNP' AWS_SECRET_ACCESS_KEY="$KOFRA_SECRET" \\`,
-			"  aws s3 cp hello.txt 's3://files-ab12cd/' --endpoint-url 'https://s3.kofra.io' )"
+			`  aws s3 cp "$d/hello.txt" 's3://files-ab12cd/'"kofra-first-upload-$(date +%s).txt" --endpoint-url 'https://s3.kofra.io' )`
 		]);
 	});
 
@@ -82,13 +95,10 @@ describe('first upload commands', () => {
 		expect(rcloneFirstUpload({ ...f, id: "a'b" })).toContain("ACCESS_KEY_ID='a'\\''b' \\");
 	});
 
-	it('lets curl ask for the WebDAV app password itself', () => {
-		expect(webdavFirstUpload('https://dav.kofra.io', 'files-ab12cd')).toBe(
-			"curl --fail -T hello.txt -u 'APP_PASSWORD_ID' 'https://dav.kofra.io/files-ab12cd/hello.txt'"
-		);
-	});
-
-	it('writes a small test file', () => {
-		expect(HELLO_FILE).toBe("printf 'hello from kofra\\n' > hello.txt");
+	it('lets curl ask for the WebDAV app password itself, ignoring any .curlrc', () => {
+		expect(webdavFirstUpload('https://dav.kofra.io', 'files-ab12cd').split('\n')).toEqual([
+			TEST_FILE,
+			`curl -q --fail -T "$d/hello.txt" -u 'APP_PASSWORD_ID' 'https://dav.kofra.io/files-ab12cd/'"kofra-first-upload-$(date +%s).txt"`
+		]);
 	});
 });

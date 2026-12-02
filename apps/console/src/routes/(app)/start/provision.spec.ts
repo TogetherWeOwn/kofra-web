@@ -5,56 +5,9 @@ import { actions } from './+page.server.js';
 vi.mock('$app/paths', () => ({ resolve: (id: string) => id }));
 
 const provision = actions.provision!;
-const paidState = { capacity_status: 'paid' };
-const body = {
-	body: { name: 'First upload', grants: [{ bucket: 'files-ab12cd', access: 'read_write' }] }
-};
-
-/** `secrets[n]` is the secret of the n-th create answer; null is a replay without one. */
-function event(secrets: (string | null)[], revokeError?: KofraError) {
-	let n = 0;
-	const create = vi.fn(async () => {
-		const secret = secrets[n++] ?? null;
-		return {
-			id: `KFKEY00000000${n}`,
-			name: 'First upload',
-			grants: [{ bucket: 'files-ab12cd', access: 'read_write' }],
-			secret_access_key: secret,
-			s3_endpoint: 'https://s3.example.test'
-		};
-	});
-	const revoke = vi.fn(async () => {
-		if (revokeError) throw revokeError;
-		return undefined;
-	});
-	const set = vi.fn();
-	const form = new FormData();
-	form.set('bucket', 'files-ab12cd');
-	return {
-		create,
-		revoke,
-		set,
-		event: {
-			request: new Request('https://console.example.test/start?/provision', {
-				method: 'POST',
-				body: form
-			}),
-			cookies: { get: () => undefined, set, delete: vi.fn() },
-			locals: {
-				mode: 'live',
-				selfServe: { on: true, turnstileSiteKey: null, webdavEndpoint: null },
-				me: null,
-				member: { id: 'ws_1', state: 'active' },
-				workspace: { features: { billing: true } },
-				apiFetch: async () => Response.json(paidState),
-				api: {
-					buckets: { create: vi.fn(async () => ({ name: 'files-ab12cd' })) },
-					keys: { create, revoke }
-				}
-			}
-		} as unknown as Parameters<typeof provision>[0]
-	};
-}
+const replace = actions.replace!;
+const grants = [{ bucket: 'files-ab12cd', access: 'read_write' }];
+const body = { body: { name: 'First upload', grants } };
 
 const problem = (status: number, code: string) =>
 	new KofraError({
@@ -69,53 +22,130 @@ const problem = (status: number, code: string) =>
 		retryable: false
 	});
 
+/** `secret` is the create answer's secret (null: a replay); `listed` the workspace's keys. */
+function event(
+	fields: Record<string, string>,
+	o: {
+		secret?: string | null;
+		listed?: { id: string; grants: { bucket: string; access: string }[] }[];
+		revokeError?: unknown;
+	} = {}
+) {
+	const create = vi.fn(async () => ({
+		id: 'KFKEY000000002',
+		name: 'First upload',
+		grants,
+		secret_access_key: o.secret === undefined ? 'EXAMPLEsecret' : o.secret,
+		s3_endpoint: 'https://s3.example.test'
+	}));
+	const revoke = vi.fn(async () => {
+		if (o.revokeError) throw o.revokeError;
+		return undefined;
+	});
+	const list = vi.fn(async () => ({ data: o.listed ?? [], next_cursor: null }));
+	const set = vi.fn();
+	const form = new FormData();
+	for (const [k, v] of Object.entries(fields)) form.set(k, v);
+	return {
+		create,
+		revoke,
+		set,
+		event: {
+			request: new Request('https://console.example.test/start', { method: 'POST', body: form }),
+			cookies: { get: () => undefined, set, delete: vi.fn() },
+			locals: {
+				mode: 'live',
+				selfServe: { on: true, turnstileSiteKey: null, webdavEndpoint: null },
+				me: null,
+				member: { id: 'ws_1', state: 'active' },
+				workspace: { features: { billing: true } },
+				apiFetch: async () => Response.json({ capacity_status: 'paid' }),
+				api: {
+					buckets: { create: vi.fn(async () => ({ name: 'files-ab12cd' })) },
+					keys: { create, revoke, list }
+				}
+			}
+		} as unknown as Parameters<typeof provision>[0]
+	};
+}
+
+type Result = {
+	status?: number;
+	created?: Record<string, unknown>;
+	replay?: Record<string, unknown>;
+	data?: { problem?: { message: string }; replay?: unknown };
+};
+
 describe('/start provision', () => {
-	it('keeps the bucket name first, then creates the key with a stable idempotency key', async () => {
-		const { create, revoke, set, event: e } = event(['EXAMPLEsecret']);
-		const result = (await provision(e)) as { created: Record<string, unknown> };
-		expect(set).toHaveBeenCalledWith(
-			'__Host-kofra_first_bucket',
-			'files-ab12cd',
-			expect.objectContaining({ httpOnly: true, secure: true, sameSite: 'lax', path: '/' })
-		);
+	it('creates the key with a stable idempotency key, shows the secret once and keeps no cookie', async () => {
+		const { create, revoke, set, event: e } = event({ bucket: 'files-ab12cd' });
+		const result = (await provision(e)) as Result;
 		expect(create).toHaveBeenCalledExactlyOnceWith(body, {
 			idempotencyKey: 'first-upload:ws_1:files-ab12cd'
 		});
 		expect(revoke).not.toHaveBeenCalled();
-		expect(result.created).toMatchObject({
-			secret: 'EXAMPLEsecret',
-			bucket: 'files-ab12cd',
-			replaced: false
-		});
+		expect(set).not.toHaveBeenCalled();
+		expect(result.created).toMatchObject({ secret: 'EXAMPLEsecret', bucket: 'files-ab12cd' });
 	});
 
-	it('revokes a replayed key whose secret was never shown and shows a new one', async () => {
-		const { create, revoke, event: e } = event([null, 'NEWsecret']);
-		const result = (await provision(e)) as { created: Record<string, unknown> };
+	it('shows a replayed key by ID and revokes nothing on its own', async () => {
+		const { revoke, event: e } = event({ bucket: 'files-ab12cd' }, { secret: null });
+		const result = (await provision(e)) as Result;
+		expect(result).toEqual({ replay: { id: 'KFKEY000000002', bucket: 'files-ab12cd' } });
+		expect(revoke).not.toHaveBeenCalled();
+	});
+});
+
+describe('/start replace', () => {
+	const fields = { bucket: 'files-ab12cd', key_id: 'KFKEY000000001' };
+	const listed = [{ id: 'KFKEY000000001', grants }];
+
+	it('revokes the key, then creates a new one under a fresh idempotency key', async () => {
+		const { create, revoke, event: e } = event(fields, { listed, secret: 'NEWsecret' });
+		const result = (await replace(e)) as Result;
 		expect(revoke).toHaveBeenCalledExactlyOnceWith({ key_id: 'KFKEY000000001' });
-		expect(create).toHaveBeenNthCalledWith(2, body, {
-			idempotencyKey: 'first-upload:ws_1:files-ab12cd:2'
+		expect(create).toHaveBeenCalledExactlyOnceWith(body, {
+			idempotencyKey: 'first-upload:ws_1:files-ab12cd:replace:KFKEY000000001'
 		});
-		expect(revoke.mock.invocationCallOrder[0]).toBeLessThan(create.mock.invocationCallOrder[1]!);
-		expect(result.created).toMatchObject({
-			id: 'KFKEY000000002',
-			secret: 'NEWsecret',
-			replaced: true
-		});
+		expect(revoke.mock.invocationCallOrder[0]).toBeLessThan(create.mock.invocationCallOrder[0]!);
+		expect(result.created).toMatchObject({ secret: 'NEWsecret', replaced: true });
 	});
 
-	it('goes on when an earlier attempt already revoked the replayed key', async () => {
-		const { revoke, event: e } = event([null, null, 'THIRDsecret'], problem(404, 'key_not_found'));
-		const result = (await provision(e)) as { created: Record<string, unknown> };
-		expect(revoke).toHaveBeenCalledTimes(2);
-		expect(result.created).toMatchObject({ secret: 'THIRDsecret' });
-	});
-
-	it('creates nothing more when the orphan key cannot be revoked', async () => {
-		const { create, event: e } = event([null, 'unused'], problem(503, 'service_unavailable'));
-		const result = (await provision(e)) as { status: number; data: { problem?: unknown } };
-		expect(result.status).toBe(400);
-		expect(result.data.problem).toBeDefined();
+	it('goes on when the key is already gone', async () => {
+		const { create, event: e } = event(fields, {
+			listed,
+			revokeError: problem(404, 'key_not_found')
+		});
+		expect(((await replace(e)) as Result).created).toMatchObject({ replaced: true });
 		expect(create).toHaveBeenCalledOnce();
+	});
+
+	it.each([
+		['still in progress', problem(409, 'idempotency_key_in_use')],
+		['rate limited', problem(429, 'rate_limited')],
+		['unavailable', problem(503, 'service_unavailable')],
+		['unreachable', new TypeError('fetch failed')]
+	])('creates nothing while the revoke is %s', async (_, revokeError) => {
+		const { create, event: e } = event(fields, { listed, revokeError });
+		const result = (await replace(e)) as Result;
+		expect(create).not.toHaveBeenCalled();
+		expect(result.status).toBe(409);
+		expect(result.data?.problem?.message).toBe(
+			'The earlier key is still being revoked. Try again in a minute.'
+		);
+	});
+
+	it.each([
+		['not in this workspace', []],
+		[
+			'scoped to another bucket',
+			[{ id: 'KFKEY000000001', grants: [{ bucket: 'other', access: 'read_write' }] }]
+		]
+	])('refuses a key %s', async (_, keys) => {
+		const { create, revoke, event: e } = event(fields, { listed: keys });
+		const result = (await replace(e)) as Result;
+		expect(result.status).toBe(404);
+		expect(revoke).not.toHaveBeenCalled();
+		expect(create).not.toHaveBeenCalled();
 	});
 });

@@ -4,7 +4,7 @@ import { AccountProblem } from '#lib/server/account/client.js';
 import { setSession } from '#lib/server/account/session.js';
 import { afterSignIn } from '#lib/server/account/start.js';
 import { publishedLegalVersion } from '#lib/server/env.js';
-import { isFixtureAddress, planId, setPlan } from '#lib/server/self-serve.js';
+import { isFixtureAddress, openSignup, planId, setPlan } from '#lib/server/self-serve.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -13,7 +13,7 @@ export const load: PageServerLoad = async (event) => {
 	const selfServe = event.locals.selfServe;
 	// Open sign-up (no invite) exists only on the self-serve path, and only with the
 	// Turnstile challenge, which the API requires for it (unset while sign-up is invite-only).
-	const open = !invite && selfServe?.on === true && Boolean(selfServe.turnstileSiteKey);
+	const open = !invite && openSignup(selfServe);
 	return {
 		invite,
 		open,
@@ -34,8 +34,8 @@ export const actions: Actions = {
 		const plan = selfServe ? planId(field(form, 'plan')) : null;
 		const password = field(form, 'password');
 		try {
-			const openSignup = selfServe && Boolean(event.locals.selfServe?.turnstileSiteKey);
-			if (!invite && !openSignup) throw new AccountProblem(403, 'signup_closed', '');
+			if (!invite && !openSignup(event.locals.selfServe))
+				throw new AccountProblem(403, 'signup_closed', '');
 			const version = (await publishedLegalVersion(event.locals.mode)) ?? '';
 			if (field(form, 'legal_version') !== version)
 				return fail(409, {
