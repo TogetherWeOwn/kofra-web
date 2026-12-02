@@ -6,6 +6,7 @@ import {
 	HELLO_FILE,
 	rcloneConfig,
 	rcloneFirstUpload,
+	SECRET_PROMPT,
 	webdavFirstUpload
 } from './snippets.js';
 
@@ -32,35 +33,54 @@ describe('key snippets', () => {
 });
 
 describe('first upload commands', () => {
-	const f = { ...k, bucket: 'files-ab12cd' };
+	const f = { id: k.id, endpoint: k.endpoint, bucket: 'files-ab12cd' };
+	const all = () => [
+		HELLO_FILE,
+		rcloneFirstUpload(f),
+		awsFirstUpload(f),
+		webdavFirstUpload('https://dav.kofra.io', f.bucket)
+	];
+
+	it('never contains a secret: each command asks for it without echoing it', () => {
+		for (const cmd of all()) {
+			expect(cmd).not.toContain(k.secret);
+			expect(cmd).not.toMatch(/EXAMPLEsecret/);
+		}
+		expect(rcloneFirstUpload(f).split('\n')[0]).toBe(SECRET_PROMPT);
+		expect(awsFirstUpload(f).split('\n')[0]).toBe(SECRET_PROMPT);
+		expect(SECRET_PROMPT).toBe("printf 'Secret access key: '; IFS= read -rs KOFRA_SECRET; echo");
+	});
 
 	it('copies with rclone from environment variables only', () => {
 		const cmd = rcloneFirstUpload(f);
 		expect(cmd).toContain("RCLONE_CONFIG_KOFRA_ACCESS_KEY_ID='KFABCDEFGHJKLMNP' \\");
-		expect(cmd).toContain(
-			"RCLONE_CONFIG_KOFRA_SECRET_ACCESS_KEY='EXAMPLEsecretEXAMPLEsecretEXAMPLE0000000' \\"
-		);
+		expect(cmd).toContain('RCLONE_CONFIG_KOFRA_SECRET_ACCESS_KEY="$KOFRA_SECRET" \\');
 		expect(cmd).toContain("RCLONE_CONFIG_KOFRA_ENDPOINT='https://s3.kofra.io' \\");
 		expect(cmd).toContain('RCLONE_CONFIG_KOFRA_FORCE_PATH_STYLE=true');
 		expect(cmd.split('\n').at(-1)).toBe("rclone copy hello.txt 'kofra:files-ab12cd/'");
 	});
 
-	it('copies with the AWS CLI through a path-style profile', () => {
+	it('copies with the AWS CLI: settings in the profile, the key only in the environment', () => {
 		const lines = awsFirstUpload(f).split('\n');
-		expect(lines).toContain('aws configure set s3.addressing_style path --profile kofra');
-		expect(lines).toContain('aws configure set endpoint_url https://s3.kofra.io --profile kofra');
-		expect(lines.at(-1)).toBe("aws s3 cp hello.txt 's3://files-ab12cd/' --profile kofra");
-		expect(lines).not.toContain('aws s3 ls --profile kofra');
+		expect(lines).toEqual([
+			SECRET_PROMPT,
+			'aws configure set region auto --profile kofra',
+			'aws configure set s3.addressing_style path --profile kofra',
+			`AWS_PROFILE=kofra AWS_ACCESS_KEY_ID='KFABCDEFGHJKLMNP' AWS_SECRET_ACCESS_KEY="$KOFRA_SECRET" \\`,
+			"  aws s3 cp hello.txt 's3://files-ab12cd/' --endpoint-url 'https://s3.kofra.io'"
+		]);
+		expect(lines.some((l) => l.includes('aws_secret_access_key'))).toBe(false);
 	});
 
 	it('quotes values for the shell', () => {
-		expect(rcloneFirstUpload({ ...f, secret: "a'b" })).toContain("SECRET_ACCESS_KEY='a'\\''b' \\");
+		expect(rcloneFirstUpload({ ...f, id: "a'b" })).toContain("ACCESS_KEY_ID='a'\\''b' \\");
 	});
 
-	it('uploads over WebDAV with an app password', () => {
-		expect(webdavFirstUpload('https://dav.kofra.io', 'files-ab12cd')).toBe(
-			"curl --fail -T hello.txt -u 'APP_PASSWORD_ID' 'https://dav.kofra.io/files-ab12cd/hello.txt'"
-		);
+	it('uploads over WebDAV with an app password read from a prompt', () => {
+		expect(webdavFirstUpload('https://dav.kofra.io', 'files-ab12cd').split('\n')).toEqual([
+			"printf 'App password secret: '; IFS= read -rs KOFRA_DAV_SECRET; echo",
+			`curl --fail -T hello.txt -u "APP_PASSWORD_ID:$KOFRA_DAV_SECRET" 'https://dav.kofra.io/files-ab12cd/hello.txt'`
+		]);
 	});
 
 	it('writes a small test file', () => {

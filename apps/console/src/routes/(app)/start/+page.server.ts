@@ -8,7 +8,9 @@ import {
 	BUCKET_NAME,
 	chosenPlan,
 	planId,
-	clearPlan,
+	finishStart,
+	firstUploadKey,
+	markStart,
 	setPlan,
 	suggestBucket,
 	taxRegion
@@ -33,8 +35,8 @@ export const load: PageServerLoad = async ({ locals, url, cookies, request, plat
 	// A new workspace gets its storage within seconds; the page waits for it here.
 	if (locals.member?.state !== 'active') return { stage: 'setting_up' as const, crumbs };
 	billingFor(locals);
+	// ?plan only preselects for this page; the sign-up and checkout posts keep the choice.
 	const asked = planId(url.searchParams.get('plan'));
-	if (asked) setPlan(cookies, asked);
 	let live;
 	try {
 		live = await getBilling(locals.apiFetch!);
@@ -62,7 +64,7 @@ export const load: PageServerLoad = async ({ locals, url, cookies, request, plat
 	let firstStored: boolean | null = null;
 	if (stage === 'paid' && url.searchParams.get('check') === '1') {
 		firstStored = await firstPutStored(locals.apiFetch!).catch(() => null);
-		if (firstStored) clearPlan(cookies);
+		if (firstStored) finishStart(cookies);
 	}
 	return {
 		stage,
@@ -79,7 +81,7 @@ export const load: PageServerLoad = async ({ locals, url, cookies, request, plat
 };
 
 export const actions: Actions = {
-	checkout: async ({ locals, request }) => {
+	checkout: async ({ locals, request, cookies }) => {
 		open(locals);
 		billingFor(locals);
 		const selection = readCheckout(await request.formData());
@@ -87,6 +89,10 @@ export const actions: Actions = {
 			return fail(400, {
 				problem: { message: 'Choose a plan and confirm renewal before continuing.' }
 			});
+		// Stripe returns to /billing; these bring the person back to /start.
+		markStart(cookies);
+		const plan = planId(selection.plan);
+		if (plan) setPlan(cookies, plan);
 		return liveAction(locals, 'checkout', selection);
 	},
 	provision: async ({ locals, request }) => {
@@ -126,17 +132,19 @@ export const actions: Actions = {
 			}
 		}
 		try {
-			const key = await locals.api.keys.create({
-				body: { name: 'First upload', grants: [{ bucket, access: 'read_write' }] }
-			});
+			const key = await locals.api.keys.create(
+				{ body: { name: 'First upload', grants: [{ bucket, access: 'read_write' }] } },
+				{ idempotencyKey: firstUploadKey(locals.member!.id, bucket) }
+			);
 			// The only time the secret exists outside the API: this one response, shown once and
-			// neither stored nor logged (pages are private, no-store).
+			// neither stored nor logged (pages are private, no-store). A replay of the same
+			// request answers without the secret; the page then explains what to do.
 			return {
 				created: {
 					id: key.id,
 					name: key.name,
 					grants: key.grants,
-					secret: key.secret_access_key,
+					secret: key.secret_access_key ?? null,
 					endpoint: key.s3_endpoint,
 					bucket
 				}

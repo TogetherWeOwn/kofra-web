@@ -1,6 +1,6 @@
 import { error, json } from '@sveltejs/kit';
 import { BillingError, firstPutStored } from '#lib/server/billing.js';
-import { clearPlan } from '#lib/server/self-serve.js';
+import { finishStart } from '#lib/server/self-serve.js';
 import type { RequestHandler } from './$types';
 
 /**
@@ -13,7 +13,7 @@ export const GET: RequestHandler = async ({ locals, cookies }) => {
 	try {
 		const stored = await firstPutStored(locals.apiFetch!);
 		// The path is finished: later sign-ins go to the overview again.
-		if (stored) clearPlan(cookies);
+		if (stored) finishStart(cookies);
 		return json({ stored }, { headers: { 'cache-control': 'no-store' } });
 	} catch (err) {
 		if (!(err instanceof BillingError)) throw err;

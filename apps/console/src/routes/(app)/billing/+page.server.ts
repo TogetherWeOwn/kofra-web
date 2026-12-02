@@ -1,7 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { BillingError, getBilling, requestBillingAction } from '#lib/server/billing.js';
 import { dollars, labelPlan, liveAction, readCheckout } from '#lib/server/checkout.js';
-import { chosenPlan } from '#lib/server/self-serve.js';
+import { chosenPlan, startMarked } from '#lib/server/self-serve.js';
 import { loadFailed } from '#lib/server/api.js';
 import { bytes, count, date } from '#lib/format.js';
 import { createCheckoutSession, createPortalSession, StripeError } from '#lib/server/stripe.js';
@@ -17,8 +17,12 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	const b = locals.billing;
 	const checkout = url.searchParams.get('checkout');
 	// Checkout returns here; the self-serve path continues on /start (first bucket and key).
-	if (checkout === 'done' && locals.selfServe?.on && chosenPlan(cookies))
-		redirect(303, '/start?checkout=done');
+	if (
+		(checkout === 'done' || checkout === 'cancelled') &&
+		locals.selfServe?.on &&
+		(startMarked(cookies) || chosenPlan(cookies))
+	)
+		redirect(303, `/start?${new URLSearchParams({ checkout })}`);
 	const crumbs = [{ label: 'Billing' }];
 	if (locals.mode === 'live') {
 		try {

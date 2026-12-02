@@ -2,12 +2,17 @@ import { describe, expect, it } from 'vitest';
 import {
 	BUCKET_NAME,
 	chosenPlan,
-	clearPlan,
 	defaultWorkspaceName,
+	finishStart,
+	firstUploadKey,
+	isFixtureAddress,
+	markStart,
 	PLAN_COOKIE,
 	planId,
 	readSelfServe,
 	setPlan,
+	START_COOKIE,
+	startMarked,
 	suggestBucket,
 	taxRegion
 } from './self-serve.js';
@@ -77,8 +82,34 @@ describe('the plan cookie', () => {
 			options: { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 86_400 }
 		});
 		expect(chosenPlan(cookies as never)).toBe('storage');
-		clearPlan(cookies as never);
+		markStart(cookies as never);
+		expect(cookies.calls[1]).toEqual({
+			name: START_COOKIE,
+			options: { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 86_400 }
+		});
+		expect(startMarked(cookies as never)).toBe(true);
+		finishStart(cookies as never);
 		expect(chosenPlan(cookies as never)).toBeNull();
+		expect(startMarked(cookies as never)).toBe(false);
+	});
+});
+
+describe('fixture addresses', () => {
+	it('recognises only the operator test domain', () => {
+		expect(isFixtureAddress('journey-1@fixtures.kofra.invalid')).toBe(true);
+		expect(isFixtureAddress(' Smoke@FIXTURES.kofra.invalid ')).toBe(true);
+		expect(isFixtureAddress('ada@example.com')).toBe(false);
+		expect(isFixtureAddress('a@fixtures.kofra.invalid.example.com')).toBe(false);
+		expect(isFixtureAddress('a@sub.fixtures.kofra.invalid')).toBe(false);
+		expect(isFixtureAddress('@fixtures.kofra.invalid')).toBe(false);
+	});
+});
+
+describe('the first-upload idempotency key', () => {
+	it('is stable per workspace and bucket', () => {
+		expect(firstUploadKey('ws_1', 'files-ab12cd')).toBe('first-upload:ws_1:files-ab12cd');
+		expect(firstUploadKey('ws_1', 'files-ab12cd')).toBe(firstUploadKey('ws_1', 'files-ab12cd'));
+		expect(firstUploadKey('ws_2', 'files-ab12cd')).not.toBe(firstUploadKey('ws_1', 'files-ab12cd'));
 	});
 });
 

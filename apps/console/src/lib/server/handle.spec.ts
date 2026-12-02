@@ -152,6 +152,13 @@ describe('live-fake stage gating', () => {
 			resolve: async () => new Response('page')
 		} as never);
 
+	it('answers the first-upload check with JSON 401 when signed out, not a redirect', async () => {
+		const res = await run('/start/first-put');
+		expect(res.status).toBe(401);
+		expect(res.headers.get('location')).toBeNull();
+		expect(await res.json()).toEqual({ stored: false, signed_in: false });
+	});
+
 	it('refuses a POST to an account route without a session', async () => {
 		const res = await run('/account?/profile', {
 			method: 'POST',

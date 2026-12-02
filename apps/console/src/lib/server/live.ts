@@ -177,6 +177,15 @@ export async function handleLive(
 			if (!checkCsrf(me.csrf, csrf))
 				return finish(new Response('This request was refused.', { status: 403 }));
 		}
+		// /start's background check answers in JSON, never with a sign-in redirect, so the
+		// page can stop asking and offer to sign in.
+		if (path === '/start/first-put' && (!me || me.needs))
+			return finish(
+				new Response(JSON.stringify({ stored: false, signed_in: false }), {
+					status: 401,
+					headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }
+				})
+			);
 		// An account action can require fresh sign-in before a workspace exists.
 		const confirmingAccount =
 			me?.needs === 'workspace' &&

@@ -45,8 +45,14 @@ export function awsCliCommands(k: KeyMaterial, profile = 'kofra'): string {
 
 /* ---------------- The first upload (self-serve /start) ---------------- */
 
-/** A new key and the one bucket it can write. */
-export interface FirstUpload extends KeyMaterial {
+/**
+ * A new key's ID and endpoint and the one bucket it can write. The secret is not part of it:
+ * the page shows the secret on its own, and every command reads it from a silent prompt, so
+ * it never lands in shell history or in a copied command.
+ */
+export interface FirstUpload {
+	id: string;
+	endpoint: string;
 	bucket: string;
 }
 
@@ -55,13 +61,17 @@ const q = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
 
 export const HELLO_FILE = "printf 'hello from kofra\\n' > hello.txt";
 
+/** Asks for the secret without echoing it and keeps it in KOFRA_SECRET for this shell. */
+export const SECRET_PROMPT = "printf 'Secret access key: '; IFS= read -rs KOFRA_SECRET; echo";
+
 /** rclone with the remote in environment variables: nothing is written to rclone.conf. */
 export function rcloneFirstUpload(k: FirstUpload): string {
 	return [
+		SECRET_PROMPT,
 		'RCLONE_CONFIG_KOFRA_TYPE=s3 \\',
 		'RCLONE_CONFIG_KOFRA_PROVIDER=Other \\',
 		`RCLONE_CONFIG_KOFRA_ACCESS_KEY_ID=${q(k.id)} \\`,
-		`RCLONE_CONFIG_KOFRA_SECRET_ACCESS_KEY=${q(k.secret)} \\`,
+		'RCLONE_CONFIG_KOFRA_SECRET_ACCESS_KEY="$KOFRA_SECRET" \\',
 		`RCLONE_CONFIG_KOFRA_ENDPOINT=${q(k.endpoint)} \\`,
 		`RCLONE_CONFIG_KOFRA_REGION=${REGION} \\`,
 		'RCLONE_CONFIG_KOFRA_FORCE_PATH_STYLE=true \\',
@@ -70,20 +80,29 @@ export function rcloneFirstUpload(k: FirstUpload): string {
 }
 
 /**
- * The AWS CLI: Kofra needs path-style requests, which only a profile can set, so this saves the
- * "kofra" profile (as on the access key page) and copies the file with it.
+ * The AWS CLI. Kofra needs path-style requests, which only a profile can set, so the "kofra"
+ * profile keeps the settings that are not secret. The key comes from the environment for this
+ * one command. The profile is chosen with AWS_PROFILE rather than --profile: an explicit
+ * --profile makes the CLI ignore credentials in the environment. --endpoint-url also serves
+ * versions before 2.13, which do not read endpoint_url from a profile.
  */
 export function awsFirstUpload(k: FirstUpload, profile = 'kofra'): string {
 	return [
-		...awsCliCommands(k, profile).split('\n').slice(0, -1),
-		`aws s3 cp hello.txt ${q(`s3://${k.bucket}/`)} --profile ${profile}`
+		SECRET_PROMPT,
+		`aws configure set region ${REGION} --profile ${profile}`,
+		`aws configure set s3.addressing_style path --profile ${profile}`,
+		`AWS_PROFILE=${profile} AWS_ACCESS_KEY_ID=${q(k.id)} AWS_SECRET_ACCESS_KEY="$KOFRA_SECRET" \\`,
+		`  aws s3 cp hello.txt ${q(`s3://${k.bucket}/`)} --endpoint-url ${q(k.endpoint)}`
 	].join('\n');
 }
 
 /**
- * WebDAV signs in with an app password, not an S3 access key, so this command asks for the
- * app password's secret and leaves its ID to fill in.
+ * WebDAV signs in with an app password, not an S3 access key: this asks for the app
+ * password's secret the same way and leaves its ID to fill in.
  */
 export function webdavFirstUpload(endpoint: string, bucket: string): string {
-	return `curl --fail -T hello.txt -u 'APP_PASSWORD_ID' ${q(`${endpoint}/${bucket}/hello.txt`)}`;
+	return [
+		"printf 'App password secret: '; IFS= read -rs KOFRA_DAV_SECRET; echo",
+		`curl --fail -T hello.txt -u "APP_PASSWORD_ID:$KOFRA_DAV_SECRET" ${q(`${endpoint}/${bucket}/hello.txt`)}`
+	].join('\n');
 }

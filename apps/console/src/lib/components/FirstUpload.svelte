@@ -23,40 +23,24 @@
 	const POLL_MS = 5_000;
 	const POLL_FOR_MS = 10 * 60_000;
 
-	const material = $derived(
-		created.secret
-			? {
-					id: created.id,
-					secret: created.secret,
-					endpoint: created.endpoint,
-					bucket: created.bucket
-				}
-			: null
-	);
-	const steps = $derived(
-		material
+	const target = $derived({ id: created.id, endpoint: created.endpoint, bucket: created.bucket });
+	const steps = $derived([
+		{ id: 'file', title: '1. Make a small test file', text: HELLO_FILE },
+		{ id: 'rclone', title: '2. Upload it with rclone', text: rcloneFirstUpload(target) },
+		{ id: 'aws', title: 'Or upload it with the AWS CLI', text: awsFirstUpload(target) },
+		...(webdav
 			? [
-					{ id: 'file', title: '1. Make a small test file', text: HELLO_FILE },
-					{ id: 'rclone', title: '2. Upload it with rclone', text: rcloneFirstUpload(material) },
 					{
-						id: 'aws',
-						title: 'Or upload it with the AWS CLI',
-						text: awsFirstUpload(material)
-					},
-					...(webdav
-						? [
-								{
-									id: 'webdav',
-									title: 'Or upload it over WebDAV (needs an app password)',
-									text: webdavFirstUpload(webdav, material.bucket)
-								}
-							]
-						: [])
+						id: 'webdav',
+						title: 'Or upload it over WebDAV (needs an app password)',
+						text: webdavFirstUpload(webdav, target.bucket)
+					}
 				]
-			: []
-	);
+			: [])
+	]);
 
 	let stored = $state(false);
+	let signedOut = $state(false);
 	let checking = $state(false);
 	let message = $state('');
 
@@ -66,6 +50,10 @@
 			const res = await fetch(resolve('/(app)/start/first-put'), {
 				headers: { accept: 'application/json' }
 			});
+			if (res.status === 401) {
+				signedOut = true;
+				return;
+			}
 			const body = (await res.json().catch(() => null)) as { stored?: unknown } | null;
 			stored = body?.stored === true;
 			message = stored
@@ -84,35 +72,45 @@
 	$effect(() => {
 		const until = Date.now() + POLL_FOR_MS;
 		const timer = setInterval(() => {
-			if (stored || Date.now() > until) clearInterval(timer);
+			if (stored || signedOut || Date.now() > until) clearInterval(timer);
 			else if (!checking && document.visibilityState === 'visible') void check();
 		}, POLL_MS);
 		return () => clearInterval(timer);
 	});
 </script>
 
-<Notice tone="warning" title="Copy the secret now" live>
-	<p>
-		This is the only time the secret is shown. If you lose it, revoke the key and create a new one.
-	</p>
-</Notice>
+{#if created.secret}
+	<Notice tone="warning" title="Copy the secret now" live>
+		<p>
+			This is the only time the secret is shown. If you lose it, revoke the key and create a new
+			one. The commands below ask for it, so it stays out of your shell history.
+		</p>
+	</Notice>
+{:else}
+	<Notice tone="info" title="This key was already created" live>
+		<p>
+			Its secret was shown when it was created and cannot be shown again. If you did not keep it,
+			revoke key {created.id} on <a href={resolve('/(app)/keys')}>Access keys</a> and create a new one.
+		</p>
+	</Notice>
+{/if}
 
 <section class="card pad first" aria-labelledby="first-h">
 	<h2 id="first-h">Upload your first file to {created.bucket}</h2>
 	<CopyField id="key-id" label="Access key ID" value={created.id} />
-	{#if material}
-		<CopyField id="key-secret" label="Secret access key" value={material.secret} />
-		<CopyField id="key-endpoint" label="S3 endpoint" value={material.endpoint} />
-		{#each steps as s (s.id)}
-			<div class="snip">
-				<div class="snip-h">
-					<h3 id="step-{s.id}">{s.title}</h3>
-					<CopyButton value={s.text} label="Copy: {s.title}" />
-				</div>
-				<pre class="code-block wrap" aria-labelledby="step-{s.id}">{s.text}</pre>
-			</div>
-		{/each}
+	{#if created.secret}
+		<CopyField id="key-secret" label="Secret access key" value={created.secret} />
 	{/if}
+	<CopyField id="key-endpoint" label="S3 endpoint" value={created.endpoint} />
+	{#each steps as s (s.id)}
+		<div class="snip">
+			<div class="snip-h">
+				<h3 id="step-{s.id}">{s.title}</h3>
+				<CopyButton value={s.text} label="Copy: {s.title}" />
+			</div>
+			<pre class="code-block wrap" aria-labelledby="step-{s.id}">{s.text}</pre>
+		</div>
+	{/each}
 	<div aria-live="polite">
 		{#if stored}
 			<Notice tone="success" title="Your first file is stored">
@@ -120,6 +118,12 @@
 					<a href={resolve('/(app)/buckets/[bucket]', { bucket: created.bucket })}>
 						Open {created.bucket}
 					</a>
+				</p>
+			</Notice>
+		{:else if signedOut}
+			<Notice tone="info" title="You are signed out">
+				<p>
+					<a href="{resolve('/(auth)/sign-in')}?next=%2Fstart"> Sign in </a> to check for your first file.
 				</p>
 			</Notice>
 		{:else}

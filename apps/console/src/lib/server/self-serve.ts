@@ -53,13 +53,40 @@ const planCookie = {
 export const planId = (v: unknown): string | null =>
 	typeof v === 'string' && /^[a-z0-9_-]{1,40}$/.test(v) ? v : null;
 
+/**
+ * Set when /start opens Checkout, so Stripe's return to /billing comes back to /start
+ * (the plan cookie alone is not enough: someone may choose the plan on /start itself).
+ */
+export const START_COOKIE = '__Host-kofra_start';
+
+export const markStart = (cookies: Cookies) => cookies.set(START_COOKIE, '1', planCookie);
+
+export const startMarked = (cookies: Cookies) => cookies.get(START_COOKIE) === '1';
+
+/** The path is finished (the first file is stored): forget the plan and the marker. */
+export function finishStart(cookies: Cookies) {
+	cookies.delete(PLAN_COOKIE, { ...planCookie, maxAge: undefined });
+	cookies.delete(START_COOKIE, { ...planCookie, maxAge: undefined });
+}
+
+/**
+ * The idempotency key for the first-upload key of `bucket`: a second click or a reload
+ * replays the first answer (without the secret) instead of creating another key.
+ */
+export const firstUploadKey = (workspace: string, bucket: string) =>
+	`first-upload:${workspace}:${bucket}`;
+
 export const setPlan = (cookies: Cookies, plan: string) =>
 	cookies.set(PLAN_COOKIE, plan, planCookie);
 
 export const chosenPlan = (cookies: Cookies) => planId(cookies.get(PLAN_COOKIE));
 
-export const clearPlan = (cookies: Cookies) =>
-	cookies.delete(PLAN_COOKIE, { ...planCookie, maxAge: undefined });
+/**
+ * An operator-invited test account's address (the API's test mark). Only these are signed in
+ * right after sign-up: the API confirms them at creation, and nobody else can create one.
+ */
+export const isFixtureAddress = (email: string) =>
+	/^[^@\s]+@fixtures\.kofra\.invalid$/i.test(email.trim());
 
 /** The workspace name the welcome page suggests: "Ada's workspace". */
 export const defaultWorkspaceName = (name: string) =>
