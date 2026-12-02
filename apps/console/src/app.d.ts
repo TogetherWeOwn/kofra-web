@@ -5,6 +5,7 @@ import type { AccountClient } from '#lib/server/account/client.js';
 import type { Resolved, WorkspaceSummary } from '#lib/server/account/types.js';
 import type { BillingConfig, ConsoleConfig } from '#lib/server/config.js';
 import type { FileStore } from '#lib/server/files.js';
+import type { SelfServe } from '#lib/server/self-serve.js';
 import type { WorkspaceInfo } from '#lib/server/workspace.js';
 
 declare global {
@@ -37,6 +38,8 @@ declare global {
 			/** Demo and live-fake only. */
 			demo?: DemoApi;
 			billing: BillingConfig;
+			/** Live only: the self-serve sign-up path; absent means off. */
+			selfServe?: SelfServe;
 			/** Set when a request cleared the demo cookie; the hook then does not save state. */
 			demoReset?: boolean;
 		}

@@ -2,6 +2,7 @@
 // the environment, so tests need no Workers runtime.
 import { parseEmails } from './access.js';
 import { fakeAccount } from './account/fake.js';
+import { readSelfServe, type SelfServe } from './self-serve.js';
 
 export interface BillingConfig {
 	/** Billing actions work only when this is true. */
@@ -49,6 +50,8 @@ export interface ConsoleConfig {
 	problem: string | null;
 	billing: BillingConfig;
 	liveBilling?: boolean;
+	/** Live only: the self-serve sign-up path (self-serve.ts), off unless SELF_SERVE=on. */
+	selfServe?: SelfServe;
 	tenant0: Tenant0Config | null;
 	/**
 	 * "live": customer sign-in through the account service (`ACCOUNT` binding), workspace
@@ -198,6 +201,7 @@ export function readConfig(env: Env): ConsoleConfig {
 			mode: 'live',
 			problem: null,
 			liveBilling: env.BILLING_ENABLED === 'true',
+			selfServe: readSelfServe(env),
 			billing,
 			tenant0: null,
 			account: env.ACCOUNT as Upstream,

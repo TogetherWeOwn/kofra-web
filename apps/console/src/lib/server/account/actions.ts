@@ -55,7 +55,8 @@ const messages: Record<string, string> = {
 	session_invalid: 'Your session ended. Sign in again.',
 	already_enabled: 'An authenticator app is already set up.',
 	workspace_limit_reached: 'You already have a workspace.',
-	not_found: 'That item is no longer available.'
+	not_found: 'That item is no longer available.',
+	captcha_failed: 'The security check did not pass. Try it again.'
 };
 
 export function refused<T extends Record<string, unknown>>(

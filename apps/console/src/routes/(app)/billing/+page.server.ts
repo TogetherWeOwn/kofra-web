@@ -1,12 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import {
-	BillingError,
-	type BillingState,
-	type CheckoutSelection,
-	getBilling,
-	openBilling,
-	requestBillingAction
-} from '#lib/server/billing.js';
+import { BillingError, getBilling, requestBillingAction } from '#lib/server/billing.js';
+import { dollars, labelPlan, liveAction, readCheckout } from '#lib/server/checkout.js';
+import { chosenPlan } from '#lib/server/self-serve.js';
 import { loadFailed } from '#lib/server/api.js';
 import { bytes, count, date } from '#lib/format.js';
 import { createCheckoutSession, createPortalSession, StripeError } from '#lib/server/stripe.js';
@@ -17,34 +12,13 @@ const noBilling = (locals: App.Locals) => {
 		error(404, { message: 'There is no billing for this workspace.' });
 };
 
-const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
-
-function labelPlan(plan: BillingState['options'][number]) {
-	const period =
-		plan.interval_count === 1 ? plan.interval : `${plan.interval_count} ${plan.interval}s`;
-	const unit = plan.capacity_tb ? period : `TB per ${period}`;
-	const firstTerm =
-		plan.first_term_amount === null
-			? ''
-			: ` (${dollars.format(plan.first_term_amount)} for the first term)`;
-	const spots = plan.founders_spots_left;
-	const founders =
-		spots === null
-			? ''
-			: spots === 0
-				? ' · Founders sold out'
-				: ` · ${count(spots)} Founders ${spots === 1 ? 'spot' : 'spots'} before Checkout holds`;
-	return {
-		...plan,
-		minimumPrice: plan.minimum_monthly === null ? null : dollars.format(plan.minimum_monthly),
-		displayLabel: `${plan.label} — ${dollars.format(plan.amount)} per ${unit}${firstTerm}${founders}`
-	};
-}
-
-export const load: PageServerLoad = async ({ locals, url }) => {
+export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	noBilling(locals);
 	const b = locals.billing;
 	const checkout = url.searchParams.get('checkout');
+	// Checkout returns here; the self-serve path continues on /start (first bucket and key).
+	if (checkout === 'done' && locals.selfServe?.on && chosenPlan(cookies))
+		redirect(303, '/start?checkout=done');
 	const crumbs = [{ label: 'Billing' }];
 	if (locals.mode === 'live') {
 		try {
@@ -101,30 +75,6 @@ function stripeFailed(err: unknown) {
 	});
 }
 
-async function liveAction(
-	locals: App.Locals,
-	operation: 'checkout' | 'portal',
-	selection?: CheckoutSelection
-) {
-	let target: string;
-	try {
-		target = await openBilling(locals.apiFetch!, operation, selection);
-	} catch (err) {
-		if (!(err instanceof BillingError)) throw err;
-		return fail(err.status === 409 ? 409 : 503, {
-			problem: {
-				message:
-					err.status === 409
-						? 'A plan or checkout is already in progress for this workspace.'
-						: 'The payment page could not be opened.',
-				hint: 'Check your billing status and try again.',
-				requestId: err.requestId
-			}
-		});
-	}
-	redirect(303, target);
-}
-
 async function customerAction(locals: App.Locals, action: 'cancel' | 'withdraw') {
 	noBilling(locals);
 	if (locals.mode !== 'live' || !locals.apiFetch)
@@ -146,30 +96,12 @@ export const actions: Actions = {
 	checkout: async ({ locals, url, request }) => {
 		noBilling(locals);
 		if (locals.mode === 'live') {
-			const fields = await request.formData();
-			const plan = fields.get('plan');
-			const revision = fields.get('terms_revision');
-			const region = fields.get('tax_region');
-			if (
-				typeof plan !== 'string' ||
-				!plan.length ||
-				plan.length > 40 ||
-				typeof revision !== 'string' ||
-				!/^[0-9a-f]{64}$/.test(revision) ||
-				typeof region !== 'string' ||
-				!['EU', 'UK', 'other'].includes(region) ||
-				fields.get('renewal') !== 'yes'
-			)
+			const selection = readCheckout(await request.formData());
+			if (!selection)
 				return fail(400, {
 					problem: { message: 'Choose a plan and confirm renewal before continuing.' }
 				});
-			return liveAction(locals, 'checkout', {
-				plan,
-				terms_revision: revision,
-				tax_region: region,
-				auto_renew_consent: true,
-				start_now: fields.get('start_now') === 'yes'
-			});
+			return liveAction(locals, 'checkout', selection);
 		}
 		const b = locals.billing;
 		if (!b.enabled || !b.secretKey || !b.priceId)

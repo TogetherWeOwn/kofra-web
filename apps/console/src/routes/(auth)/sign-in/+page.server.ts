@@ -1,6 +1,8 @@
 import { redirect } from '@sveltejs/kit';
 import { account, field, refused } from '#lib/server/account/actions.js';
 import { nextPath, setSession } from '#lib/server/account/session.js';
+import { afterSignIn } from '#lib/server/account/start.js';
+import { chosenPlan } from '#lib/server/self-serve.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ url }) => ({
@@ -13,11 +15,14 @@ export const actions: Actions = {
 		const client = account(event);
 		const form = await event.request.formData();
 		const email = field(form, 'email').trim();
-		const next = nextPath(event.url.searchParams.get('next'));
+		let next = nextPath(event.url.searchParams.get('next'));
 		try {
 			const answer = await client.loginPassword(email, field(form, 'password'));
 			setSession(event.cookies, answer.session);
-			if (answer.state === 'second_step')
+			// Someone who chose a plan before confirming their email continues to payment.
+			if (event.locals.selfServe?.on && chosenPlan(event.cookies))
+				next = await afterSignIn(client, answer);
+			else if (answer.state === 'second_step')
 				redirect(303, `/two-factor?${new URLSearchParams({ next })}`);
 		} catch (err) {
 			return refused(err, '/sign-in', { email }, { invalid_email: 'email' });

@@ -1,5 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import { account, field, refused } from '#lib/server/account/actions.js';
+import { chosenPlan, defaultWorkspaceName } from '#lib/server/self-serve.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = (event) => {
@@ -8,7 +9,7 @@ export const load: PageServerLoad = (event) => {
 	if (me.workspaces.length && me.user.totp) redirect(303, '/');
 	return {
 		workspace: me.workspaces.length > 0,
-		name: `${me.user.name.trim().split(/\s+/)[0] || 'My'}'s workspace`
+		name: defaultWorkspaceName(me.user.name)
 	};
 };
 
@@ -21,6 +22,7 @@ export const actions: Actions = {
 		} catch (err) {
 			return refused(err, '/welcome', { name });
 		}
+		if (event.locals.selfServe?.on && chosenPlan(event.cookies)) redirect(303, '/start');
 		redirect(303, event.locals.me?.user.totp ? '/' : '/welcome');
 	}
 };

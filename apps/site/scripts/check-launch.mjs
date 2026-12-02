@@ -7,7 +7,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 const CLIENT = '.svelte-kit/cloudflare/client';
-const SIGN_UP = 'https://console.kofra.app/sign-up';
+const SIGN_UP = 'https://console.kofra.app/signup';
 const SIGN_IN = 'https://console.kofra.app/sign-in';
 const STATUS = '/status';
 /** Wording that must be gone once accounts are open. */

@@ -47,7 +47,7 @@ export const STATUS_LIVE: boolean = __KOFRA_STATUS_LIVE__;
 /** The customer console. Sign-in is always linked: existing customers need it before launch too. */
 export const CONSOLE_ORIGIN = 'https://console.kofra.app';
 export const SIGN_IN_URL = `${CONSOLE_ORIGIN}/sign-in`;
-export const SIGN_UP_URL = `${CONSOLE_ORIGIN}/sign-up`;
+export const SIGN_UP_URL = `${CONSOLE_ORIGIN}/signup`;
 
 /** The public status page on the marketing site. */
 export const STATUS_URL = '/status';

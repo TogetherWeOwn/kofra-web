@@ -40,6 +40,16 @@ assert.ok(
 	legal || Object.keys(settings).every((key) => identityFields.has(key)),
 	'Incomplete or invalid publication settings'
 );
+// The live price list on /pricing: off unless the environment says exactly "true". On, the
+// site reads the catalogue from the API Worker through a service binding, so that Worker
+// must be named.
+const pricesLive = process.env.KOFRA_PRICES_LIVE ?? '';
+assert.match(pricesLive, /^(?:true|false)?$/, 'Invalid live prices flag');
+const apiWorker = process.env.KOFRA_API_WORKER ?? '';
+assert.ok(
+	pricesLive !== 'true' || /^[a-z0-9][a-z0-9-]{0,62}$/.test(apiWorker),
+	'Live prices need a valid API Worker name'
+);
 const workerSecrets = {
 	...(rumToken && { KOFRA_WEB_ANALYTICS_TOKEN: rumToken }),
 	KOFRA_LEGAL_SETTINGS: legalSettings
@@ -112,8 +122,13 @@ async function deploy() {
 	config.workers_dev = false;
 	config.preview_urls = false;
 	config.analytics_engine_datasets = [
-		{ binding: 'WORKER_ERRORS', dataset: `kofra_site_errors_${target}` }
+		{ binding: 'WORKER_ERRORS', dataset: `kofra_site_errors_${target}` },
+		// Funnel step counts; a data point holds the step name only.
+		{ binding: 'FUNNEL', dataset: `kofra_funnel_${target}` }
 	];
+	config.vars = { ...config.vars, PRICES_LIVE: pricesLive === 'true' ? 'true' : 'false' };
+	if (pricesLive === 'true') config.services = [{ binding: 'PLANS', service: apiWorker }];
+	else delete config.services;
 	const observability = process.env.WORKERS_OBSERVABILITY_ENABLED ?? '';
 	assert.match(observability, /^(?:true|false)?$/, 'Invalid observability flag');
 	if (observability === 'true') {
@@ -168,26 +183,31 @@ async function smoke() {
 			headers: requestHeaders,
 			signal: AbortSignal.timeout(15000)
 		});
-	const pages = [
-		['/', 'index.html'],
-		['/pricing', 'pricing.html']
-	].map(([path, file]) => [path, readFileSync(join(bundle, 'client', file), 'utf8')]);
+	const signUp = /href="https:\/\/console\.kofra\.app\/signup[?"]/;
+	const pages = [['/', 'index.html']].map(([path, file]) => [
+		path,
+		readFileSync(join(bundle, 'client', file), 'utf8')
+	]);
 	assert.ok(
 		pages[0][1].includes('href="https://console.kofra.app/sign-in"'),
 		'Expected the console sign-in link'
 	);
-	assert.ok(
-		pages.every(([, html]) => !html.includes('href="https://console.kofra.app/sign-up"')),
-		'The site must keep signup invite-only'
-	);
-	const structured = pages[1][1].match(
-		/<script type="application\/ld\+json">([^<]+)<\/script>/
-	)?.[1];
-	assert.ok(structured, 'Expected pricing page structured data');
-	assert.ok(
-		!/"@type"\s*:\s*"(?:Product|Offer)"/.test(structured),
-		'The pricing catalog is unpublished'
-	);
+	assert.ok(!signUp.test(pages[0][1]), 'The site must keep signup invite-only');
+	// /pricing renders per request (live prices and the funnel count), so it is checked as served.
+	const checkPricing = (html) => {
+		assert.ok(!signUp.test(html), 'The site must keep signup invite-only');
+		const structured = html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)?.[1];
+		assert.ok(structured, 'Expected pricing page structured data');
+		assert.ok(
+			!/"@type"\s*:\s*"(?:Product|Offer)"/.test(structured),
+			'The pricing catalog is unpublished'
+		);
+		assert.equal(
+			html.includes('id="plans-h"'),
+			pricesLive === 'true',
+			'The pricing page does not match the live prices setting'
+		);
+	};
 
 	// Allow time for DNS, certificates and the Worker version to reach the edge.
 	const deadline = Date.now() + (staging ? 120_000 : 480_000);
@@ -237,6 +257,10 @@ async function smoke() {
 					assert.equal(response.headers.get('referrer-policy'), 'strict-origin');
 				}
 			}
+			const pricing = await get(hostname, '/pricing', headers);
+			assert.ok(pricing.status === 200, `Expected HTTP 200 on /pricing, got ${pricing.status}`);
+			assert.equal(pricing.headers.get('cache-control'), 'no-cache');
+			checkPricing(await pricing.text());
 			const version = await get(hostname, '/legal/version.json', headers);
 			assert.equal(version.status, legal ? 200 : 204, 'Unexpected legal publication status');
 			if (legal) assert.equal((await version.json()).version, legal.LEGAL_EFFECTIVE_DATE);

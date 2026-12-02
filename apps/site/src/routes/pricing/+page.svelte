@@ -1,20 +1,47 @@
 <script lang="ts">
 	import Check from '@lucide/svelte/icons/check';
-	import { FAQ, Link } from '@kofra/ui';
+	import { FAQ, Link, PricingTable } from '@kofra/ui';
 	import PageHead from '#lib/components/PageHead.svelte';
 	import { FAQ_PRICING, FOUNDING_BLOCKS, PRIMARY_CTA } from '#lib/content.js';
 	import { CALCULATOR } from '#lib/pages/calculator.js';
-	import { PRICING } from '#lib/pages/pricing.js';
+	import { PRICING, planCards } from '#lib/pages/pricing.js';
+	import { SIGN_UP_URL, SIGNUP_OPEN } from '#lib/site.js';
+
+	let { data } = $props();
+
+	// Live prices come from the API's catalogue; without them the page keeps its announcement.
+	const cards = $derived(
+		data.prices
+			? planCards(data.prices, (plan) =>
+					SIGNUP_OPEN
+						? {
+								label: `Choose ${plan.label}`,
+								href: `${SIGN_UP_URL}?${new URLSearchParams({ plan: plan.id })}`
+							}
+						: PRIMARY_CTA
+				)
+			: null
+	);
 </script>
 
-<PageHead heading={PRICING.heading} lead={PRICING.lead} />
+<PageHead heading={PRICING.heading} lead={cards ? PRICING.liveLead : PRICING.lead} />
 
-<section class="sec sec-tight" aria-labelledby="blocks-h">
-	<div class="wrap">
-		<h2 id="blocks-h" class="h2-sm">{FOUNDING_BLOCKS.heading}</h2>
-		<p>{FOUNDING_BLOCKS.lead} {FOUNDING_BLOCKS.availability}</p>
-	</div>
-</section>
+{#if cards}
+	<section class="sec sec-tight" aria-labelledby="plans-h">
+		<div class="wrap">
+			<h2 id="plans-h" class="h2-sm">{PRICING.plansHeading}</h2>
+			<PricingTable plans={cards} headingLevel={3} />
+			<p class="muted">{PRICING.taxNote}</p>
+		</div>
+	</section>
+{:else}
+	<section class="sec sec-tight" aria-labelledby="blocks-h">
+		<div class="wrap">
+			<h2 id="blocks-h" class="h2-sm">{FOUNDING_BLOCKS.heading}</h2>
+			<p>{FOUNDING_BLOCKS.lead} {FOUNDING_BLOCKS.availability}</p>
+		</div>
+	</section>
+{/if}
 
 <section class="sec sec-tight" aria-labelledby="how-h">
 	<div class="wrap">

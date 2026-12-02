@@ -12,6 +12,7 @@ import { demoCookieName, demoSetCookie, openDemo } from './demo.js';
 import { demoFiles, unavailableFiles } from './files.js';
 import { applyHeaders } from './headers.js';
 import { sdkErrorResponse } from './support-reference.js';
+import { withTurnstile } from './turnstile-csp.js';
 import { DEMO_WORKSPACE, liveWorkspace } from './workspace.js';
 
 const publicPages = new Set(['/sign-in', '/signup', '/verify', '/reset', '/reset/new']);
@@ -79,6 +80,10 @@ export async function handleLive(
 		if (expiredCookie && !resolved) out.headers.append('set-cookie', expiredCookie);
 		applyHeaders(out);
 		if (event.route?.id?.startsWith('/(auth)')) out.headers.set('referrer-policy', 'strict-origin');
+		// Open sign-up loads Cloudflare Turnstile; only that page's policy allows it.
+		const csp = out.headers.get('content-security-policy');
+		if (path === '/signup' && csp && locals.selfServe?.on && locals.selfServe.turnstileSiteKey)
+			out.headers.set('content-security-policy', withTurnstile(csp));
 		return out;
 	};
 	const unavailable = () =>
@@ -98,6 +103,7 @@ export async function handleLive(
 
 	locals.mode = cfg.mode;
 	locals.billing = cfg.billing;
+	locals.selfServe = cfg.mode === 'live' ? cfg.selfServe : undefined;
 	locals.account = null;
 	locals.me = null;
 	locals.member = null;
@@ -143,7 +149,9 @@ export async function handleLive(
 		const length = declared === null ? NaN : Number(declared);
 		if (
 			!read &&
-			(accountRoute(path) || (path === '/billing' && cfg.liveBilling)) &&
+			(accountRoute(path) ||
+				(path === '/billing' && cfg.liveBilling) ||
+				(path === '/start' && locals.selfServe?.on)) &&
 			event.request.body !== null
 		) {
 			if (declared === null) return finish(new Response('A length is required.', { status: 411 }));
@@ -195,7 +203,9 @@ export async function handleLive(
 		if (
 			locals.member?.state === 'setting_up' &&
 			event.route.id?.startsWith('/(app)/') &&
-			!accountPage
+			!accountPage &&
+			// /start waits for the new workspace itself, so the path to payment is not lost.
+			!(path === '/start' && locals.selfServe?.on)
 		)
 			return redirect('/');
 	}

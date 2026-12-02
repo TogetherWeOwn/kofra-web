@@ -90,6 +90,15 @@ export async function openBilling(
 	return url;
 }
 
+/**
+ * Whether the workspace has stored its first object (self-serve /start). The API counts the
+ * funnel's first_put step once per workspace, the first time this answers true.
+ */
+export async function firstPutStored(fetch: ApiFetch): Promise<boolean> {
+	const { stored } = await call<{ stored: unknown }>(fetch, 'first-put', { method: 'POST' });
+	return stored === true;
+}
+
 export async function requestBillingAction(fetch: ApiFetch, action: 'cancel' | 'withdraw') {
 	await call<{ received: true }>(fetch, action, { method: 'POST' });
 }
