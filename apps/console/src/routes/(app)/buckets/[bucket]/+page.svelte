@@ -78,7 +78,8 @@
 	<section class="card pad" aria-labelledby="files-h">
 		<h2 id="files-h">Files</h2>
 		<p>
-			Use an <a href={resolve('/(app)/keys/new')}>access key</a> to work with files in this bucket.
+			Use an <a href={resolve('/(app)/keys/new')}>access key</a>
+			{data.uploadHint}
 		</p>
 	</section>
 {:else}

@@ -61,8 +61,12 @@ describe('documented client profile', () => {
 		expect(PROFILE.concurrency).toBe(16);
 		expect(PROFILE.maxRequestMiB).toBe(99);
 		expect(PROFILE.maxObjectGiB).toBe(156.25);
+		expect(PROFILE.awsCliDefaultPartMiB).toBe(8);
+		expect(PROFILE.maxObjectFixedAwsCliPartsGiB).toBe(78.125);
+		expect(PROFILE.rcloneDefaultPartMiB).toBe(5);
+		expect(PROFILE.rcloneDefaultCutoffMiB).toBe(200);
+		expect(PROFILE.maxObjectFixedRclonePartsGiB).toBe(48.8);
 		expect(PROFILE.maxObjectLargePartsGiB).toBe(Math.floor((10_000 * 8) / 1024));
-		expect(PROFILE.maxObjectSmallPartsGiB).toBe(Math.floor((10_000 * 5) / 1024));
 	});
 
 	it('sets the full aws-cli profile', () => {
@@ -95,23 +99,43 @@ describe('documented client profile', () => {
 	it('gives AI assistants the same limits and status as the pages', () => {
 		const t = llmsTxt();
 		expect(t).toContain('up to 99 MiB');
-		const tunedLimit = 'Up to 156.25 GiB with 16 MiB parts.';
-		const largerParts =
-			'With larger parts, plan for 78 GiB or less per object, depending on part size.';
-		expect(t).toContain(`Object size limit: ${tunedLimit} ${largerParts}`);
+		const tunedLimit = `Up to ${PROFILE.maxObjectGiB} GiB with ${PROFILE.partMiB} MiB parts.`;
+		const fixedParts = `With fixed ${PROFILE.awsCliDefaultPartMiB} MiB parts, the limit is ${PROFILE.maxObjectFixedAwsCliPartsGiB} GiB.`;
+		expect(t).toContain(`Object size limit: ${tunedLimit} ${fixedParts}`);
 		for (const path of ['/', '/faq', '/docs', '/docs/rclone']) {
 			const page = PAGES.find((p) => p.path === path)!;
-			expect(page.markdown(), path).toContain(tunedLimit);
-			expect(page.markdown(), path).toContain(largerParts);
+			expect(page.markdown(), path).toContain(`${tunedLimit} ${fixedParts}`);
 		}
 		for (const path of ['/docs/aws-cli', '/docs/s3-compatibility']) {
 			const page = PAGES.find((p) => p.path === path)!;
-			expect(page.markdown(), path).toContain('156.25 GiB');
-			expect(page.markdown(), path).toContain('About 78 GiB or less');
+			expect(page.markdown(), path).toContain(`${PROFILE.maxObjectGiB} GiB`);
+			expect(page.markdown(), path).toContain(
+				`About ${PROFILE.maxObjectLargePartsGiB} GiB or less`
+			);
 		}
 		expect(t).toContain('upload_cutoff=16M');
 		expect(t).not.toMatch(/\b95\s?(MiB|M)\b/);
 		expect(t).toContain('It is in early access: not yet open for sign-ups');
+	});
+
+	it('distinguishes known-size files from streams with default client settings', () => {
+		const markdown = (path: string) => PAGES.find((p) => p.path === path)!.markdown();
+		for (const path of ['/docs', '/docs/aws-cli', '/docs/s3-compatibility']) {
+			expect(markdown(path), path).toContain(
+				`For a file of known size above ${PROFILE.maxObjectFixedAwsCliPartsGiB} GiB and up to ${PROFILE.maxObjectGiB} GiB, it grows the parts to ${PROFILE.partMiB} MiB.`
+			);
+			expect(markdown(path), path).toContain(
+				`Streams of unknown size keep the ${PROFILE.awsCliDefaultPartMiB} MiB part size.`
+			);
+		}
+		for (const path of ['/docs', '/docs/rclone', '/docs/s3-compatibility']) {
+			expect(markdown(path), path).toContain(
+				`Streams of unknown size use fixed parts, for a limit of about ${PROFILE.maxObjectFixedRclonePartsGiB} GiB at the default part size.`
+			);
+			expect(markdown(path), path).toContain(
+				`Lower rclone’s default ${PROFILE.rcloneDefaultCutoffMiB} MiB single-upload cutoff so files just over ${PROFILE.maxRequestMiB} MiB use multipart uploads.`
+			);
+		}
 	});
 
 	it('directs production uploads to S3 clients', () => {
