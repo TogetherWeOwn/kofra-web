@@ -5,7 +5,7 @@
 	import { FAQ_PRICING, FOUNDING_BLOCKS, PRIMARY_CTA } from '#lib/content.js';
 	import { CALCULATOR } from '#lib/pages/calculator.js';
 	import { PRICING, planCards } from '#lib/pages/pricing.js';
-	import { SIGN_UP_URL, SIGNUP_OPEN } from '#lib/site.js';
+	import { SIGN_UP_URL } from '#lib/site.js';
 
 	let { data } = $props();
 
@@ -13,7 +13,7 @@
 	const cards = $derived(
 		data.prices
 			? planCards(data.prices, (plan) =>
-					SIGNUP_OPEN
+					data.signupLinks
 						? {
 								label: `Choose ${plan.label}`,
 								href: `${SIGN_UP_URL}?${new URLSearchParams({ plan: plan.id })}`

@@ -50,6 +50,9 @@ assert.ok(
 	pricesLive !== 'true' || /^[a-z0-9][a-z0-9-]{0,62}$/.test(apiWorker),
 	'Live prices need a valid API Worker name'
 );
+// Plan buttons on /pricing link the console sign-up (with the plan) only when this says "true".
+const signupLinks = process.env.KOFRA_SIGNUP_LINKS ?? '';
+assert.match(signupLinks, /^(?:true|false)?$/, 'Invalid sign-up links flag');
 const workerSecrets = {
 	...(rumToken && { KOFRA_WEB_ANALYTICS_TOKEN: rumToken }),
 	KOFRA_LEGAL_SETTINGS: legalSettings
@@ -126,7 +129,11 @@ async function deploy() {
 		// Funnel step counts; a data point holds the step name only.
 		{ binding: 'FUNNEL', dataset: `kofra_funnel_${target}` }
 	];
-	config.vars = { ...config.vars, PRICES_LIVE: pricesLive === 'true' ? 'true' : 'false' };
+	config.vars = {
+		...config.vars,
+		PRICES_LIVE: pricesLive === 'true' ? 'true' : 'false',
+		SIGNUP_LINKS: signupLinks === 'true' ? 'true' : 'false'
+	};
 	if (pricesLive === 'true') config.services = [{ binding: 'PLANS', service: apiWorker }];
 	else delete config.services;
 	const observability = process.env.WORKERS_OBSERVABILITY_ENABLED ?? '';
@@ -193,9 +200,14 @@ async function smoke() {
 		'Expected the console sign-in link'
 	);
 	assert.ok(!signUp.test(pages[0][1]), 'The site must keep signup invite-only');
-	// /pricing renders per request (live prices and the funnel count), so it is checked as served.
+	// /pricing renders per request (live prices, the funnel count), so it is checked as served.
+	// Without live prices it must show the same announcement and call to action as its
+	// Markdown twin in the artifact.
+	const twin = readFileSync(join(bundle, 'client', 'pricing.md'), 'utf8');
+	const announcement = twin.split('\n').find((line) => line.includes('announced'));
+	const cta = twin.match(/\[([^\]]+)\]\(https:\/\/kofra\.app(\/early-access)\)/);
+	assert.ok(announcement && cta, 'Expected the pricing announcement and call to action');
 	const checkPricing = (html) => {
-		assert.ok(!signUp.test(html), 'The site must keep signup invite-only');
 		const structured = html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)?.[1];
 		assert.ok(structured, 'Expected pricing page structured data');
 		assert.ok(
@@ -207,6 +219,40 @@ async function smoke() {
 			pricesLive === 'true',
 			'The pricing page does not match the live prices setting'
 		);
+		const links = [...html.matchAll(/href="https:\/\/console\.kofra\.app\/signup([^"]*)"/g)];
+		if (pricesLive === 'true' && signupLinks === 'true') {
+			assert.ok(links.length > 0, 'Expected plan sign-up links');
+			assert.ok(
+				links.every(([, query]) => /^\?plan=[a-z0-9_-]{1,40}$/.test(query)),
+				'Every sign-up link must carry its plan'
+			);
+		} else assert.equal(links.length, 0, 'The site must keep signup invite-only');
+		if (pricesLive !== 'true') {
+			assert.ok(html.includes(announcement), 'Expected the pricing announcement');
+			assert.ok(
+				html.includes(`href="${cta[2]}"`) && html.includes(cta[1]),
+				'Expected the pricing call to action'
+			);
+		}
+	};
+	const checkAnalytics = (response, path) => {
+		if (!rumToken) return;
+		const csp = response.headers.get('content-security-policy') ?? '';
+		const sources = new Map(
+			csp.split(';').map((directive) => {
+				const [name, ...values] = directive.trim().split(/\s+/);
+				return [name, values];
+			})
+		);
+		assert.ok(
+			sources.get('script-src')?.includes(BEACON_SCRIPT),
+			`Missing Web Analytics script policy on ${path}`
+		);
+		assert.ok(
+			sources.get('connect-src')?.includes(BEACON_COLLECTOR),
+			`Missing collector policy on ${path}`
+		);
+		assert.equal(response.headers.get('referrer-policy'), 'strict-origin');
 	};
 
 	// Allow time for DNS, certificates and the Worker version to reach the edge.
@@ -238,29 +284,16 @@ async function smoke() {
 					(await response.text()) === expected,
 					`Served HTML differs from the release artifact on ${path}`
 				);
-				if (rumToken) {
-					const csp = response.headers.get('content-security-policy') ?? '';
-					const sources = new Map(
-						csp.split(';').map((directive) => {
-							const [name, ...values] = directive.trim().split(/\s+/);
-							return [name, values];
-						})
-					);
-					assert.ok(
-						sources.get('script-src')?.includes(BEACON_SCRIPT),
-						`Missing Web Analytics script policy on ${path}`
-					);
-					assert.ok(
-						sources.get('connect-src')?.includes(BEACON_COLLECTOR),
-						`Missing collector policy on ${path}`
-					);
-					assert.equal(response.headers.get('referrer-policy'), 'strict-origin');
-				}
+				checkAnalytics(response, path);
 			}
 			const pricing = await get(hostname, '/pricing', headers);
 			assert.ok(pricing.status === 200, `Expected HTTP 200 on /pricing, got ${pricing.status}`);
 			assert.equal(pricing.headers.get('cache-control'), 'no-cache');
-			checkPricing(await pricing.text());
+			checkAnalytics(pricing, '/pricing');
+			const pricingHtml = await pricing.text();
+			checkPricing(pricingHtml);
+			if (rumToken)
+				assert.ok(pricingHtml.includes(beaconTag(rumToken)), 'Missing Web Analytics on /pricing');
 			const version = await get(hostname, '/legal/version.json', headers);
 			assert.equal(version.status, legal ? 200 : 204, 'Unexpected legal publication status');
 			if (legal) assert.equal((await version.json()).version, legal.LEGAL_EFFECTIVE_DATE);

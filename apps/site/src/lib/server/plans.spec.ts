@@ -27,12 +27,18 @@ describe('parsePriceList', () => {
 		expect(parsePriceList(list)).toEqual(list);
 	});
 
+	it('accepts a label up to 100 characters, as the API does', () => {
+		const long = { ...list, plans: [{ ...plan, label: 'L'.repeat(61) }] };
+		expect(parsePriceList(long)?.plans[0]?.label).toHaveLength(61);
+	});
+
 	it.each([
 		['another currency', { ...list, currency: 'eur' }],
 		['no plans', { ...list, plans: [] }],
 		['a zero price', { ...list, plans: [{ ...plan, amount: 0 }] }],
 		['a negative minimum', { ...list, plans: [{ ...plan, minimum_monthly: -1 }] }],
 		['a bad id', { ...list, plans: [{ ...plan, id: 'Storage plan' }] }],
+		['a label over 100 characters', { ...list, plans: [{ ...plan, label: 'L'.repeat(101) }] }],
 		['an unknown interval', { ...list, plans: [{ ...plan, interval: 'week' }] }],
 		['a duplicate plan', { ...list, plans: [plan, plan] }],
 		['a string amount', { ...list, plans: [{ ...plan, amount: '6' }] }],
@@ -51,20 +57,62 @@ describe('loadPriceList', () => {
 
 	it('reads and caches a good answer for five minutes', async () => {
 		const s = service(list);
-		expect(await loadPriceList(s, 0)).toEqual(list);
-		expect(await loadPriceList(s, 299_000)).toEqual(list);
+		expect(await loadPriceList(s, { now: 0 })).toEqual(list);
+		expect(await loadPriceList(s, { now: 299_000 })).toEqual(list);
 		expect(s.fetch).toHaveBeenCalledTimes(1);
-		await loadPriceList(s, 301_000);
+	});
+
+	it('serves a list up to an hour old while it refreshes in the background', async () => {
+		const s = service(list);
+		await loadPriceList(s, { now: 0 });
+		const waitUntil = vi.fn();
+		expect(await loadPriceList(s, { now: 301_000, waitUntil })).toEqual(list);
+		expect(waitUntil).toHaveBeenCalledOnce();
+		await waitUntil.mock.calls[0]![0];
 		expect(s.fetch).toHaveBeenCalledTimes(2);
 	});
 
+	it('waits at most the cold budget, then finishes the refresh in the background', async () => {
+		let release!: () => void;
+		const slow = {
+			fetch: vi.fn(
+				() =>
+					new Promise<Response>((resolve) => {
+						release = () => resolve(new Response(JSON.stringify(list)));
+					})
+			)
+		};
+		const waitUntil = vi.fn();
+		const started = Date.now();
+		expect(await loadPriceList(slow, { now: 0, waitUntil, coldWaitMs: 20 })).toBeNull();
+		expect(Date.now() - started).toBeLessThan(500);
+		expect(waitUntil).toHaveBeenCalledOnce();
+		release();
+		expect(await waitUntil.mock.calls[0]![0]).toEqual(list);
+		expect(await loadPriceList(slow, { now: 1 })).toEqual(list);
+		expect(slow.fetch).toHaveBeenCalledTimes(1);
+	});
+
 	it('shows no prices on an error status, bad JSON or a malformed list, and does not cache them', async () => {
-		expect(await loadPriceList(service(list, { status: 404 }), 0)).toBeNull();
-		expect(await loadPriceList(service('{', {}), 0)).toBeNull();
+		expect(await loadPriceList(service(list, { status: 404 }), { now: 0 })).toBeNull();
+		expect(await loadPriceList(service('{', {}), { now: 0 })).toBeNull();
 		const bad = service({ ...list, currency: 'eur' });
-		expect(await loadPriceList(bad, 0)).toBeNull();
-		expect(await loadPriceList(bad, 1)).toBeNull();
+		expect(await loadPriceList(bad, { now: 0 })).toBeNull();
+		expect(await loadPriceList(bad, { now: 1 })).toBeNull();
 		expect(bad.fetch).toHaveBeenCalledTimes(2);
+	});
+
+	it('stops reading a body past 64 KiB', async () => {
+		let pulled = 0;
+		const body = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				pulled += 1;
+				controller.enqueue(new Uint8Array(16 * 1024).fill(32));
+			}
+		});
+		const s = { fetch: vi.fn(async () => new Response(body)) };
+		expect(await loadPriceList(s, { now: 0 })).toBeNull();
+		expect(pulled).toBeLessThan(10);
 	});
 
 	it('shows no prices when the service fails', async () => {
@@ -73,6 +121,22 @@ describe('loadPriceList', () => {
 				throw new Error('timeout');
 			})
 		};
-		expect(await loadPriceList(s, 0)).toBeNull();
+		expect(await loadPriceList(s, { now: 0 })).toBeNull();
+	});
+
+	it('starts warm from the shared cache and fills it', async () => {
+		const store = new Map<string, Response>();
+		const cache = {
+			match: vi.fn(async (key: string) => store.get(key)?.clone()),
+			put: vi.fn(async (key: string, response: Response) => void store.set(key, response))
+		};
+		const edge = { cache, key: 'https://kofra.app/plans-cache' };
+		const s = service(list);
+		expect(await loadPriceList(s, { now: 0, edge })).toEqual(list);
+		expect(cache.put).toHaveBeenCalledOnce();
+		resetPriceCache();
+		const other = service(list);
+		expect(await loadPriceList(other, { now: 0, edge })).toEqual(list);
+		expect(other.fetch).not.toHaveBeenCalled();
 	});
 });

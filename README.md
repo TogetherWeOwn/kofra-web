@@ -106,8 +106,12 @@ usage is invoiced monthly in arrears.
 environment variable `KOFRA_PRICES_LIVE` (`false` by default). When it is `true`, the page
 shows the plan prices of the API's billing catalogue, read through the `PLANS` service binding
 to the API Worker named by `KOFRA_API_WORKER`. If the API does not answer with a valid price
-list, the page shows no prices. Each page view adds one `pricing_view` count to the
-`kofra_funnel_<target>` Analytics Engine dataset. The count holds only the step name.
+list within about 300 ms, the page shows no prices and the list keeps loading in the
+background for the next visitor. With live prices, `KOFRA_SIGNUP_LINKS=true` (Worker variable
+`SIGNUP_LINKS`, `false` by default) links each plan's button to the console sign-up with its
+plan; otherwise the buttons keep the usual call to action. Each page view adds one
+`pricing_view` count to the `kofra_funnel_<target>` Analytics Engine dataset. The count holds
+only the step name.
 
 The site Worker reads `KOFRA_SERVICE_STATUS` at request time. Set it to a JSON object with
 `updatedAt` (UTC, in `YYYY-MM-DDTHH:MM:SSZ` format) and one state each for `uploads`,

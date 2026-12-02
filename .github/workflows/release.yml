@@ -113,6 +113,7 @@ jobs:
           WORKERS_OBSERVABILITY_ENABLED: ${{ vars.WORKERS_OBSERVABILITY_ENABLED }}
           KOFRA_PRICES_LIVE: ${{ vars.KOFRA_PRICES_LIVE }}
           KOFRA_API_WORKER: ${{ vars.KOFRA_API_WORKER }}
+          KOFRA_SIGNUP_LINKS: ${{ vars.KOFRA_SIGNUP_LINKS }}
         run: node scripts/site-release.mjs deploy
       - name: Verify the site at the edge
         env:
@@ -123,4 +124,5 @@ jobs:
           SITE_STAGING_HOST: ${{ secrets.SITE_STAGING_HOST }}
           KOFRA_PRICES_LIVE: ${{ vars.KOFRA_PRICES_LIVE }}
           KOFRA_API_WORKER: ${{ vars.KOFRA_API_WORKER }}
+          KOFRA_SIGNUP_LINKS: ${{ vars.KOFRA_SIGNUP_LINKS }}
         run: node scripts/site-release.mjs smoke

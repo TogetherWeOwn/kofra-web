@@ -17,7 +17,9 @@
 		"WAITLIST_DAILY_SEND_CAP": "",
 		"TURNSTILE_SITE_KEY": "",
 		// /pricing shows the API's plan prices only when "true" (scripts/site-release.mjs sets it).
-		"PRICES_LIVE": "false"
+		"PRICES_LIVE": "false",
+		// With live prices, plan buttons link the console sign-up only when "true" (the release sets it).
+		"SIGNUP_LINKS": "false"
 	},
 	// Hourly: waitlist retention (src/lib/waitlist-purge.js). Does nothing without the database.
 	"triggers": { "crons": ["17 * * * *"] },
