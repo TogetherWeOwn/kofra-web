@@ -19,7 +19,9 @@
 		// /pricing shows the API's plan prices only when "true" (scripts/site-release.mjs sets it).
 		"PRICES_LIVE": "false",
 		// With live prices, plan buttons link the console sign-up only when "true" (the release sets it).
-		"SIGNUP_LINKS": "false"
+		"SIGNUP_LINKS": "false",
+		// The console that plan buttons link to (the release sets it per environment).
+		"SIGNUP_ORIGIN": "https://console.kofra.app"
 	},
 	// Hourly: waitlist retention (src/lib/waitlist-purge.js). Does nothing without the database.
 	"triggers": { "crons": ["17 * * * *"] },

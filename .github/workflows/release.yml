@@ -114,6 +114,7 @@ jobs:
           KOFRA_PRICES_LIVE: ${{ vars.KOFRA_PRICES_LIVE }}
           KOFRA_API_WORKER: ${{ vars.KOFRA_API_WORKER }}
           KOFRA_SIGNUP_LINKS: ${{ vars.KOFRA_SIGNUP_LINKS }}
+          KOFRA_SIGNUP_ORIGIN: ${{ vars.KOFRA_SIGNUP_ORIGIN }}
         run: node scripts/site-release.mjs deploy
       - name: Verify the site at the edge
         env:
@@ -125,4 +126,5 @@ jobs:
           KOFRA_PRICES_LIVE: ${{ vars.KOFRA_PRICES_LIVE }}
           KOFRA_API_WORKER: ${{ vars.KOFRA_API_WORKER }}
           KOFRA_SIGNUP_LINKS: ${{ vars.KOFRA_SIGNUP_LINKS }}
+          KOFRA_SIGNUP_ORIGIN: ${{ vars.KOFRA_SIGNUP_ORIGIN }}
         run: node scripts/site-release.mjs smoke

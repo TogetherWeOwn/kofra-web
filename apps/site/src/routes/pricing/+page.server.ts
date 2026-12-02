@@ -1,6 +1,12 @@
 import * as workers from 'cloudflare:workers';
 import { countStep, isBot, type FunnelDataset } from '#lib/server/funnel.js';
-import { loadPriceList, type EdgeCache, type PlansService } from '#lib/server/plans.js';
+import {
+	httpsOrigin,
+	loadPriceList,
+	type EdgeCache,
+	type PlansService
+} from '#lib/server/plans.js';
+import { CONSOLE_ORIGIN } from '#lib/site.js';
 import type { PageServerLoad } from './$types';
 
 // Rendered per request: the live price list (when switched on) and the pricing_view count.
@@ -9,6 +15,7 @@ export const prerender = false;
 type PricingEnv = {
 	PRICES_LIVE?: string;
 	SIGNUP_LINKS?: string;
+	SIGNUP_ORIGIN?: string;
 	PLANS?: PlansService;
 	FUNNEL?: FunnelDataset;
 };
@@ -35,6 +42,11 @@ export const load: PageServerLoad = async ({ request, setHeaders, url }) => {
 					...(cache && { edge: { cache, key: `${url.origin}/_plans/v1.json` } })
 				})
 			: null;
-	// Plan buttons link the console sign-up only when the release turns them on.
-	return { prices, signupLinks: prices !== null && vars.SIGNUP_LINKS === 'true' };
+	// Plan buttons link the console sign-up only when the release turns them on, on the
+	// console of this environment.
+	return {
+		prices,
+		signupLinks: prices !== null && vars.SIGNUP_LINKS === 'true',
+		signupOrigin: httpsOrigin(vars.SIGNUP_ORIGIN) ?? CONSOLE_ORIGIN
+	};
 };

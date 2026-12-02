@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PriceList } from '#lib/server/plans.js';
-import { planCards } from './pricing.js';
+import { planCards, usd } from './pricing.js';
 
 const list: PriceList = {
 	currency: 'usd',
@@ -62,5 +62,37 @@ describe('planCards', () => {
 		expect(capacity!.features).toContain('$40.50 for the first term');
 		expect(capacity!.features).toContain('30 TB of downloads included each month');
 		expect(capacity!.features).toContain('1 Founders spot left');
+	});
+
+	it('prices an annual and a two-year plan, with downloads still per month', () => {
+		const base = list.plans[1]!;
+		const [annual, twoYear] = planCards(
+			{
+				...list,
+				extra_per_gb: 0.001,
+				plans: [
+					{ ...base, id: 'annual', interval: 'year', interval_count: 1 },
+					{ ...base, id: 'two-year', interval: 'year', interval_count: 2 }
+				]
+			},
+			() => ({ label: 'x', href: '/x' })
+		);
+		expect(annual).toMatchObject({ unit: 'per year' });
+		expect(twoYear).toMatchObject({ unit: 'per 2 years' });
+		for (const card of [annual!, twoYear!]) {
+			expect(card.features).toContain('30 TB of downloads included each month');
+			expect(card.features).toContain('Then $0.001 per extra GB downloaded');
+			expect(card.features.join(' ')).not.toMatch(/each (?:year|2 years)/);
+		}
+	});
+});
+
+describe('usd', () => {
+	it('keeps the catalogue precision', () => {
+		expect(usd(6)).toBe('$6');
+		expect(usd(40.5)).toBe('$40.50');
+		expect(usd(0.01)).toBe('$0.01');
+		expect(usd(0.001)).toBe('$0.001');
+		expect(usd(0.0125)).toBe('$0.0125');
 	});
 });

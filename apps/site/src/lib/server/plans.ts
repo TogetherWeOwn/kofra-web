@@ -108,7 +108,7 @@ export function parsePriceList(v: unknown): PriceList | null {
 }
 
 let cached: { at: number; list: PriceList } | null = null;
-let inflight: Promise<PriceList | null> | null = null;
+let inflight: Promise<Refreshed> | null = null;
 
 /** Test hook: forget the cached list and any refresh in flight. */
 export function resetPriceCache() {
@@ -120,6 +120,7 @@ export function resetPriceCache() {
 export interface EdgeCache {
 	match(key: string): Promise<Response | undefined>;
 	put(key: string, response: Response): Promise<void>;
+	delete(key: string): Promise<boolean>;
 }
 
 export interface LoadOptions {
@@ -173,11 +174,10 @@ async function parseResponse(response: Response): Promise<PriceList | null> {
 	}
 }
 
-async function refresh(
-	service: PlansService,
-	o: LoadOptions,
-	now: number
-): Promise<PriceList | null> {
+/** A refresh's outcome: a list, "off" (the API has no price list: self-serve is off), or null. */
+type Refreshed = PriceList | 'off' | null;
+
+async function refresh(service: PlansService, o: LoadOptions, now: number): Promise<Refreshed> {
 	try {
 		const hit = await o.edge?.cache.match(o.edge.key).catch(() => undefined);
 		const fromEdge = hit ? await parseResponse(hit) : null;
@@ -185,15 +185,21 @@ async function refresh(
 			cached = { at: now, list: fromEdge };
 			return fromEdge;
 		}
-		const list = await parseResponse(
-			await service.fetch(
-				new Request(PLANS_URL, {
-					headers: { accept: 'application/json' },
-					redirect: 'manual',
-					signal: AbortSignal.timeout(TIMEOUT_MS)
-				})
-			)
+		const response = await service.fetch(
+			new Request(PLANS_URL, {
+				headers: { accept: 'application/json' },
+				redirect: 'manual',
+				signal: AbortSignal.timeout(TIMEOUT_MS)
+			})
 		);
+		if (response.status === 404) {
+			// Switched off: no copy may keep showing prices, here or in this data centre.
+			await response.body?.cancel().catch(() => {});
+			cached = null;
+			await o.edge?.cache.delete(o.edge.key).catch(() => false);
+			return 'off';
+		}
+		const list = await parseResponse(response);
 		if (list) {
 			cached = { at: now, list };
 			await o.edge?.cache
@@ -212,11 +218,12 @@ async function refresh(
 }
 
 /**
- * The live price list, or null when the service is missing, slow, failing or malformed. The
- * page never waits long: a fresh list is used at once, a list up to an hour old is used while
- * it refreshes in the background, and with no list at all the page waits at most
- * COLD_WAIT_MS before it renders without prices (the refresh still finishes for the next
- * visitor). Failures are never cached.
+ * The live price list, or null when the service is missing, switched off, slow, failing or
+ * malformed. The page never waits long: a fresh list (under five minutes) is used at once.
+ * Otherwise the page waits at most COLD_WAIT_MS for a refresh; if that is late or fails, a
+ * list up to an hour old is still used, and the refresh finishes in the background for the
+ * next visitor. A 404 (self-serve off) clears every copy at once, so this and later pages
+ * show no prices. Failures are never cached.
  */
 export async function loadPriceList(
 	service: PlansService | undefined,
@@ -228,19 +235,25 @@ export async function loadPriceList(
 	const running = (inflight ??= refresh(service, o, now).finally(() => {
 		inflight = null;
 	}));
-	if (cached && now - cached.at < STALE_MS) {
-		o.waitUntil?.(running);
-		return cached.list;
-	}
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const late = new Promise<'late'>((resolve) => {
 		timer = setTimeout(() => resolve('late'), o.coldWaitMs ?? COLD_WAIT_MS);
 	});
 	const first = await Promise.race([running, late]);
 	clearTimeout(timer);
-	if (first === 'late') {
-		o.waitUntil?.(running);
+	if (first === 'late') o.waitUntil?.(running);
+	if (first === 'off') return null;
+	if (first !== 'late' && first !== null) return first;
+	return cached && now - cached.at < STALE_MS ? cached.list : null;
+}
+
+/** `value` if it is exactly an https origin (no path, query or credentials), else null. */
+export function httpsOrigin(value: string | undefined): string | null {
+	if (!value) return null;
+	try {
+		const url = new URL(value);
+		return url.protocol === 'https:' && url.origin === value ? value : null;
+	} catch {
 		return null;
 	}
-	return first;
 }

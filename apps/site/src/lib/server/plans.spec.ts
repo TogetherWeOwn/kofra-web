@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadPriceList, parsePriceList, PLANS_URL, resetPriceCache } from './plans.js';
+import { httpsOrigin, loadPriceList, parsePriceList, PLANS_URL, resetPriceCache } from './plans.js';
 
 const plan = {
 	id: 'storage',
@@ -62,14 +62,46 @@ describe('loadPriceList', () => {
 		expect(s.fetch).toHaveBeenCalledTimes(1);
 	});
 
-	it('serves a list up to an hour old while it refreshes in the background', async () => {
-		const s = service(list);
-		await loadPriceList(s, { now: 0 });
+	it('serves a list up to an hour old when its refresh is late, finishing it in the background', async () => {
+		await loadPriceList(service(list), { now: 0 });
+		let release!: () => void;
+		const slow = {
+			fetch: vi.fn(
+				() =>
+					new Promise<Response>((resolve) => {
+						release = () => resolve(new Response(JSON.stringify(list)));
+					})
+			)
+		};
 		const waitUntil = vi.fn();
-		expect(await loadPriceList(s, { now: 301_000, waitUntil })).toEqual(list);
+		expect(await loadPriceList(slow, { now: 301_000, waitUntil, coldWaitMs: 20 })).toEqual(list);
 		expect(waitUntil).toHaveBeenCalledOnce();
+		release();
 		await waitUntil.mock.calls[0]![0];
-		expect(s.fetch).toHaveBeenCalledTimes(2);
+		expect(slow.fetch).toHaveBeenCalledOnce();
+	});
+
+	it('keeps a list up to an hour old through a failed refresh', async () => {
+		await loadPriceList(service(list), { now: 0 });
+		expect(await loadPriceList(service(list, { status: 503 }), { now: 301_000 })).toEqual(list);
+	});
+
+	it('drops every copy when the API answers 404 (self-serve off)', async () => {
+		const store = new Map<string, Response>();
+		const cache = {
+			match: vi.fn(async (key: string) => store.get(key)?.clone()),
+			put: vi.fn(async (key: string, response: Response) => void store.set(key, response)),
+			delete: vi.fn(async (key: string) => store.delete(key))
+		};
+		const edge = { cache, key: 'https://kofra.app/plans-cache' };
+		await loadPriceList(service(list), { now: 0, edge });
+		// The data centre copy expires with the isolate's; then the API says it is off.
+		store.clear();
+		const off = service(list, { status: 404 });
+		expect(await loadPriceList(off, { now: 301_000, edge })).toBeNull();
+		expect(cache.delete).toHaveBeenCalledWith(edge.key);
+		expect(await loadPriceList(off, { now: 301_001, edge })).toBeNull();
+		expect(off.fetch).toHaveBeenCalledTimes(2);
 	});
 
 	it('waits at most the cold budget, then finishes the refresh in the background', async () => {
@@ -128,7 +160,8 @@ describe('loadPriceList', () => {
 		const store = new Map<string, Response>();
 		const cache = {
 			match: vi.fn(async (key: string) => store.get(key)?.clone()),
-			put: vi.fn(async (key: string, response: Response) => void store.set(key, response))
+			put: vi.fn(async (key: string, response: Response) => void store.set(key, response)),
+			delete: vi.fn(async (key: string) => store.delete(key))
 		};
 		const edge = { cache, key: 'https://kofra.app/plans-cache' };
 		const s = service(list);
@@ -138,5 +171,24 @@ describe('loadPriceList', () => {
 		const other = service(list);
 		expect(await loadPriceList(other, { now: 0, edge })).toEqual(list);
 		expect(other.fetch).not.toHaveBeenCalled();
+	});
+});
+
+describe('httpsOrigin', () => {
+	it('accepts an https origin only', () => {
+		expect(httpsOrigin('https://console.kofra.app')).toBe('https://console.kofra.app');
+		expect(httpsOrigin('https://console-staging.example.test')).toBe(
+			'https://console-staging.example.test'
+		);
+		for (const bad of [
+			undefined,
+			'',
+			'http://console.kofra.app',
+			'https://console.kofra.app/',
+			'https://console.kofra.app/signup',
+			'https://u:p@console.kofra.app',
+			'javascript:alert(1)'
+		])
+			expect(httpsOrigin(bad)).toBeNull();
 	});
 });

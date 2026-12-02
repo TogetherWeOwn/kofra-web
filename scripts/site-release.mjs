@@ -53,6 +53,19 @@ assert.ok(
 // Plan buttons on /pricing link the console sign-up (with the plan) only when this says "true".
 const signupLinks = process.env.KOFRA_SIGNUP_LINKS ?? '';
 assert.match(signupLinks, /^(?:true|false)?$/, 'Invalid sign-up links flag');
+// The console the plan buttons link to: this environment's console, an https origin.
+const signupOrigin = process.env.KOFRA_SIGNUP_ORIGIN || 'https://console.kofra.app';
+assert.ok(
+	(() => {
+		try {
+			const url = new URL(signupOrigin);
+			return url.protocol === 'https:' && url.origin === signupOrigin;
+		} catch {
+			return false;
+		}
+	})(),
+	'Invalid sign-up origin'
+);
 const workerSecrets = {
 	...(rumToken && { KOFRA_WEB_ANALYTICS_TOKEN: rumToken }),
 	KOFRA_LEGAL_SETTINGS: legalSettings
@@ -132,7 +145,8 @@ async function deploy() {
 	config.vars = {
 		...config.vars,
 		PRICES_LIVE: pricesLive === 'true' ? 'true' : 'false',
-		SIGNUP_LINKS: signupLinks === 'true' ? 'true' : 'false'
+		SIGNUP_LINKS: signupLinks === 'true' ? 'true' : 'false',
+		SIGNUP_ORIGIN: signupOrigin
 	};
 	if (pricesLive === 'true') config.services = [{ binding: 'PLANS', service: apiWorker }];
 	else delete config.services;
@@ -219,12 +233,15 @@ async function smoke() {
 			pricesLive === 'true',
 			'The pricing page does not match the live prices setting'
 		);
-		const links = [...html.matchAll(/href="https:\/\/console\.kofra\.app\/signup([^"]*)"/g)];
+		// Any sign-up link, on the production console or this environment's.
+		const links = [...html.matchAll(/href="(https:\/\/[^"/]+)\/signup([^"]*)"/g)];
 		if (pricesLive === 'true' && signupLinks === 'true') {
 			assert.ok(links.length > 0, 'Expected plan sign-up links');
 			assert.ok(
-				links.every(([, query]) => /^\?plan=[a-z0-9_-]{1,40}$/.test(query)),
-				'Every sign-up link must carry its plan'
+				links.every(
+					([, origin, query]) => origin === signupOrigin && /^\?plan=[a-z0-9_-]{1,40}$/.test(query)
+				),
+				"Every sign-up link must go to this environment's console with its plan"
 			);
 		} else assert.equal(links.length, 0, 'The site must keep signup invite-only');
 		if (pricesLive !== 'true') {

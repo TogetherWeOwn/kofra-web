@@ -24,11 +24,13 @@ export const PRICING = {
 	faqHeading: 'Pricing questions'
 };
 
-const usd = (amount: number) =>
+/** Whole dollars without cents; otherwise at least cents and as many digits as the catalogue has. */
+export const usd = (amount: number) =>
 	new Intl.NumberFormat('en-US', {
 		style: 'currency',
 		currency: 'USD',
-		minimumFractionDigits: Number.isInteger(amount) ? 0 : 2
+		minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+		maximumFractionDigits: 6
 	}).format(amount);
 
 const period = (p: PublicPlan) =>
@@ -43,7 +45,7 @@ export function planCards(list: PriceList, cta: (plan: PublicPlan) => NavItem): 
 			features.push(`${usd(p.first_term_amount)} for the first term`);
 		features.push(
 			p.downloads_tb !== null
-				? `${p.downloads_tb} TB of downloads included each ${period(p)}`
+				? `${p.downloads_tb} TB of downloads included each month`
 				: `Downloads up to ${list.download_multiple}× your stored data included`,
 			`Then ${usd(list.extra_per_gb)} per extra GB downloaded`,
 			'API requests are never charged'
