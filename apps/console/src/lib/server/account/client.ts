@@ -32,7 +32,7 @@ export class AccountClient {
 
 	constructor(
 		private readonly upstream: Upstream,
-		event: RequestEvent,
+		private readonly event: RequestEvent,
 		token?: string
 	) {
 		this.headers = new Headers({
@@ -79,6 +79,10 @@ export class AccountClient {
 		return data as T;
 	}
 
+	/** The same client for a session issued during this request (sign-up, then sign-in). */
+	withSession(token: string) {
+		return new AccountClient(this.upstream, this.event, token);
+	}
 	signup(input: SignupInput) {
 		return this.call<{ state: 'verify_email' }>('signup', 'POST', input);
 	}

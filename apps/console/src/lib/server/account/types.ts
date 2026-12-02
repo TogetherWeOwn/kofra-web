@@ -63,6 +63,8 @@ export interface SignupInput {
 	email: string;
 	name: string;
 	password: string;
+	/** Cloudflare Turnstile response; open sign-up (no invite) needs it. */
+	turnstile?: string;
 }
 
 export interface VerifyAnswer {

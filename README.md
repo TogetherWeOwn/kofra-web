@@ -90,17 +90,31 @@ with the sitemap line.
 
 **Launch switches**, also off for every build unless set to `true` (see `src/lib/site.ts`):
 
-| Variable            | On                                                                                                                                                                                 |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `KOFRA_SIGNUP_OPEN` | The main call to action, the plan buttons and the footer link the console sign-up (`https://console.kofra.app/sign-up`) instead of `/early-access`; the early-access wording goes. |
-| `KOFRA_STATUS_LIVE` | The marketing site serves `/status` and links it in the footer.                                                                                                                    |
+| Variable            | On                                                                                                                                                                                |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `KOFRA_SIGNUP_OPEN` | The main call to action, the plan buttons and the footer link the console sign-up (`https://console.kofra.app/signup`) instead of `/early-access`; the early-access wording goes. |
+| `KOFRA_STATUS_LIVE` | The marketing site serves `/status` and links it in the footer.                                                                                                                   |
 
 "Sign in" (`https://console.kofra.app/sign-in`) is linked in every build. CI builds the site once
 with both switches on and checks the result (`scripts/check-launch.mjs`). Turn `KOFRA_SIGNUP_OPEN` on only once the console
-serves `/sign-up`. Verify the status page on staging before setting `KOFRA_STATUS_LIVE=true`
+serves `/signup`. Verify the status page on staging before setting `KOFRA_STATUS_LIVE=true`
 for a public build. When checking billing on staging, confirm that an account without
 an active paid plan or successful first payment cannot upload and that pay-as-you-go
 usage is invoiced monthly in arrears.
+
+`/pricing` renders per request. The release sets the Worker variable `PRICES_LIVE` from the
+environment variable `KOFRA_PRICES_LIVE` (`false` by default). When it is `true`, the page
+shows the plan prices of the API's billing catalogue, read through the `PLANS` service binding
+to the API Worker named by `KOFRA_API_WORKER`. If the API does not answer with a valid price
+list within about 300 ms, the page shows the last good list (at most an hour old) or no
+prices, and the list keeps loading in the background for the next visitor. With live prices, `KOFRA_SIGNUP_LINKS=true` (Worker variable
+`SIGNUP_LINKS`, `false` by default) links each plan's button to the console sign-up with its
+plan, on the console origin `KOFRA_SIGNUP_ORIGIN` (Worker variable `SIGNUP_ORIGIN`, an https
+origin, `https://console.kofra.app` by default); otherwise the buttons keep the usual call to
+action. If the API answers that there is no price list (self-serve off), the site drops its
+cached copies and shows no prices. Each page view adds one
+`pricing_view` count to the `kofra_funnel_<target>` Analytics Engine dataset. The count holds
+only the step name.
 
 The site Worker reads `KOFRA_SERVICE_STATUS` at request time. Set it to a JSON object with
 `updatedAt` (UTC, in `YYYY-MM-DDTHH:MM:SSZ` format) and one state each for `uploads`,

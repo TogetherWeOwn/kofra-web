@@ -12,6 +12,7 @@ import { demoCookieName, demoSetCookie, openDemo } from './demo.js';
 import { demoFiles, unavailableFiles } from './files.js';
 import { applyHeaders } from './headers.js';
 import { sdkErrorResponse } from './support-reference.js';
+import { withTurnstile } from './turnstile-csp.js';
 import { DEMO_WORKSPACE, liveWorkspace } from './workspace.js';
 
 const publicPages = new Set(['/sign-in', '/signup', '/verify', '/reset', '/reset/new']);
@@ -79,6 +80,10 @@ export async function handleLive(
 		if (expiredCookie && !resolved) out.headers.append('set-cookie', expiredCookie);
 		applyHeaders(out);
 		if (event.route?.id?.startsWith('/(auth)')) out.headers.set('referrer-policy', 'strict-origin');
+		// Open sign-up loads Cloudflare Turnstile; only that page's policy allows it.
+		const csp = out.headers.get('content-security-policy');
+		if (path === '/signup' && csp && locals.selfServe?.on && locals.selfServe.turnstileSiteKey)
+			out.headers.set('content-security-policy', withTurnstile(csp));
 		return out;
 	};
 	const unavailable = () =>
@@ -98,10 +103,18 @@ export async function handleLive(
 
 	locals.mode = cfg.mode;
 	locals.billing = cfg.billing;
+	locals.selfServe = cfg.mode === 'live' ? cfg.selfServe : undefined;
 	locals.account = null;
 	locals.me = null;
 	locals.member = null;
 	locals.countsComplete = async () => true;
+
+	// The self-serve pages do not exist while self-serve is off: no sign-in redirect, no session
+	// lookup, the same 404 for everyone.
+	if ((path === '/start' || path === '/start/first-put') && !locals.selfServe?.on)
+		return finish(
+			new Response('Not found.', { status: 404, headers: { 'content-type': 'text/plain' } })
+		);
 
 	{
 		if (path === '/__fake/last-token') {
@@ -143,7 +156,9 @@ export async function handleLive(
 		const length = declared === null ? NaN : Number(declared);
 		if (
 			!read &&
-			(accountRoute(path) || (path === '/billing' && cfg.liveBilling)) &&
+			(accountRoute(path) ||
+				(path === '/billing' && cfg.liveBilling) ||
+				(path === '/start' && locals.selfServe?.on)) &&
 			event.request.body !== null
 		) {
 			if (declared === null) return finish(new Response('A length is required.', { status: 411 }));
@@ -169,6 +184,15 @@ export async function handleLive(
 			if (!checkCsrf(me.csrf, csrf))
 				return finish(new Response('This request was refused.', { status: 403 }));
 		}
+		// /start's background check answers in JSON, never with a sign-in redirect, so the
+		// page can stop asking and offer to sign in.
+		if (path === '/start/first-put' && (!me || me.needs))
+			return finish(
+				new Response(JSON.stringify({ stored: false, signed_in: false }), {
+					status: 401,
+					headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }
+				})
+			);
 		// An account action can require fresh sign-in before a workspace exists.
 		const confirmingAccount =
 			me?.needs === 'workspace' &&
@@ -195,7 +219,9 @@ export async function handleLive(
 		if (
 			locals.member?.state === 'setting_up' &&
 			event.route.id?.startsWith('/(app)/') &&
-			!accountPage
+			!accountPage &&
+			// /start waits for the new workspace itself, so the path to payment is not lost.
+			!(path === '/start' && locals.selfServe?.on)
 		)
 			return redirect('/');
 	}

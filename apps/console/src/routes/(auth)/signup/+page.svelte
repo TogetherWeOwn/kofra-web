@@ -1,45 +1,71 @@
 <script lang="ts">
 	import { Button } from '@kofra/ui';
 	import ActionForm from '#lib/components/account/ActionForm.svelte';
+	import Csrf from '#lib/components/account/Csrf.svelte';
 	import Field from '#lib/components/account/Field.svelte';
+	import ProblemNotice from '#lib/components/ProblemNotice.svelte';
 
 	let { data, form } = $props();
+	const TURNSTILE_SCRIPT = 'https://challenges.cloudflare.com/turnstile/v0/api.js';
 </script>
 
-<svelte:head><title>Create your account: Kofra console</title></svelte:head>
+<svelte:head>
+	<title>Create your account: Kofra console</title>
+	{#if data.turnstileSiteKey}<script src={TURNSTILE_SCRIPT} async defer></script>{/if}
+</svelte:head>
+
+{#snippet fields()}
+	<Field name="name" label="Name" autocomplete="name" defaultValue={form?.name ?? ''} />
+	<Field
+		name="email"
+		label="Email"
+		type="email"
+		autocomplete="email"
+		defaultValue={form?.email ?? ''}
+		result={form}
+	/>
+	<Field
+		name="password"
+		label="Password"
+		type="password"
+		autocomplete="new-password"
+		hint="At least 12 characters."
+		minlength={12}
+		result={form}
+	/>
+	{#if data.plan}<input type="hidden" name="plan" value={data.plan} />{/if}
+	{#if data.legalVersion}
+		<input type="hidden" name="legal_version" value={data.legalVersion} />
+		<p>
+			By creating an account, you agree to the <a href="https://kofra.app/legal/terms">
+				Terms of Service
+			</a>, <a href="https://kofra.app/legal/privacy">Privacy Policy</a> and
+			<a href="https://kofra.app/legal/dpa">Data Processing Agreement</a>
+			(effective {data.legalVersion}).
+		</p>
+	{/if}
+{/snippet}
+
 <h1>Create your account</h1>
-{#if !data.invite}
-	<p>Kofra is invite-only for now. Ask the person who invited you for a new link.</p>
-{:else}
+{#if data.invite}
 	<ActionForm csrf={data.csrf} result={form}>
-		<Field name="name" label="Name" autocomplete="name" defaultValue={form?.name ?? ''} />
-		<Field
-			name="email"
-			label="Email"
-			type="email"
-			autocomplete="email"
-			defaultValue={form?.email ?? ''}
-			result={form}
-		/>
-		<Field
-			name="password"
-			label="Password"
-			type="password"
-			autocomplete="new-password"
-			hint="At least 12 characters."
-			minlength={12}
-			result={form}
-		/>
-		{#if data.legalVersion}
-			<input type="hidden" name="legal_version" value={data.legalVersion} />
-			<p>
-				By creating an account, you agree to the <a href="https://kofra.app/legal/terms">
-					Terms of Service
-				</a>, <a href="https://kofra.app/legal/privacy">Privacy Policy</a> and
-				<a href="https://kofra.app/legal/dpa">Data Processing Agreement</a>
-				(effective {data.legalVersion}).
-			</p>
-		{/if}
+		{@render fields()}
 		<div class="actions"><Button type="submit">Create account</Button></div>
 	</ActionForm>
+{:else if data.open}
+	{#if data.plan}<p>Next, you choose how to pay. Nothing is charged before Stripe Checkout.</p>{/if}
+	<!-- A full page post: the security check gives one answer per page load. -->
+	<form method="POST" class="form">
+		<Csrf />
+		{#if form?.problem && !('field' in form && form.field)}<ProblemNotice
+				problem={form.problem}
+			/>{/if}
+		{@render fields()}
+		{#if data.turnstileSiteKey}
+			<div class="cf-turnstile" data-sitekey={data.turnstileSiteKey} data-action="signup"></div>
+		{/if}
+		<div class="actions"><Button type="submit">Create account</Button></div>
+	</form>
+{:else}
+	<p>Kofra is invite-only for now. Ask the person who invited you for a new link.</p>
 {/if}

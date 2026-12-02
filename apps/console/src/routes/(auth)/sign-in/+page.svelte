@@ -59,5 +59,9 @@
 		separator
 	/>
 	<p><a href={resolve('/(auth)/reset')}>Forgot your password?</a></p>
-	<p>Kofra is invite-only for now.</p>
+	{#if data.openSignup}
+		<p>New to Kofra? <a href={resolve('/(auth)/signup')}>Create an account</a></p>
+	{:else}
+		<p>Kofra is invite-only for now.</p>
+	{/if}
 {/if}

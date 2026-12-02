@@ -291,6 +291,8 @@ export function createFakeAccount(): Upstream {
 					if (person) event(person, 'sign_in_failed');
 					return refuse('invalid_credentials');
 				}
+				// As the service: an unconfirmed address gets the same answer as a wrong password.
+				if (!person.user.email_verified) return refuse('invalid_credentials');
 				if (!hasFactor(person)) event(person, 'sign_in');
 				return issue(person, hasFactor(person) ? 'second_step' : 'full', 1);
 			}

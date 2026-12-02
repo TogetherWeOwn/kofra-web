@@ -55,14 +55,16 @@ const messages: Record<string, string> = {
 	session_invalid: 'Your session ended. Sign in again.',
 	already_enabled: 'An authenticator app is already set up.',
 	workspace_limit_reached: 'You already have a workspace.',
-	not_found: 'That item is no longer available.'
+	not_found: 'That item is no longer available.',
+	captcha_failed: 'The security check did not pass. Try it again.'
 };
 
 export function refused<T extends Record<string, unknown>>(
 	err: unknown,
 	path: string,
 	extra: T,
-	fields: Record<string, string> = {}
+	fields: Record<string, string> = {},
+	hints: Record<string, string> = {}
 ) {
 	if (!(err instanceof AccountProblem)) throw err;
 	if (err.code === 'step_required') requireIdentity(path);
@@ -75,7 +77,12 @@ export function refused<T extends Record<string, unknown>>(
 	return fail(err.status, {
 		...extra,
 		field: fields[err.code],
-		problem: { message, code: err.code, requestId: err.requestId }
+		problem: {
+			message,
+			...(hints[err.code] ? { hint: hints[err.code] } : {}),
+			code: err.code,
+			requestId: err.requestId
+		}
 	});
 }
 

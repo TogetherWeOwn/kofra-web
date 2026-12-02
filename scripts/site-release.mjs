@@ -40,6 +40,38 @@ assert.ok(
 	legal || Object.keys(settings).every((key) => identityFields.has(key)),
 	'Incomplete or invalid publication settings'
 );
+// The live price list on /pricing: off unless the environment says exactly "true". On, the
+// site reads the catalogue from the API Worker through a service binding, so that Worker
+// must be named.
+const pricesLive = process.env.KOFRA_PRICES_LIVE ?? '';
+assert.match(pricesLive, /^(?:true|false)?$/, 'Invalid live prices flag');
+const apiWorker = process.env.KOFRA_API_WORKER ?? '';
+assert.ok(
+	pricesLive !== 'true' || /^[a-z0-9][a-z0-9-]{0,62}$/.test(apiWorker),
+	'Live prices need a valid API Worker name'
+);
+// Plan buttons on /pricing link the console sign-up (with the plan) only when this says "true".
+const signupLinks = process.env.KOFRA_SIGNUP_LINKS ?? '';
+assert.match(signupLinks, /^(?:true|false)?$/, 'Invalid sign-up links flag');
+// The console the plan buttons link to: this environment's console, an https origin.
+const signupOrigin = process.env.KOFRA_SIGNUP_ORIGIN || 'https://console.kofra.app';
+assert.ok(
+	(() => {
+		try {
+			const url = new URL(signupOrigin);
+			return url.protocol === 'https:' && url.origin === signupOrigin;
+		} catch {
+			return false;
+		}
+	})(),
+	'Invalid sign-up origin'
+);
+// Staging plan buttons must never send testers to the production console.
+assert.ok(
+	!(staging && signupLinks === 'true') ||
+		(process.env.KOFRA_SIGNUP_ORIGIN && signupOrigin !== 'https://console.kofra.app'),
+	'Staging sign-up links need KOFRA_SIGNUP_ORIGIN set to a console other than production'
+);
 const workerSecrets = {
 	...(rumToken && { KOFRA_WEB_ANALYTICS_TOKEN: rumToken }),
 	KOFRA_LEGAL_SETTINGS: legalSettings
@@ -112,8 +144,18 @@ async function deploy() {
 	config.workers_dev = false;
 	config.preview_urls = false;
 	config.analytics_engine_datasets = [
-		{ binding: 'WORKER_ERRORS', dataset: `kofra_site_errors_${target}` }
+		{ binding: 'WORKER_ERRORS', dataset: `kofra_site_errors_${target}` },
+		// Funnel step counts; a data point holds the step name only.
+		{ binding: 'FUNNEL', dataset: `kofra_funnel_${target}` }
 	];
+	config.vars = {
+		...config.vars,
+		PRICES_LIVE: pricesLive === 'true' ? 'true' : 'false',
+		SIGNUP_LINKS: signupLinks === 'true' ? 'true' : 'false',
+		SIGNUP_ORIGIN: signupOrigin
+	};
+	if (pricesLive === 'true') config.services = [{ binding: 'PLANS', service: apiWorker }];
+	else delete config.services;
 	const observability = process.env.WORKERS_OBSERVABILITY_ENABLED ?? '';
 	assert.match(observability, /^(?:true|false)?$/, 'Invalid observability flag');
 	if (observability === 'true') {
@@ -168,26 +210,73 @@ async function smoke() {
 			headers: requestHeaders,
 			signal: AbortSignal.timeout(15000)
 		});
-	const pages = [
-		['/', 'index.html'],
-		['/pricing', 'pricing.html']
-	].map(([path, file]) => [path, readFileSync(join(bundle, 'client', file), 'utf8')]);
+	const signUp = /href="https:\/\/console\.kofra\.app\/signup[?"]/;
+	const pages = [['/', 'index.html']].map(([path, file]) => [
+		path,
+		readFileSync(join(bundle, 'client', file), 'utf8')
+	]);
 	assert.ok(
 		pages[0][1].includes('href="https://console.kofra.app/sign-in"'),
 		'Expected the console sign-in link'
 	);
-	assert.ok(
-		pages.every(([, html]) => !html.includes('href="https://console.kofra.app/sign-up"')),
-		'The site must keep signup invite-only'
-	);
-	const structured = pages[1][1].match(
-		/<script type="application\/ld\+json">([^<]+)<\/script>/
-	)?.[1];
-	assert.ok(structured, 'Expected pricing page structured data');
-	assert.ok(
-		!/"@type"\s*:\s*"(?:Product|Offer)"/.test(structured),
-		'The pricing catalog is unpublished'
-	);
+	assert.ok(!signUp.test(pages[0][1]), 'The site must keep signup invite-only');
+	// /pricing renders per request (live prices, the funnel count), so it is checked as served.
+	// Without live prices it must show the same announcement and call to action as its
+	// Markdown twin in the artifact.
+	const twin = readFileSync(join(bundle, 'client', 'pricing.md'), 'utf8');
+	const announcement = twin.split('\n').find((line) => line.includes('announced'));
+	const cta = twin.match(/\[([^\]]+)\]\(https:\/\/kofra\.app(\/early-access)\)/);
+	assert.ok(announcement && cta, 'Expected the pricing announcement and call to action');
+	const checkPricing = (html) => {
+		const structured = html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)?.[1];
+		assert.ok(structured, 'Expected pricing page structured data');
+		assert.ok(
+			!/"@type"\s*:\s*"(?:Product|Offer)"/.test(structured),
+			'The pricing catalog is unpublished'
+		);
+		assert.equal(
+			html.includes('id="plans-h"'),
+			pricesLive === 'true',
+			'The pricing page does not match the live prices setting'
+		);
+		// Any sign-up link, on the production console or this environment's.
+		const links = [...html.matchAll(/href="(https:\/\/[^"/]+)\/signup([^"]*)"/g)];
+		if (pricesLive === 'true' && signupLinks === 'true') {
+			assert.ok(links.length > 0, 'Expected plan sign-up links');
+			assert.ok(
+				links.every(
+					([, origin, query]) => origin === signupOrigin && /^\?plan=[a-z0-9_-]{1,40}$/.test(query)
+				),
+				"Every sign-up link must go to this environment's console with its plan"
+			);
+		} else assert.equal(links.length, 0, 'The site must keep signup invite-only');
+		if (pricesLive !== 'true') {
+			assert.ok(html.includes(announcement), 'Expected the pricing announcement');
+			assert.ok(
+				html.includes(`href="${cta[2]}"`) && html.includes(cta[1]),
+				'Expected the pricing call to action'
+			);
+		}
+	};
+	const checkAnalytics = (response, path) => {
+		if (!rumToken) return;
+		const csp = response.headers.get('content-security-policy') ?? '';
+		const sources = new Map(
+			csp.split(';').map((directive) => {
+				const [name, ...values] = directive.trim().split(/\s+/);
+				return [name, values];
+			})
+		);
+		assert.ok(
+			sources.get('script-src')?.includes(BEACON_SCRIPT),
+			`Missing Web Analytics script policy on ${path}`
+		);
+		assert.ok(
+			sources.get('connect-src')?.includes(BEACON_COLLECTOR),
+			`Missing collector policy on ${path}`
+		);
+		assert.equal(response.headers.get('referrer-policy'), 'strict-origin');
+	};
 
 	// Allow time for DNS, certificates and the Worker version to reach the edge.
 	const deadline = Date.now() + (staging ? 120_000 : 480_000);
@@ -218,25 +307,16 @@ async function smoke() {
 					(await response.text()) === expected,
 					`Served HTML differs from the release artifact on ${path}`
 				);
-				if (rumToken) {
-					const csp = response.headers.get('content-security-policy') ?? '';
-					const sources = new Map(
-						csp.split(';').map((directive) => {
-							const [name, ...values] = directive.trim().split(/\s+/);
-							return [name, values];
-						})
-					);
-					assert.ok(
-						sources.get('script-src')?.includes(BEACON_SCRIPT),
-						`Missing Web Analytics script policy on ${path}`
-					);
-					assert.ok(
-						sources.get('connect-src')?.includes(BEACON_COLLECTOR),
-						`Missing collector policy on ${path}`
-					);
-					assert.equal(response.headers.get('referrer-policy'), 'strict-origin');
-				}
+				checkAnalytics(response, path);
 			}
+			const pricing = await get(hostname, '/pricing', headers);
+			assert.ok(pricing.status === 200, `Expected HTTP 200 on /pricing, got ${pricing.status}`);
+			assert.equal(pricing.headers.get('cache-control'), 'no-cache');
+			checkAnalytics(pricing, '/pricing');
+			const pricingHtml = await pricing.text();
+			checkPricing(pricingHtml);
+			if (rumToken)
+				assert.ok(pricingHtml.includes(beaconTag(rumToken)), 'Missing Web Analytics on /pricing');
 			const version = await get(hostname, '/legal/version.json', headers);
 			assert.equal(version.status, legal ? 200 : 204, 'Unexpected legal publication status');
 			if (legal) assert.equal((await version.json()).version, legal.LEGAL_EFFECTIVE_DATE);

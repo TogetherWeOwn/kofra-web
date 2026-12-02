@@ -43,12 +43,10 @@ it('uses an invite once, verifies on a single-use link and provisions a workspac
 	});
 	await expect(guest.signup(input)).resolves.toEqual({ state: 'verify_email' });
 	await expect(guest.signup(input)).rejects.toMatchObject({ status: 403, code: 'invite_invalid' });
-	const signed = await guest.loginPassword(email, password);
-	await expect(client(signed.session.token).resolve()).resolves.toMatchObject({
-		needs: 'verify_email'
-	});
-	await expect(client(signed.session.token).createWorkspace('Test')).rejects.toMatchObject({
-		code: 'email_unverified'
+	// As the service: an unconfirmed address cannot sign in, and the answer does not say why.
+	await expect(guest.loginPassword(email, password)).rejects.toMatchObject({
+		status: 401,
+		code: 'invalid_credentials'
 	});
 	const link = await token(email);
 	await expect(guest.verifyEmail(link)).rejects.toMatchObject({ code: 'invalid_credentials' });
@@ -58,9 +56,6 @@ it('uses an invite once, verifies on a single-use link and provisions a workspac
 	await expect(guest.verifyEmail(link, password)).resolves.toEqual({
 		state: 'verified',
 		what: 'address'
-	});
-	await expect(client(signed.session.token).resolve()).rejects.toMatchObject({
-		code: 'session_invalid'
 	});
 	await expect(guest.verifyEmail(link)).rejects.toMatchObject({
 		status: 400,
