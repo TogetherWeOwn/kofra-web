@@ -89,8 +89,10 @@ export const actions: Actions = {
 		} catch (err) {
 			// Empty at the dry run but refused now: the bucket held files once and is kept. The
 			// usual hint (delete every file first) would not help, so only the reason is shown.
-			if (err instanceof KofraError && err.code === 'bucket_not_empty')
-				return fail(409, { problem: { message: err.problem.detail, requestId: err.requestId } });
+			if (err instanceof KofraError && err.code === 'bucket_not_empty') {
+				const { message, requestId } = describe(err);
+				return fail(409, { problem: { message, requestId } });
+			}
 			return actionFailed(err);
 		}
 		redirect(303, `/buckets?deleted=${encodeURIComponent(params.bucket)}`);

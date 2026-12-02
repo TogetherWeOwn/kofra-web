@@ -75,7 +75,7 @@ export function refused<T extends Record<string, unknown>>(
 	return fail(err.status, {
 		...extra,
 		field: fields[err.code],
-		problem: { message, code: err.code }
+		problem: { message, code: err.code, requestId: err.requestId }
 	});
 }
 

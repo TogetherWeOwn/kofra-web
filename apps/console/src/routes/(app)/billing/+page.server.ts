@@ -66,7 +66,10 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			};
 		} catch (err) {
 			if (!(err instanceof BillingError)) throw err;
-			error(err.status === 404 ? 404 : 503, { message: 'Billing is temporarily unavailable.' });
+			error(err.status === 404 ? 404 : 503, {
+				message: 'Billing is temporarily unavailable.',
+				requestId: err.requestId
+			});
 		}
 	}
 	try {
@@ -114,7 +117,8 @@ async function liveAction(
 					err.status === 409
 						? 'A plan or checkout is already in progress for this workspace.'
 						: 'The payment page could not be opened.',
-				hint: 'Check your billing status and try again.'
+				hint: 'Check your billing status and try again.',
+				requestId: err.requestId
 			}
 		});
 	}
@@ -130,7 +134,7 @@ async function customerAction(locals: App.Locals, action: 'cancel' | 'withdraw')
 	} catch (err) {
 		if (!(err instanceof BillingError)) throw err;
 		return fail(err.status === 409 ? 409 : 503, {
-			problem: { message: 'The request could not be recorded.' }
+			problem: { message: 'The request could not be recorded.', requestId: err.requestId }
 		});
 	}
 	return { received: action };

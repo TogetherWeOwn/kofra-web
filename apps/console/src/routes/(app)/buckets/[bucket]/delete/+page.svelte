@@ -5,6 +5,7 @@
 	import Notice from '#lib/components/Notice.svelte';
 	import PlanSummary from '#lib/components/PlanSummary.svelte';
 	import ProblemNotice from '#lib/components/ProblemNotice.svelte';
+	import CopyField from '#lib/components/CopyField.svelte';
 
 	let { data, form } = $props();
 	const name = $derived(data.bucket.name);
@@ -27,6 +28,7 @@
 	<Notice tone="warning" title={data.blockedTitle ?? 'This bucket cannot be deleted'}>
 		<p>{data.blocked.message}</p>
 		{#if data.blocked.hint}<p>{data.blocked.hint}</p>{/if}
+		<CopyField value={data.blocked.requestId} />
 		{#if data.recentUploads}
 			<p>
 				{data.recentUploads} upload{data.recentUploads === 1 ? ' was' : 's were'} started in the last

@@ -19,7 +19,8 @@ export const load: PageServerLoad = async (event) => {
 				message:
 					err.code === 'token_invalid'
 						? 'This link has expired or was already used.'
-						: 'Try again in a minute.'
+						: 'Try again in a minute.',
+				requestId: err.requestId
 			}
 		};
 	}

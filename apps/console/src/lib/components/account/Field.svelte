@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { HTMLInputAttributes } from 'svelte/elements';
 	import type { ShownProblem } from '#lib/types.js';
+	import CopyField from '../CopyField.svelte';
 
 	let {
 		name,
@@ -34,5 +35,8 @@
 		aria-describedby={described || undefined}
 	/>
 	{#if hint}<p class="help" id="{id}-hint">{hint}</p>{/if}
-	{#if problem}<p class="err" id="{id}-error">{problem.message}</p>{/if}
+	{#if problem}
+		<p class="err" id="{id}-error">{problem.message}</p>
+		<CopyField value={problem.requestId} />
+	{/if}
 </div>

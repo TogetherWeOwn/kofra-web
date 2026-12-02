@@ -2,6 +2,7 @@ import { KofraError } from '@kofra/api';
 import { DemoLimit } from '@kofra/api/demo';
 import { error, fail } from '@sveltejs/kit';
 import { FileError } from './files.js';
+import { supportReference } from './support-reference.js';
 
 import type { ShownProblem } from '#lib/types.js';
 
@@ -22,7 +23,7 @@ const CONSOLE_HINTS: Record<string, string> = {
 	account_read_only: 'Your workspace is read-only for now. See Billing.',
 	rate_limited: 'Wait a moment, then try again.',
 	service_unavailable: 'Try again in a minute.',
-	internal_error: 'Try again. If it keeps happening, contact support with the request ID.'
+	internal_error: 'Try again. If it keeps happening, contact support.'
 };
 
 export function describe(err: unknown): ShownProblem {
@@ -31,7 +32,7 @@ export function describe(err: unknown): ShownProblem {
 		return {
 			message: err.problem.detail,
 			hint: CONSOLE_HINTS[err.code],
-			requestId: err.requestId,
+			requestId: supportReference(err.requestId),
 			code: err.code
 		};
 	if (err instanceof DemoLimit)
