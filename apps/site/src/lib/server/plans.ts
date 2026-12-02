@@ -174,15 +174,22 @@ async function parseResponse(response: Response): Promise<PriceList | null> {
 	}
 }
 
+const FETCHED_AT = 'x-kofra-fetched-at';
+/** The shared marker that the price list is switched off (kept five minutes). */
+const offKey = (key: string) => `${key}.off`;
+
 /** A refresh's outcome: a list, "off" (the API has no price list: self-serve is off), or null. */
 type Refreshed = PriceList | 'off' | null;
 
 async function refresh(service: PlansService, o: LoadOptions, now: number): Promise<Refreshed> {
 	try {
 		const hit = await o.edge?.cache.match(o.edge.key).catch(() => undefined);
+		// The shared copy keeps the time its list was fetched, so reusing it never makes the
+		// list look newer than it is (unknown: treated as no longer fresh).
+		const fetchedAt = Number(hit?.headers.get(FETCHED_AT) ?? NaN);
 		const fromEdge = hit ? await parseResponse(hit) : null;
 		if (fromEdge) {
-			cached = { at: now, list: fromEdge };
+			cached = { at: Number.isFinite(fetchedAt) ? fetchedAt : now - FRESH_MS, list: fromEdge };
 			return fromEdge;
 		}
 		const response = await service.fetch(
@@ -196,7 +203,16 @@ async function refresh(service: PlansService, o: LoadOptions, now: number): Prom
 			// Switched off: no copy may keep showing prices, here or in this data centre.
 			await response.body?.cancel().catch(() => {});
 			cached = null;
-			await o.edge?.cache.delete(o.edge.key).catch(() => false);
+			if (o.edge) {
+				await o.edge.cache.delete(o.edge.key).catch(() => false);
+				// Tells the other isolates in this data centre, which may still hold a list.
+				await o.edge.cache
+					.put(
+						offKey(o.edge.key),
+						new Response('off', { headers: { 'cache-control': 'max-age=300' } })
+					)
+					.catch(() => {});
+			}
 			return 'off';
 		}
 		const list = await parseResponse(response);
@@ -206,7 +222,11 @@ async function refresh(service: PlansService, o: LoadOptions, now: number): Prom
 				.put(
 					o.edge.key,
 					new Response(JSON.stringify(list), {
-						headers: { 'content-type': 'application/json', 'cache-control': 'max-age=300' }
+						headers: {
+							'content-type': 'application/json',
+							'cache-control': 'max-age=300',
+							[FETCHED_AT]: String(now)
+						}
 					})
 				)
 				.catch(() => {});
@@ -231,6 +251,11 @@ export async function loadPriceList(
 ): Promise<PriceList | null> {
 	if (!service) return null;
 	const now = o.now ?? Date.now();
+	// Another isolate here saw the price list switched off: no copy is served for now.
+	if (o.edge && (await o.edge.cache.match(offKey(o.edge.key)).catch(() => undefined))) {
+		cached = null;
+		return null;
+	}
 	if (cached && now - cached.at < FRESH_MS) return cached.list;
 	const running = (inflight ??= refresh(service, o, now).finally(() => {
 		inflight = null;

@@ -48,6 +48,16 @@ describe('parsePriceList', () => {
 	});
 });
 
+function edgeCache() {
+	const store = new Map<string, Response>();
+	const cache = {
+		match: vi.fn(async (key: string) => store.get(key)?.clone()),
+		put: vi.fn(async (key: string, response: Response) => void store.set(key, response)),
+		delete: vi.fn(async (key: string) => store.delete(key))
+	};
+	return { cache, store, edge: { cache, key: 'https://kofra.app/plans-cache' } };
+}
+
 describe('loadPriceList', () => {
 	beforeEach(resetPriceCache);
 
@@ -87,21 +97,46 @@ describe('loadPriceList', () => {
 	});
 
 	it('drops every copy when the API answers 404 (self-serve off)', async () => {
-		const store = new Map<string, Response>();
-		const cache = {
-			match: vi.fn(async (key: string) => store.get(key)?.clone()),
-			put: vi.fn(async (key: string, response: Response) => void store.set(key, response)),
-			delete: vi.fn(async (key: string) => store.delete(key))
-		};
-		const edge = { cache, key: 'https://kofra.app/plans-cache' };
+		const { cache, edge, store } = edgeCache();
 		await loadPriceList(service(list), { now: 0, edge });
 		// The data centre copy expires with the isolate's; then the API says it is off.
-		store.clear();
+		store.delete(edge.key);
 		const off = service(list, { status: 404 });
 		expect(await loadPriceList(off, { now: 301_000, edge })).toBeNull();
 		expect(cache.delete).toHaveBeenCalledWith(edge.key);
+		expect(store.has(`${edge.key}.off`)).toBe(true);
 		expect(await loadPriceList(off, { now: 301_001, edge })).toBeNull();
-		expect(off.fetch).toHaveBeenCalledTimes(2);
+		expect(off.fetch).toHaveBeenCalledOnce();
+	});
+
+	it('serves no prices from another isolate while the off marker is present', async () => {
+		const { edge, store } = edgeCache();
+		// This isolate holds a fresh list; another isolate here saw the 404.
+		await loadPriceList(service(list), { now: 0, edge });
+		store.set(`${edge.key}.off`, new Response('off'));
+		const s = service(list);
+		expect(await loadPriceList(s, { now: 1_000, edge })).toBeNull();
+		expect(s.fetch).not.toHaveBeenCalled();
+		// Once the marker expires, prices come back from the API.
+		store.delete(`${edge.key}.off`);
+		store.delete(edge.key);
+		expect(await loadPriceList(s, { now: 2_000, edge })).toEqual(list);
+	});
+
+	it('keeps the original fetch time when the shared copy fills an isolate', async () => {
+		const { cache, edge } = edgeCache();
+		await loadPriceList(service(list), { now: 0, edge });
+		resetPriceCache();
+		// A new isolate at 200 s takes the shared copy fetched at 0 s...
+		const s = service(list);
+		expect(await loadPriceList(s, { now: 200_000, edge })).toEqual(list);
+		expect(s.fetch).not.toHaveBeenCalled();
+		const matches = cache.match.mock.calls.length;
+		// ...and treats it as five minutes old at 301 s, not at 501 s: it refreshes now.
+		await loadPriceList(s, { now: 301_000, edge });
+		expect(cache.match.mock.calls.filter(([k]) => k === edge.key).length).toBeGreaterThan(
+			cache.match.mock.calls.slice(0, matches).filter(([k]) => k === edge.key).length
+		);
 	});
 
 	it('waits at most the cold budget, then finishes the refresh in the background', async () => {

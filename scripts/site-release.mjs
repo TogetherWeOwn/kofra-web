@@ -66,6 +66,12 @@ assert.ok(
 	})(),
 	'Invalid sign-up origin'
 );
+// Staging plan buttons must never send testers to the production console.
+assert.ok(
+	!(staging && signupLinks === 'true') ||
+		(process.env.KOFRA_SIGNUP_ORIGIN && signupOrigin !== 'https://console.kofra.app'),
+	'Staging sign-up links need KOFRA_SIGNUP_ORIGIN set to a console other than production'
+);
 const workerSecrets = {
 	...(rumToken && { KOFRA_WEB_ANALYTICS_TOKEN: rumToken }),
 	KOFRA_LEGAL_SETTINGS: legalSettings

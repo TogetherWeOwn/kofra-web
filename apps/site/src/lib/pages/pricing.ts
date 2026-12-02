@@ -1,5 +1,6 @@
 // Copy for the pricing page. The page template and its Markdown twin both read from here.
-import type { NavItem, Plan } from '@kofra/ui';
+import type { FaqItem, NavItem, Plan } from '@kofra/ui';
+import { FAQ_PRICING } from '#lib/content.js';
 import type { PriceList, PublicPlan } from '#lib/server/plans.js';
 
 export const PRICING = {
@@ -69,4 +70,22 @@ export function planCards(list: PriceList, cta: (plan: PublicPlan) => NavItem): 
 			features
 		};
 	});
+}
+
+const DOWNLOADS_Q = 'Do downloads or API requests cost extra?';
+
+/** The pricing questions with the download answer taken from the live price list. */
+export function livePricingFaq(list: PriceList, items: FaqItem[] = FAQ_PRICING): FaqItem[] {
+	const capacity = list.plans.some((p) => p.downloads_tb !== null);
+	const usage = list.plans.some((p) => p.downloads_tb === null);
+	const allowances = [
+		usage
+			? `usage-based plans include downloads up to ${list.download_multiple}× your stored data`
+			: '',
+		capacity ? 'capacity plans include the download allowance shown on the plan' : ''
+	]
+		.filter(Boolean)
+		.join(', and ');
+	const a = `API requests are never charged. Each month, ${allowances}. Extra downloads cost ${usd(list.extra_per_gb)} per GB.`;
+	return items.map((item) => (item.q === DOWNLOADS_Q ? { ...item, a } : item));
 }

@@ -4,7 +4,7 @@
 	import PageHead from '#lib/components/PageHead.svelte';
 	import { FAQ_PRICING, FOUNDING_BLOCKS, PRIMARY_CTA } from '#lib/content.js';
 	import { CALCULATOR } from '#lib/pages/calculator.js';
-	import { PRICING, planCards } from '#lib/pages/pricing.js';
+	import { PRICING, livePricingFaq, planCards } from '#lib/pages/pricing.js';
 
 	let { data } = $props();
 
@@ -58,7 +58,7 @@
 <section class="sec sec-alt" aria-labelledby="pfaq-h">
 	<div class="wrap faq-grid">
 		<div><h2 id="pfaq-h">{PRICING.faqHeading}</h2></div>
-		<FAQ items={FAQ_PRICING} />
+		<FAQ items={data.prices ? livePricingFaq(data.prices) : FAQ_PRICING} />
 	</div>
 </section>
 

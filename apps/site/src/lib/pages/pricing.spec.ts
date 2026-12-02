@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PriceList } from '#lib/server/plans.js';
-import { planCards, usd } from './pricing.js';
+import { FAQ_PRICING } from '#lib/content.js';
+import { livePricingFaq, planCards, usd } from './pricing.js';
 
 const list: PriceList = {
 	currency: 'usd',
@@ -94,5 +95,18 @@ describe('usd', () => {
 		expect(usd(0.01)).toBe('$0.01');
 		expect(usd(0.001)).toBe('$0.001');
 		expect(usd(0.0125)).toBe('$0.0125');
+	});
+});
+
+describe('livePricingFaq', () => {
+	it('answers the download question from the live price list', () => {
+		const faq = livePricingFaq(list);
+		const answer = faq.find((f) => f.q === 'Do downloads or API requests cost extra?')!.a;
+		expect(answer).toBe(
+			'API requests are never charged. Each month, usage-based plans include downloads up to 3× your stored data, and capacity plans include the download allowance shown on the plan. Extra downloads cost $0.01 per GB.'
+		);
+		expect(answer).not.toMatch(/will be published/);
+		expect(faq).toHaveLength(FAQ_PRICING.length);
+		expect(faq.filter((f, i) => f !== FAQ_PRICING[i])).toHaveLength(1);
 	});
 });
