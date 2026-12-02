@@ -1,4 +1,5 @@
 import type { Upstream } from './config.js';
+import { apiResponseReference } from './support-reference.js';
 
 export interface BillingState {
 	plan: string | null;
@@ -51,7 +52,10 @@ type ApiFetch = NonNullable<App.Locals['apiFetch']>;
 const maxWebhookBytes = 1024 * 1024;
 
 export class BillingError extends Error {
-	constructor(readonly status: number) {
+	constructor(
+		readonly status: number,
+		readonly requestId?: string
+	) {
 		super('Billing request failed.');
 	}
 }
@@ -59,7 +63,8 @@ export class BillingError extends Error {
 async function call<T>(fetch: ApiFetch, operation: string, init?: RequestInit): Promise<T> {
 	try {
 		const response = await fetch(path + operation, init);
-		if (!response.ok) throw new BillingError(response.status);
+		if (!response.ok)
+			throw new BillingError(response.status, apiResponseReference(response.headers));
 		return (await response.json()) as T;
 	} catch (err) {
 		if (err instanceof BillingError) throw err;

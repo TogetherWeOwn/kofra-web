@@ -6,6 +6,7 @@
 	import { resolve } from '$app/paths';
 	import { Button } from '@kofra/ui';
 	import ProblemNotice from './ProblemNotice.svelte';
+	import CopyField from './CopyField.svelte';
 	import type { ShownProblem } from '#lib/types.js';
 
 	let { form }: { form: { name?: string; problem?: ShownProblem } | null } = $props();
@@ -62,6 +63,7 @@
 				<p class="err" id="name-err">
 					<CircleAlert class="icon" aria-hidden="true" />{form.problem.message}
 				</p>
+				<CopyField value={form.problem.requestId} />
 			{/if}
 		</div>
 		<div class="actions">

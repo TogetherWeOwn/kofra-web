@@ -44,6 +44,20 @@ describe('live billing transport', () => {
 		const fetch = async () => Response.json({ url: 'https://checkout.stripe.com/test' });
 		await expect(openBilling(fetch, 'portal')).rejects.toMatchObject({ status: 502 });
 	});
+
+	it('keeps the failed billing response reference and omits it on a network failure', async () => {
+		const fetch = vi
+			.fn()
+			.mockResolvedValueOnce(
+				new Response(null, { status: 503, headers: { 'cf-ray': 'd1a291ca0074d12f-FRA' } })
+			)
+			.mockRejectedValueOnce(new Error('Network failed'));
+		await expect(getBilling(fetch)).rejects.toMatchObject({
+			status: 503,
+			requestId: 'd1a291ca0074d12f-FRA'
+		});
+		await expect(getBilling(fetch)).rejects.toMatchObject({ status: 503, requestId: undefined });
+	});
 });
 
 describe('Stripe webhook forwarding', () => {

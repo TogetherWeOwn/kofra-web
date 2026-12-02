@@ -1,4 +1,5 @@
 import type { RequestEvent } from '@sveltejs/kit';
+import { apiResponseReference } from '../support-reference.js';
 import type {
 	Passkey,
 	PasskeyAssertion,
@@ -19,7 +20,8 @@ export class AccountProblem extends Error {
 		public readonly status: number,
 		public readonly code: string,
 		public readonly detail: string,
-		public readonly retryAfter: string | null = null
+		public readonly retryAfter: string | null = null,
+		public readonly requestId?: string
 	) {
 		super(detail);
 	}
@@ -70,7 +72,8 @@ export class AccountClient {
 				response.status >= 400 && response.status <= 599 ? response.status : 503,
 				typeof problem?.code === 'string' ? problem.code : 'service_unavailable',
 				typeof problem?.detail === 'string' ? problem.detail : 'Try again in a minute.',
-				response.headers.get('Retry-After')
+				response.headers.get('Retry-After'),
+				response.ok ? undefined : apiResponseReference(response.headers)
 			);
 		}
 		return data as T;

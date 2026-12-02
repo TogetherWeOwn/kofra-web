@@ -1,4 +1,5 @@
 import { KofraError } from '@kofra/api';
+import { responseReference, supportReference } from './support-reference.js';
 import { error, type RequestEvent } from '@sveltejs/kit';
 
 export interface ApiToken {
@@ -105,9 +106,10 @@ export function liveTokensPort(apiFetch: NonNullable<App.Locals['apiFetch']>): T
 				hint: typeof p.hint === 'string' ? p.hint : '',
 				docs_url: typeof p.docs_url === 'string' ? p.docs_url : '',
 				request_id:
-					typeof p.request_id === 'string'
-						? p.request_id
-						: (r.headers.get('Kofra-Request-Id') ?? ''),
+					responseReference(r.headers) ??
+					supportReference(p.request_id) ??
+					supportReference(r.headers.get('Kofra-Request-Id')) ??
+					'',
 				retryable: p.retryable === true
 			});
 		}

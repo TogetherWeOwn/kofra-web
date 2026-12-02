@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import CopyField from '#lib/components/CopyField.svelte';
 </script>
 
 <svelte:head>
@@ -12,9 +13,7 @@
 	<h1>{page.status === 404 ? 'Page not found' : 'Something went wrong'}</h1>
 	<p>{page.status === 404 ? 'There is nothing at this address.' : page.error?.message}</p>
 	{#if page.error?.hint}<p class="muted">{page.error.hint}</p>{/if}
-	{#if page.error?.requestId}<p class="muted">
-			Request ID <code>{page.error.requestId}</code>
-		</p>{/if}
+	<CopyField value={page.error?.requestId} />
 	<p><a href={resolve('/(app)')}>Go to the overview</a></p>
 </main>
 

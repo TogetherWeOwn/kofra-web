@@ -11,6 +11,7 @@ import type { ConsoleConfig } from './config.js';
 import { demoCookieName, demoSetCookie, openDemo } from './demo.js';
 import { demoFiles, unavailableFiles } from './files.js';
 import { applyHeaders } from './headers.js';
+import { sdkErrorResponse } from './support-reference.js';
 import { DEMO_WORKSPACE, liveWorkspace } from './workspace.js';
 
 const publicPages = new Set(['/sign-in', '/signup', '/verify', '/reset', '/reset/new']);
@@ -225,7 +226,7 @@ export async function handleLive(
 			// Replace the SDK's static credential inside its transport, including each retry.
 			token: 'console',
 			baseUrl: 'https://api.kofra.app',
-			fetch: transport
+			fetch: async (input, init) => sdkErrorResponse(await transport(input, init))
 		});
 		locals.apiFetch = (apiPath, init) => transport(new URL(apiPath, 'https://api.kofra.app'), init);
 	} else {

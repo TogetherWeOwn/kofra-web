@@ -90,6 +90,33 @@ test('static assets and errors are not indexable either', async ({ page, request
 	expect(missing.headers()['x-robots-tag']).toContain('noindex');
 });
 
+test('an API error page shares a copyable support reference', async ({ context, page }) => {
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+	const missingBucket = await page.goto('/buckets/missing-bucket-for-support');
+	expect(missingBucket?.status()).toBe(404);
+	const reference = page.locator('main code');
+	await expect(reference).toHaveText(/^req_[a-z0-9_-]+$/i);
+	await page.locator('html[data-ready]').waitFor();
+	await page.getByRole('button', { name: 'Copy Support reference' }).click();
+	await expect
+		.poll(async () => page.evaluate(() => navigator.clipboard.readText()))
+		.toBe(await reference.innerText());
+
+	await page.goto('/this-path-does-not-exist');
+	await expect(page.getByText('Support reference')).toHaveCount(0);
+});
+
+test('a refused form shows the support reference alongside the error', async ({ page }) => {
+	await page.goto('/buckets?create');
+	await page.locator('html[data-ready]').waitFor();
+	await page.getByLabel('Bucket name').fill('projects');
+	await page.getByRole('button', { name: 'Create bucket' }).click();
+	const form = page.locator('form').filter({ has: page.getByLabel('Bucket name') });
+	await expect(form.getByLabel('Bucket name')).toHaveAttribute('aria-invalid', 'true');
+	await expect(form.locator('code').filter({ hasText: /^req_[a-z0-9_-]+$/i })).toBeVisible();
+	await expect(form.getByRole('button', { name: 'Copy Support reference' })).toBeVisible();
+});
+
 test('no customer-facing page names how storage works behind the scenes', async ({ page }) => {
 	// The full deny-list runs over the build in CI (scripts/forbidden-words.mjs); this checks
 	// the rendered text for the plain words a reviewer would look for first.

@@ -1,16 +1,23 @@
 <script lang="ts">
 	import CopyButton from './CopyButton.svelte';
 
-	let { label, value, id }: { label: string; value: string; id: string } = $props();
+	const generatedId = $props.id();
+	let {
+		label = 'Support reference',
+		value,
+		id = generatedId
+	}: { label?: string; value?: string; id?: string } = $props();
 </script>
 
-<div class="cf">
-	<span class="label" id="{id}-l">{label}</span>
-	<div class="row">
-		<code class="val" {id} aria-labelledby="{id}-l">{value}</code>
-		<CopyButton {value} label="Copy {label}" />
+{#if value}
+	<div class="cf">
+		<span class="label" id="{id}-l">{label}</span>
+		<div class="row">
+			<code class="val" {id} aria-labelledby="{id}-l">{value}</code>
+			<CopyButton {value} label="Copy {label}" />
+		</div>
 	</div>
-</div>
+{/if}
 
 <style>
 	.cf {
