@@ -3,10 +3,11 @@ import { loadProofReport, parseProofReport, PROOF_URL, resetProofCache } from '.
 
 // Test fixtures only: these figures are synthetic and never shown publicly.
 const NOW = Date.parse('2026-12-03T12:00:00Z');
+const at = (t: number) => () => t;
 const kofra = {
 	id: 'kofra',
 	checks: 1000,
-	availability_pct: 99.9,
+	failed_checks: 1,
 	upload_p50_ms: 100,
 	upload_p95_ms: 200,
 	download_p50_ms: 10,
@@ -16,7 +17,7 @@ const mail = { id: 'riaklo-mail', stored_bytes: 1_500_000_000, objects: 42 };
 const report = { generated_at: '2026-12-03T11:00:00Z', window_days: 30, systems: [mail, kofra] };
 const nulls = {
 	checks: null,
-	availability_pct: null,
+	failed_checks: null,
 	upload_p50_ms: null,
 	upload_p95_ms: null,
 	download_p50_ms: null,
@@ -70,8 +71,9 @@ describe('parseProofReport', () => {
 		['systems that are not a list', { systems: {} }],
 		['a duplicate system', { systems: [kofra, kofra] }],
 		['a malformed id', { systems: [{ ...kofra, id: 'Kofra!' }] }],
-		['availability over 100', { systems: [{ ...kofra, availability_pct: 100.1 }] }],
-		['availability without a sample size', { systems: [{ ...kofra, checks: null }] }],
+		['more failed checks than checks', { systems: [{ ...kofra, failed_checks: 1001 }] }],
+		['a fractional failed count', { systems: [{ ...kofra, failed_checks: 0.5 }] }],
+		['failed checks without a sample size', { systems: [{ ...kofra, checks: null }] }],
 		['zero checks', { systems: [{ ...kofra, checks: 0 }] }],
 		['a negative latency', { systems: [{ ...kofra, upload_p50_ms: -1 }] }],
 		['a latency as text', { systems: [{ ...kofra, download_p50_ms: '10' }] }],
@@ -92,25 +94,25 @@ describe('loadProofReport', () => {
 	beforeEach(() => resetProofCache());
 
 	it('shows nothing without the binding (switched off)', async () => {
-		expect(await loadProofReport(undefined, NOW)).toBeNull();
+		expect(await loadProofReport(undefined, at(NOW))).toBeNull();
 	});
 
 	it('reads the report through the binding and reuses it for five minutes', async () => {
 		const api = service(report);
-		expect((await loadProofReport(api, NOW))?.systems).toHaveLength(2);
-		expect(await loadProofReport(api, NOW + 4 * 60_000)).not.toBeNull();
+		expect((await loadProofReport(api, at(NOW)))?.systems).toHaveLength(2);
+		expect(await loadProofReport(api, at(NOW + 4 * 60_000))).not.toBeNull();
 		expect(api.fetch).toHaveBeenCalledTimes(1);
 	});
 
 	it('shows nothing for an error, a malformed body or an oversized body', async () => {
-		expect(await loadProofReport(service('oops', { status: 500 }), NOW)).toBeNull();
-		expect(await loadProofReport(service('{not json'), NOW)).toBeNull();
-		expect(await loadProofReport(service('x'.repeat(17 * 1024)), NOW)).toBeNull();
+		expect(await loadProofReport(service('oops', { status: 500 }), at(NOW))).toBeNull();
+		expect(await loadProofReport(service('{not json'), at(NOW))).toBeNull();
+		expect(await loadProofReport(service('x'.repeat(17 * 1024)), at(NOW))).toBeNull();
 	});
 
 	it('shows nothing when the API does not answer', async () => {
 		const api = { fetch: vi.fn(async () => Promise.reject(new Error('timeout'))) };
-		expect(await loadProofReport(api, NOW)).toBeNull();
+		expect(await loadProofReport(api, at(NOW))).toBeNull();
 	});
 
 	it.each([
@@ -121,22 +123,37 @@ describe('loadProofReport', () => {
 	])(
 		'shows nothing once a refresh fails with %s, even with a good report before',
 		async (_, api) => {
-			await loadProofReport(service(report), NOW);
-			expect(await loadProofReport(api(), NOW + 6 * 60_000)).toBeNull();
-			expect(await loadProofReport(service('oops', { status: 503 }), NOW + 7 * 60_000)).toBeNull();
+			await loadProofReport(service(report), at(NOW));
+			expect(await loadProofReport(api(), at(NOW + 6 * 60_000))).toBeNull();
+			expect(
+				await loadProofReport(service('oops', { status: 503 }), at(NOW + 7 * 60_000))
+			).toBeNull();
 		}
 	);
 
 	it('never reuses a report whose figures have passed 48 hours', async () => {
-		await loadProofReport(service({ ...report, generated_at: '2026-12-01T12:01:00Z' }), NOW);
+		await loadProofReport(service({ ...report, generated_at: '2026-12-01T12:01:00Z' }), at(NOW));
 		const failing = service('oops', { status: 503 });
-		expect(await loadProofReport(failing, NOW + 2 * 60_000)).toBeNull();
+		expect(await loadProofReport(failing, at(NOW + 2 * 60_000))).toBeNull();
 		expect(failing.fetch).toHaveBeenCalledTimes(1);
 	});
 
+	it('shows nothing when the figures turn 48 hours old while a refresh is running', async () => {
+		let t = NOW;
+		const api = {
+			fetch: vi.fn(async () => {
+				t = NOW + 2_000;
+				return new Response(JSON.stringify({ ...report, generated_at: '2026-12-01T12:00:01Z' }));
+			})
+		};
+		expect(await loadProofReport(api, () => t)).toBeNull();
+	});
+
 	it('forgets every copy when the API withdraws the figures (404)', async () => {
-		await loadProofReport(service(report), NOW);
-		expect(await loadProofReport(service('', { status: 404 }), NOW + 6 * 60_000)).toBeNull();
-		expect(await loadProofReport(service('oops', { status: 503 }), NOW + 7 * 60_000)).toBeNull();
+		await loadProofReport(service(report), at(NOW));
+		expect(await loadProofReport(service('', { status: 404 }), at(NOW + 6 * 60_000))).toBeNull();
+		expect(
+			await loadProofReport(service('oops', { status: 503 }), at(NOW + 7 * 60_000))
+		).toBeNull();
 	});
 });

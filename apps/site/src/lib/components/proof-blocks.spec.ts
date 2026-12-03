@@ -6,7 +6,7 @@ import ProofBlocks from './ProofBlocks.svelte';
 // Test fixtures only: these figures are synthetic and never shown publicly.
 const nulls: ProofMetrics = {
 	checks: null,
-	availability_pct: null,
+	failed_checks: null,
 	upload_p50_ms: null,
 	upload_p95_ms: null,
 	download_p50_ms: null,
@@ -23,7 +23,7 @@ describe('ProofBlocks', () => {
 					generatedAt: '2026-12-03T11:00:00Z',
 					windowDays: 30,
 					systems: [
-						{ ...nulls, id: 'kofra', checks: 1000, availability_pct: 99.9 },
+						{ ...nulls, id: 'kofra', checks: 1000, failed_checks: 1 },
 						{ ...nulls, id: 'riaklo-mail', objects: 42 }
 					]
 				}

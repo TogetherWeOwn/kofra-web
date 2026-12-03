@@ -27,8 +27,8 @@ export type ProofSystemId = (typeof proofSystems)[number]['id'];
 export interface ProofMetrics {
 	/** Requests or checks measured in the window. */
 	checks: number | null;
-	/** Share of checks that succeeded, 0 to 100. */
-	availability_pct: number | null;
+	/** Checks that failed, out of `checks`. Availability is worked out here, exactly. */
+	failed_checks: number | null;
 	upload_p50_ms: number | null;
 	upload_p95_ms: number | null;
 	/** Time to first byte. */
@@ -48,14 +48,15 @@ export interface ProofReport {
 const integer = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 
 /**
- * Cut, not rounded, to two decimals of the number as written, so 99.996% never reads as 100%
- * (and floating-point error cannot push it up). Values from 0.01 to 100 never print in
- * exponent form.
+ * The share of checks that succeeded, cut (not rounded) to two decimals in exact integer
+ * arithmetic, so it reads 100% only when no check failed.
  */
-export function formatPercent(pct: number): string {
-	const [whole, fraction = ''] = (pct < 0.01 ? '0' : String(pct)).split('.');
-	const kept = fraction.slice(0, 2).replace(/0+$/, '');
-	return `${whole}${kept ? `.${kept}` : ''}%`;
+export function formatAvailability(checks: number, failed: number): string {
+	const bp = (BigInt(checks - failed) * 10000n) / BigInt(checks);
+	const fraction = String(bp % 100n)
+		.padStart(2, '0')
+		.replace(/0+$/, '');
+	return `${bp / 100n}${fraction ? `.${fraction}` : ''}%`;
 }
 
 export const formatMs = (ms: number) => `${integer.format(Math.round(ms))} ms`;
@@ -78,8 +79,8 @@ export function formatBytes(bytes: number): string {
 /** The figures to show for a system, in order, skipping any that were not published. */
 export function proofRows(m: ProofMetrics): { label: string; value: string }[] {
 	const rows: { label: string; value: string }[] = [];
-	if (m.availability_pct !== null)
-		rows.push({ label: 'Availability', value: formatPercent(m.availability_pct) });
+	if (m.checks !== null && m.failed_checks !== null)
+		rows.push({ label: 'Availability', value: formatAvailability(m.checks, m.failed_checks) });
 	if (m.checks !== null) rows.push({ label: 'Measured requests', value: formatCount(m.checks) });
 	if (m.upload_p50_ms !== null)
 		rows.push({ label: 'Upload, median', value: formatMs(m.upload_p50_ms) });

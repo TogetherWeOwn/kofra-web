@@ -25,7 +25,7 @@ const MAX_MS = 10 * 60 * 1000;
 const known = new Set<string>(proofSystems.map((s) => s.id));
 const metricKeys = [
 	'checks',
-	'availability_pct',
+	'failed_checks',
 	'upload_p50_ms',
 	'upload_p95_ms',
 	'download_p50_ms',
@@ -38,7 +38,7 @@ const isCount = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0;
 const isMs = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= MAX_MS;
 const valid: Record<(typeof metricKeys)[number], (v: unknown) => boolean> = {
 	checks: (v) => isCount(v) && (v as number) > 0,
-	availability_pct: (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100,
+	failed_checks: isCount,
 	upload_p50_ms: isMs,
 	upload_p95_ms: isMs,
 	download_p50_ms: isMs,
@@ -57,7 +57,7 @@ function parseSystem(v: unknown): ({ id: string } & ProofMetrics) | null {
 		if (value !== null && !valid[key](value)) return null;
 		m[key] = value as number | null;
 	}
-	if (m.availability_pct !== null && m.checks === null) return null;
+	if (m.failed_checks !== null && (m.checks === null || m.failed_checks > m.checks)) return null;
 	if (m.upload_p50_ms !== null && m.upload_p95_ms !== null && m.upload_p95_ms < m.upload_p50_ms)
 		return null;
 	if (
@@ -155,18 +155,17 @@ async function refresh(service: PlansService, now: number): Promise<ProofReport 
  */
 export async function loadProofReport(
 	service: PlansService | undefined,
-	now = Date.now()
+	clock: () => number = Date.now
 ): Promise<ProofReport | null> {
 	if (!service) return null;
-	if (
-		cached &&
-		now - cached.at < FRESH_MS &&
-		now - Date.parse(cached.report.generatedAt) <= MAX_AGE_MS
-	)
-		return cached.report;
+	const now = clock();
+	const current = (r: ProofReport) => clock() - Date.parse(r.generatedAt) <= MAX_AGE_MS;
+	if (cached && now - cached.at < FRESH_MS && current(cached.report)) return cached.report;
 	cached = null;
 	const result = await (inflight ??= refresh(service, now).finally(() => {
 		inflight = null;
 	}));
-	return result === 'off' ? null : result;
+	// Checked again on the way out: the refresh may have been started (or joined) just before
+	// the figures turned 48 hours old.
+	return result === 'off' || result === null || !current(result) ? null : result;
 }

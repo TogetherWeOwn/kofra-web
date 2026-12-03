@@ -142,7 +142,7 @@ expects at most 16 KB of JSON:
 		{
 			"id": "kofra",
 			"checks": 1,
-			"availability_pct": 0,
+			"failed_checks": 0,
 			"upload_p50_ms": 0,
 			"upload_p95_ms": 0,
 			"download_p50_ms": 0,
@@ -154,10 +154,12 @@ expects at most 16 KB of JSON:
 ```
 
 `generated_at` is UTC to the second, `window_days` is 1 to 366, and `systems` lists up to 20
-entries with unique ids. Every figure is optional (missing or `null` hides it): `checks`, `objects`
-and `stored_bytes` are whole numbers (`checks` above zero), `availability_pct` is 0 to 100 and
-needs `checks`, and the latencies are milliseconds up to ten minutes, the 95th percentile no lower
-than the median (download latency is time to first byte). The site shows the ids `kofra`,
+entries with unique ids. Every figure is optional (missing or `null` hides it): `checks`,
+`failed_checks`, `objects` and `stored_bytes` are whole numbers from 0 to 9007199254740991
+(`checks` above zero; `failed_checks` needs `checks` and is no more than it), and the latencies are milliseconds up to ten minutes, the 95th percentile no lower
+than the median (download latency is time to first byte). The site works out availability from
+`checks` and `failed_checks` in integer arithmetic and cuts it to two decimals, so it reads 100%
+only when no check failed. The site shows the ids `kofra`,
 `riaklo-mail` and `riaklo-drive` and ignores others. Any malformed field, or figures over 48 hours
 old, hides the whole section. A good report is reused for five minutes (never past 48 hours). Any
 failed refresh, including a 404 (figures withdrawn), clears the site's copy, so the section stays
