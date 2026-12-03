@@ -109,6 +109,20 @@ export function parseProofReport(v: unknown, now = Date.now()): ProofReport | nu
 	return { generatedAt: o.generated_at, windowDays: o.window_days as number, systems: shown };
 }
 
+const countKeys = new Set(['checks', 'failed_checks', 'stored_bytes', 'objects']);
+
+/**
+ * JSON.parse, except that a count must be written as a plain whole number. JSON.parse rounds
+ * before the parser sees the value (`1e-324` becomes 0, `9007199254740990.9` a whole number), so
+ * the literal text is checked. Where the runtime gives no source text, counts fail closed.
+ */
+export function parseJson(text: string): unknown {
+	return JSON.parse(text, function (key, value, context?: { source?: string }) {
+		if (!countKeys.has(key) || typeof value !== 'number') return value;
+		return /^(?:0|[1-9]\d{0,15})$/.test(context?.source ?? '') ? value : NaN;
+	} as (this: unknown, key: string, value: unknown) => unknown);
+}
+
 let cached: { at: number; report: ProofReport } | null = null;
 let inflight: Promise<ProofReport | 'off' | null> | null = null;
 
@@ -139,7 +153,7 @@ async function refresh(service: PlansService, now: number): Promise<ProofReport 
 		}
 		const text = await readCapped(response, MAX_BYTES);
 		if (text === null) return null;
-		const report = parseProofReport(JSON.parse(text), now);
+		const report = parseProofReport(parseJson(text), now);
 		if (report) cached = { at: now, report };
 		return report;
 	} catch {

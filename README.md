@@ -159,8 +159,7 @@ entries with unique ids. Every figure is optional (missing or `null` hides it): 
 (`checks` above zero; `failed_checks` needs `checks` and is no more than it), and the latencies are milliseconds up to ten minutes, the 95th percentile no lower
 than the median (download latency is time to first byte). The site works out availability from
 `checks` and `failed_checks` in integer arithmetic and cuts it to two decimals, so it reads 100%
-only when no check failed. The site shows the ids `kofra`,
-`riaklo-mail` and `riaklo-drive` and ignores others. Any malformed field, or figures over 48 hours
+only when no check failed. Each id is 1 to 40 characters of `a-z`, `0-9` and `-`. The site shows the ids `kofra`, `riaklo-mail` and `riaklo-drive` and ignores other well-formed ids. Counts must be written as plain whole numbers (no decimal point or exponent). Any malformed field, or figures over 48 hours
 old, hides the whole section. A good report is reused for five minutes (never past 48 hours). Any
 failed refresh, including a 404 (figures withdrawn), clears the site's copy, so the section stays
 hidden until the API answers again.

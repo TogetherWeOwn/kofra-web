@@ -149,6 +149,28 @@ describe('loadProofReport', () => {
 		expect(await loadProofReport(api, () => t)).toBeNull();
 	});
 
+	it.each([
+		['a count rounded to zero by JSON', '"failed_checks": 1e-324'],
+		['a fractional count JSON rounds to whole', '"checks": 9007199254740990.9'],
+		['a count in exponent form', '"checks": 1e3'],
+		['a count written as a decimal', '"checks": 1000.0']
+	])('shows nothing for %s, sent as raw JSON', async (_, field) => {
+		const raw = JSON.stringify({ ...report, systems: [{ id: 'kofra', checks: 1000 }] }).replace(
+			'"checks":1000',
+			field.startsWith('"checks"') ? field : `"checks": 1000, ${field}`
+		);
+		expect(await loadProofReport(service(raw), at(NOW))).toBeNull();
+	});
+
+	it('accepts plain whole-number counts sent as raw JSON', async () => {
+		const raw =
+			'{"generated_at":"2026-12-03T11:00:00Z","window_days":30,"systems":[{"id":"kofra","checks":1000,"failed_checks":0}]}';
+		expect((await loadProofReport(service(raw), at(NOW)))?.systems[0]).toMatchObject({
+			checks: 1000,
+			failed_checks: 0
+		});
+	});
+
 	it('forgets every copy when the API withdraws the figures (404)', async () => {
 		await loadProofReport(service(report), at(NOW));
 		expect(await loadProofReport(service('', { status: 404 }), at(NOW + 6 * 60_000))).toBeNull();
