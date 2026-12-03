@@ -1,5 +1,6 @@
 <script lang="ts">
 	import PageHead from '#lib/components/PageHead.svelte';
+	import ProofBlocks from '#lib/components/ProofBlocks.svelte';
 	import { services, statusLabels } from '#lib/service-status.js';
 	import { pageTitle } from '#lib/site.js';
 	import type { PageProps } from './$types';
@@ -34,6 +35,10 @@
 			</div>
 		{/each}
 	</dl>
+
+	{#if data.proof}
+		<ProofBlocks report={data.proof} />
+	{/if}
 </div>
 
 <style>

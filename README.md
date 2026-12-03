@@ -125,6 +125,44 @@ all four states when a service changes or recovers. The page keeps the last manu
 visible until a newer one is published. If the setting is missing or invalid, it shows
 each service as unknown.
 
+Under the service states, `/status` can show "Built on Kofra": measured figures for Kofra itself
+and for Riaklo Mail (and Riaklo Drive, once it publishes figures). The figures come only from the
+API, through a `METRICS` service binding to the API Worker; the site holds the wording, never a
+number. The release does not add that binding yet, so the section stays hidden. Add it together
+with `KOFRA_STATUS_LIVE=true` once the API serves the endpoint below with real figures.
+
+The site sends `GET https://api.kofra.app/public/v1/proof` (`accept: application/json`) and
+expects at most 16 KB of JSON:
+
+```json
+{
+	"generated_at": "2026-12-03T11:00:00Z",
+	"window_days": 30,
+	"systems": [
+		{
+			"id": "kofra",
+			"checks": 0,
+			"availability_pct": 0,
+			"upload_p50_ms": 0,
+			"upload_p95_ms": 0,
+			"download_p50_ms": 0,
+			"download_p95_ms": 0
+		},
+		{ "id": "riaklo-mail", "stored_bytes": 0, "objects": 0 }
+	]
+}
+```
+
+`generated_at` is UTC to the second, `window_days` is 1 to 366, and `systems` lists up to 20
+entries with unique ids. Every figure is optional (missing or `null` hides it): `checks`, `objects`
+and `stored_bytes` are whole numbers (`checks` above zero), `availability_pct` is 0 to 100 and
+needs `checks`, and the latencies are milliseconds up to ten minutes, the 95th percentile no lower
+than the median (download latency is time to first byte). The site shows the ids `kofra`,
+`riaklo-mail` and `riaklo-drive` and ignores others. Any malformed field, or figures over 48 hours
+old, hides the whole section. A 404 means the figures are withdrawn and clears the site's copy;
+otherwise the site reuses a report for five minutes and, if the API then fails, keeps the last good
+one for up to an hour.
+
 ## Development
 
 Requires Node 24 (see `.node-version`) and pnpm 10 (`corepack enable` or install pnpm directly).

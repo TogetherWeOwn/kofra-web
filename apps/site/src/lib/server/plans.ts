@@ -132,7 +132,7 @@ export interface LoadOptions {
 }
 
 /** The body as text, or null past `max` bytes (the read stops there). */
-async function readCapped(response: Response, max: number): Promise<string | null> {
+export async function readCapped(response: Response, max: number): Promise<string | null> {
 	if (Number(response.headers.get('content-length') ?? '0') > max) {
 		await response.body?.cancel().catch(() => {});
 		return null;
