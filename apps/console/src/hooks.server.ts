@@ -3,7 +3,7 @@ import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
 import { copyright } from '../../../packages/billing-policy/seller.js';
 import { withWebAnalytics } from '../../../packages/web-analytics/beacon.js';
 import { recordRequest } from '../../../packages/worker-observability/request.js';
-import { config, webAnalyticsToken, workerErrors } from '#lib/server/env.js';
+import { config, webAnalyticsToken } from '#lib/server/env.js';
 import { makeHandle } from '#lib/server/handle.js';
 
 const consoleHandle = makeHandle(config);
@@ -13,7 +13,7 @@ const copyrightHtml = copyright
 	.replaceAll('>', '&gt;');
 
 export const handle: Handle = async (input) => {
-	const { request, route } = input.event;
+	const { request, platform, route } = input.event;
 	const started = Date.now();
 	let status = 500;
 	const resolve: typeof input.resolve = (event, options) =>
@@ -37,7 +37,7 @@ export const handle: Handle = async (input) => {
 		if (isHttpError(error) || isRedirect(error)) status = error.status;
 		throw error;
 	} finally {
-		recordRequest(request, workerErrors(), route?.id ?? 'unmatched', status, started);
+		recordRequest(request, platform?.env?.WORKER_ERRORS, route?.id ?? 'unmatched', status, started);
 	}
 };
 
