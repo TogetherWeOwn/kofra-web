@@ -141,7 +141,7 @@ expects at most 16 KB of JSON:
 	"systems": [
 		{
 			"id": "kofra",
-			"checks": 0,
+			"checks": 1,
 			"availability_pct": 0,
 			"upload_p50_ms": 0,
 			"upload_p95_ms": 0,
@@ -159,9 +159,9 @@ and `stored_bytes` are whole numbers (`checks` above zero), `availability_pct` i
 needs `checks`, and the latencies are milliseconds up to ten minutes, the 95th percentile no lower
 than the median (download latency is time to first byte). The site shows the ids `kofra`,
 `riaklo-mail` and `riaklo-drive` and ignores others. Any malformed field, or figures over 48 hours
-old, hides the whole section. A 404 means the figures are withdrawn and clears the site's copy;
-otherwise the site reuses a report for five minutes and, if the API then fails, keeps the last good
-one for up to an hour.
+old, hides the whole section. A good report is reused for five minutes (never past 48 hours). Any
+failed refresh, including a 404 (figures withdrawn), clears the site's copy, so the section stays
+hidden until the API answers again.
 
 ## Development
 

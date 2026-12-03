@@ -12,9 +12,8 @@ import { readCapped, type PlansService } from './plans.js';
 export const PROOF_URL = 'https://api.kofra.app/public/v1/proof';
 /** Longest the page waits for the API. */
 const TIMEOUT_MS = 1000;
-/** A report is reused for five minutes; after a failed refresh, for up to an hour. */
+/** A good report is reused for five minutes. */
 const FRESH_MS = 5 * 60 * 1000;
-const STALE_MS = 60 * 60 * 1000;
 /** Figures computed longer ago than this are not shown as current. */
 const MAX_AGE_MS = 48 * 60 * 60 * 1000;
 /** Clock skew allowed for a report dated slightly in the future. */
@@ -150,26 +149,24 @@ async function refresh(service: PlansService, now: number): Promise<ProofReport 
 
 /**
  * The current report, or null when the binding is missing (the release has not switched the
- * figures on), the API withdrew them (404), or it is slow, failing or malformed. A report is
- * reused for five minutes; after a failure, the last good one is kept for up to an hour, and
- * never once its figures are over 48 hours old.
+ * figures on), the API withdrew them (404), or it is slow, failing or malformed. A good report
+ * is reused for five minutes, never once its figures are over 48 hours old. Any failed refresh
+ * drops it: no figure is shown that the API did not just confirm.
  */
 export async function loadProofReport(
 	service: PlansService | undefined,
 	now = Date.now()
 ): Promise<ProofReport | null> {
 	if (!service) return null;
-	if (cached && now - cached.at < FRESH_MS) return cached.report;
+	if (
+		cached &&
+		now - cached.at < FRESH_MS &&
+		now - Date.parse(cached.report.generatedAt) <= MAX_AGE_MS
+	)
+		return cached.report;
+	cached = null;
 	const result = await (inflight ??= refresh(service, now).finally(() => {
 		inflight = null;
 	}));
-	if (result === 'off') return null;
-	if (result) return result;
-	if (
-		!cached ||
-		now - cached.at >= STALE_MS ||
-		now - Date.parse(cached.report.generatedAt) > MAX_AGE_MS
-	)
-		return null;
-	return cached.report;
+	return result === 'off' ? null : result;
 }

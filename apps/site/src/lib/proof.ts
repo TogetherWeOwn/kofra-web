@@ -47,9 +47,16 @@ export interface ProofReport {
 
 const integer = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 
-/** Rounded down, so 99.996% never reads as 100%. */
-export const formatPercent = (pct: number) =>
-	`${(Math.floor(pct * 100 + 1e-9) / 100).toFixed(2).replace(/\.?0+$/, '')}%`;
+/**
+ * Cut, not rounded, to two decimals of the number as written, so 99.996% never reads as 100%
+ * (and floating-point error cannot push it up). Values from 0.01 to 100 never print in
+ * exponent form.
+ */
+export function formatPercent(pct: number): string {
+	const [whole, fraction = ''] = (pct < 0.01 ? '0' : String(pct)).split('.');
+	const kept = fraction.slice(0, 2).replace(/0+$/, '');
+	return `${whole}${kept ? `.${kept}` : ''}%`;
+}
 
 export const formatMs = (ms: number) => `${integer.format(Math.round(ms))} ms`;
 

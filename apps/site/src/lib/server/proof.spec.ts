@@ -113,18 +113,25 @@ describe('loadProofReport', () => {
 		expect(await loadProofReport(api, NOW)).toBeNull();
 	});
 
-	it('keeps the last good report for up to an hour after a failed refresh', async () => {
-		await loadProofReport(service(report), NOW);
-		const failing = service('oops', { status: 503 });
-		expect(await loadProofReport(failing, NOW + 30 * 60_000)).not.toBeNull();
-		expect(await loadProofReport(failing, NOW + 61 * 60_000)).toBeNull();
-	});
+	it.each([
+		['an error', () => service('oops', { status: 503 })],
+		['a malformed body', () => service('{not json')],
+		['a report with no systems', () => service({ ...report, systems: [] })],
+		['no answer', () => ({ fetch: vi.fn(async () => Promise.reject(new Error('timeout'))) })]
+	])(
+		'shows nothing once a refresh fails with %s, even with a good report before',
+		async (_, api) => {
+			await loadProofReport(service(report), NOW);
+			expect(await loadProofReport(api(), NOW + 6 * 60_000)).toBeNull();
+			expect(await loadProofReport(service('oops', { status: 503 }), NOW + 7 * 60_000)).toBeNull();
+		}
+	);
 
-	it('drops the kept report once its figures are over 48 hours old', async () => {
-		await loadProofReport(service({ ...report, generated_at: '2026-12-01T12:30:00Z' }), NOW);
+	it('never reuses a report whose figures have passed 48 hours', async () => {
+		await loadProofReport(service({ ...report, generated_at: '2026-12-01T12:01:00Z' }), NOW);
 		const failing = service('oops', { status: 503 });
-		expect(await loadProofReport(failing, NOW + 6 * 60_000)).not.toBeNull();
-		expect(await loadProofReport(failing, NOW + 31 * 60_000)).toBeNull();
+		expect(await loadProofReport(failing, NOW + 2 * 60_000)).toBeNull();
+		expect(failing.fetch).toHaveBeenCalledTimes(1);
 	});
 
 	it('forgets every copy when the API withdraws the figures (404)', async () => {

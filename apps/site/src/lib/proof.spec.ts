@@ -4,6 +4,9 @@ import { formatBytes, formatPercent, proofRows, proofSystems } from './proof.js'
 describe('proof formatting', () => {
 	it('rounds availability down, so it never overstates', () => {
 		expect(formatPercent(99.996)).toBe('99.99%');
+		expect(formatPercent(99.999999999995)).toBe('99.99%');
+		expect(formatPercent(0.001)).toBe('0%');
+		expect(formatPercent(50.5)).toBe('50.5%');
 		expect(formatPercent(99.99)).toBe('99.99%');
 		expect(formatPercent(99.9)).toBe('99.9%');
 		expect(formatPercent(100)).toBe('100%');
