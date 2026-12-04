@@ -7,8 +7,7 @@ export function publicPrices(url: URL) {
 	if (env.PRICES_LIVE !== 'true') return null;
 	const cache = (globalThis as { caches?: { default?: EdgeCache } }).caches?.default;
 	return loadPriceList(env.PLANS, {
-		waitUntil: (promise) =>
-			(workers as { waitUntil?: (p: Promise<unknown>) => void }).waitUntil?.(promise),
+		waitUntil: workers.waitUntil,
 		...(cache && { edge: { cache, key: `${url.origin}/_plans/v1.json` } })
 	});
 }
