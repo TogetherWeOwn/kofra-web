@@ -4,7 +4,7 @@ import { AccountProblem } from '#lib/server/account/client.js';
 import { setSession } from '#lib/server/account/session.js';
 import { afterSignIn } from '#lib/server/account/start.js';
 import { publishedLegalVersion } from '#lib/server/env.js';
-import { isFixtureAddress, openSignup, planId, setPlan } from '#lib/server/self-serve.js';
+import { openSignup, planId, setPlan } from '#lib/server/self-serve.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -60,22 +60,21 @@ export const actions: Actions = {
 				{ ...passwordFields, invalid_email: 'email' }
 			);
 		}
-		if (selfServe) {
-			if (plan) setPlan(event.cookies, plan);
-			// An operator-invited test account is confirmed at creation and goes straight on to
-			// payment. Every other address goes to the confirmation page exactly as before,
-			// with no sign-in attempt, so the answer never shows whether it had an account.
-			if (isFixtureAddress(email)) {
-				let next: string | null;
-				try {
-					const answer = await client.loginPassword(email, password);
-					setSession(event.cookies, answer.session);
-					next = await afterSignIn(client, answer);
-				} catch {
-					next = null;
-				}
-				if (next) redirect(303, next);
+		if (selfServe && plan) setPlan(event.cookies, plan);
+		// An invite for exactly this address stands in for the confirmation link, so the account
+		// is confirmed at creation and goes straight on. Every other sign-up goes to the
+		// confirmation page with no sign-in attempt, so the answer never shows whether the address
+		// had an account; a sign-in that fails here (an existing account) ends the same way.
+		if (invite) {
+			let next: string | null;
+			try {
+				const answer = await client.loginPassword(email, password);
+				setSession(event.cookies, answer.session);
+				next = selfServe ? await afterSignIn(client, answer) : '/';
+			} catch {
+				next = null;
 			}
+			if (next) redirect(303, next);
 		}
 		redirect(303, `/verify?${new URLSearchParams({ sent: '1', email })}`);
 	}

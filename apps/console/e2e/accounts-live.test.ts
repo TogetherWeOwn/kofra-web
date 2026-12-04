@@ -128,7 +128,7 @@ async function signOut(page: Page) {
 	await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 }
 
-/** Invite, sign-up, the verification link and the first workspace: a signed-in owner. */
+/** Invite, sign-up and the first workspace: a signed-in owner. */
 async function newOwner(page: Page, local: string, name = 'New Customer') {
 	const email = addr(local);
 	await page.goto(`/signup?invite=${invite(email)}`);
@@ -136,14 +136,7 @@ async function newOwner(page: Page, local: string, name = 'New Customer') {
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password').fill(PW);
 	await page.getByRole('button', { name: 'Create account' }).click();
-	await expect(page.getByRole('heading', { name: 'Check your inbox' })).toBeVisible();
-	await page.goto(`/verify?token=${await mailed(email)}`);
-	await page.getByLabel('Password', { exact: true }).fill(PW);
-	await page.getByRole('button', { name: 'Confirm email address' }).click();
-	await expect(
-		page.getByText('Your email address is confirmed. Sign in to continue.')
-	).toBeVisible();
-	await login(page, email);
+	// The invite for exactly this address confirms it: signed in at once, no mail.
 	await expect(page.getByLabel('Workspace name')).toHaveValue(`${name.split(' ')[0]}'s workspace`);
 	await page.getByRole('button', { name: 'Create workspace' }).click();
 	await expect(page.getByRole('heading', { name: 'Protect your account' })).toBeVisible();
@@ -152,7 +145,7 @@ async function newOwner(page: Page, local: string, name = 'New Customer') {
 	return email;
 }
 
-test('invite, verification, workspace on the real service', async ({ page }) => {
+test('invite, sign-up, workspace on the real service', async ({ page }) => {
 	// An invite for another address, or none, is refused by the service.
 	await page.goto(`/signup?invite=${invite(addr('someone-else'))}`);
 	await page.getByLabel('Name').fill('Wrong Person');
@@ -166,10 +159,10 @@ test('invite, verification, workspace on the real service', async ({ page }) => 
 	await axe(page);
 	const cookie = (await page.context().cookies()).find((c) => c.name === '__Host-kofra_session');
 	expect(cookie).toMatchObject({ secure: true, httpOnly: true, sameSite: 'Lax', path: '/' });
-	// The verification link never signed anyone in, and it is spent.
+	// The invite stood in for the confirmation link: none was issued.
 	expect(
 		sql(
-			`SELECT count(*) AS n FROM account_email_tokens WHERE used_at IS NULL AND purpose = 'verify' AND email = '${addr('owner')}'`
+			`SELECT count(*) AS n FROM account_email_tokens WHERE purpose = 'verify' AND email = '${addr('owner')}'`
 		)[0]?.n
 	).toBe(0);
 });

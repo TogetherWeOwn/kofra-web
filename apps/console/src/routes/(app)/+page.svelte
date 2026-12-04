@@ -18,13 +18,18 @@
 
 <svelte:head>
 	<title>Overview: Kofra console</title>
+	<!-- Setting up waits on storage outside the page: reload until the workspace is ready. -->
+	{#if data.settingUp}<meta http-equiv="refresh" content="3" />{/if}
 	<meta name="description" content="Storage, uploads and downloads for your Kofra workspace." />
 </svelte:head>
 
 {#if data.settingUp}
 	<h1>Overview</h1>
-	<Notice tone="info">
-		<p>Your workspace is being set up. This usually takes under a minute.</p>
+	<Notice tone="info" live>
+		<p>
+			Your workspace is being set up. This usually takes a few seconds. The page continues on its
+			own.
+		</p>
 	</Notice>
 {:else if u && dl && data.account}
 	<div class="ph">

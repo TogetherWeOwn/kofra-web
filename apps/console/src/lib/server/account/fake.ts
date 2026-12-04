@@ -82,7 +82,14 @@ export function createFakeAccount(): Upstream {
 	const challenges = new Map<string, { flow: string; session?: Session; expires: number }>();
 	let inviteUsed = false;
 
-	function add(email: string, name: string, password: string, verified = false, totp = false) {
+	function add(
+		email: string,
+		name: string,
+		password: string,
+		verified = false,
+		totp = false,
+		workspace = verified
+	) {
 		const person: Person = {
 			user: {
 				id: id('usr_'),
@@ -98,7 +105,7 @@ export function createFakeAccount(): Upstream {
 			codes: [],
 			passkeys: [],
 			events: [],
-			workspaces: verified
+			workspaces: workspace
 				? [{ id: id('ws_'), name: `${name}'s workspace`, role: 'owner', state: 'active' }]
 				: []
 		};
@@ -250,7 +257,13 @@ export function createFakeAccount(): Upstream {
 				if (value('invite') !== 'inv-e2e' || address !== 'new@example.com' || inviteUsed)
 					return refuse('invite_invalid');
 				checkPassword(value('password'));
-				if (!people.has(address)) mail(add(address, value('name'), value('password')), 'verify');
+				// As the service: the invite for exactly this address confirms it, so nothing is
+				// mailed and the password signs in at once.
+				if (!people.has(address))
+					event(
+						add(address, value('name'), value('password'), true, false, false),
+						'email_verified'
+					);
 				inviteUsed = true;
 				return json({ state: 'verify_email' }, 202);
 			}

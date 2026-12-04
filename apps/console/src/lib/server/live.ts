@@ -100,6 +100,11 @@ export async function handleLive(
 		to.hostname = 'localhost';
 		return finish(new Response(null, { status: 307, headers: { location: to.href } }));
 	}
+	// The site and older links say /sign-up; the page is /signup. The query (an invite) is kept.
+	if (pathname === '/sign-up')
+		return finish(
+			new Response(null, { status: 308, headers: { location: `/signup${url.search}` } })
+		);
 
 	locals.mode = cfg.mode;
 	locals.billing = cfg.billing;
