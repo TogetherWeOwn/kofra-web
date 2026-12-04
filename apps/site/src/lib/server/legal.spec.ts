@@ -5,9 +5,9 @@ import { legalDiscovery, legalMarkdown } from '#lib/server/legal.js';
 
 vi.mock('#lib/server/legal-env.js', () => ({ legalConfig: () => null }));
 
-describe('unpublished legal responses', () => {
-	it('returns 404 for each direct and negotiated Markdown URL', async () => {
-		for (const slug of ['terms', 'privacy', 'dpa']) {
+describe('legal responses without publication settings', () => {
+	it('returns 404 for the terms and DPA at each direct and negotiated Markdown URL', async () => {
+		for (const slug of ['terms', 'dpa']) {
 			for (const extension of ['', '.md']) {
 				const url = new URL(`https://kofra.app/legal/${slug}${extension}`);
 				const request = new Request(url, { headers: { accept: 'text/markdown' } });
@@ -23,9 +23,32 @@ describe('unpublished legal responses', () => {
 		}
 	});
 
-	it('omits unpublished legal pages from the request-time discovery responses', async () => {
+	it('serves the website privacy notice at both Markdown URLs', async () => {
+		for (const extension of ['', '.md']) {
+			const url = new URL(`https://kofra.app/legal/privacy${extension}`);
+			const request = new Request(url, { headers: { accept: 'text/markdown' } });
+			const response = await legalMarkdown({
+				event: { request, url } as Parameters<Handle>[0]['event'],
+				resolve: () => {
+					throw new Error('Legal Markdown must be served before routing');
+				}
+			});
+			expect(response.status).toBe(200);
+			expect(response.headers.get('cache-control')).toBe('no-store');
+			const markdown = await response.text();
+			expect(markdown).toContain('# Kofra website privacy notice');
+			expect(markdown).toContain('Cloudflare Web Analytics');
+			expect(markdown).toContain('unsampled measurements for 7 days');
+			expect(markdown).not.toContain('Your files');
+		}
+	});
+
+	it('lists only the website privacy notice among legal pages in discovery', async () => {
 		for (const render of [sitemapXml, llmsTxt, llmsFullTxt]) {
-			expect(await legalDiscovery(render, 'text/plain').text()).not.toContain('/legal/');
+			const body = await legalDiscovery(render, 'text/plain').text();
+			expect(body).toContain('/legal/privacy');
+			expect(body).not.toContain('/legal/terms');
+			expect(body).not.toContain('/legal/dpa');
 		}
 	});
 });
