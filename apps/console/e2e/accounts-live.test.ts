@@ -65,13 +65,13 @@ test.afterAll(() => {
 	expect(sql(`SELECT count(*) AS n FROM account_users WHERE id IN ${mine}`)[0]?.n).toBe(0);
 });
 
-/** What the operator's invite script does: the hash in D1, the token to the person. */
+/** What the operator interface does for a customer invite: the hash in D1, the token to the person. */
 function invite(email: string): string {
 	const token = randomBytes(32).toString('base64url');
 	const hash = createHash('sha256').update(token).digest('hex');
 	const now = Date.now();
 	sql(
-		`INSERT INTO account_invites (id, token_hash, email_key, created_at, expires_at) VALUES ('inv_${randomBytes(8).toString('hex')}', X'${hash}', '${email.toLowerCase()}', ${now}, ${now + 86_400_000})`
+		`INSERT INTO account_invites (id, token_hash, email_key, created_at, expires_at) VALUES ('inv_conf_${randomBytes(8).toString('hex')}', X'${hash}', '${email.toLowerCase()}', ${now}, ${now + 86_400_000})`
 	);
 	return token;
 }
