@@ -87,6 +87,40 @@ test('the first bucket instructions link to account access and pricing', async (
 	expect(setup).toContain('[View pricing](https://kofra.app/pricing)');
 });
 
+test('pricing explains the first pay-as-you-go payment in HTML and Markdown', async ({
+	page,
+	request
+}) => {
+	await page.goto('/pricing');
+	const start = page.getByRole('region', { name: 'Start with pay-as-you-go' });
+	await expect(start.getByRole('link', { name: 'Get early access' })).toHaveAttribute(
+		'href',
+		'/early-access'
+	);
+	await expect(start.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
+		'href',
+		'https://console.kofra.app/sign-in'
+	);
+	await expect(start.getByRole('listitem')).toHaveText([
+		'Choose the pay-as-you-go plan during setup or under Billing in your workspace.',
+		'Review the monthly minimum in Kofra and the total due today in Stripe Checkout before you pay.',
+		'Return to Kofra and wait for payment confirmation before uploading.'
+	]);
+
+	const twin = await request.get('/pricing.md');
+	const negotiated = await request.get('/pricing', { headers: { Accept: 'text/markdown' } });
+	await expect(twin).toBeOK();
+	await expect(negotiated).toBeOK();
+	const markdown = await twin.text();
+	expect(await negotiated.text()).toBe(markdown);
+	expect(markdown).toContain('## Start with pay-as-you-go');
+	expect(markdown).toContain('[Get early access](https://kofra.app/early-access)');
+	expect(markdown).toContain('[Sign in](https://console.kofra.app/sign-in)');
+	expect(markdown).toContain(
+		'3. Return to Kofra and wait for payment confirmation before uploading.'
+	);
+});
+
 test('static assets are not indexable', async ({ page, request }) => {
 	await page.goto('/');
 	const src = await page
