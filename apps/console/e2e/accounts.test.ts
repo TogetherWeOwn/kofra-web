@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import smokePages from '../release-smoke-pages.json' with { type: 'json' };
 
 const existingPassword = 'correct horse battery staple';
 const owner = 'owner@example.com';
@@ -78,6 +79,12 @@ test('invite, verification and workspace setup', async ({ page }) => {
 	expect(cookie).toMatchObject({ secure: true, httpOnly: true, sameSite: 'Lax', path: '/' });
 	await page.getByRole('button', { name: 'Create workspace' }).click();
 	await expect(page.getByRole('heading', { name: 'Protect your account' })).toBeVisible();
+	// The release smoke signs in a new account at this same step and reads these pages.
+	for (const { path, marker } of smokePages) {
+		const response = await page.request.get(path, { maxRedirects: 0 });
+		expect(response.status(), path).toBe(200);
+		expect(await response.text(), path).toContain(marker);
+	}
 	await page.getByRole('link', { name: 'Not now' }).click();
 	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
 });
