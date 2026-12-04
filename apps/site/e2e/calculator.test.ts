@@ -11,10 +11,14 @@ test('compares monthly bills and refreshes estimates as usage changes', async ({
 	const aws = page.getByRole('row', { name: /AWS S3 Standard/ });
 	const wasabi = page.getByRole('row', { name: /Wasabi/ });
 	const b2 = page.getByRole('row', { name: /Backblaze B2/ });
+	const r2 = page.getByRole('row', { name: /Cloudflare R2/ });
+	const gcs = page.getByRole('row', { name: /Google Cloud Storage/ });
 	const kofra = page.getByRole('row', { name: /Kofra planned storage only/ });
 
 	await expect(aws).toContainText('US region');
 	await expect(b2).toContainText('$34.68');
+	await expect(r2).toContainText('$74.85');
+	await expect(gcs).toContainText('$192.79');
 	await expect(kofra).toContainText('$37.45');
 	await expect(page.getByText('It excludes the monthly minimum', { exact: false })).toBeVisible();
 	const markdown = await page.request.get('/calculator.md');
@@ -36,6 +40,35 @@ test('compares monthly bills and refreshes estimates as usage changes', async ({
 	await page.getByRole('main').getByRole('link', { name: 'Pricing', exact: true }).click();
 	await expect(page).toHaveURL(/\/pricing$/);
 	await expect(page.getByRole('heading', { name: 'Pricing', exact: true })).toBeVisible();
+});
+
+test('links each current provider to its prefilled migration guide', async ({ page }) => {
+	const provider = page.getByLabel('Current provider');
+	const guide = page.getByRole('link', { name: /Migration guide for/ });
+	for (const [value, name, slug, config] of [
+		['aws', 'AWS S3', 'aws-s3', 'provider = AWS'],
+		['b2', 'Backblaze B2', 'backblaze-b2', '.backblazeb2.com'],
+		['wasabi', 'Wasabi', 'wasabi', 'provider = Wasabi'],
+		['r2', 'Cloudflare R2', 'cloudflare-r2', 'provider = Cloudflare'],
+		['gcs', 'Google Cloud Storage', 'google-cloud-storage', 'type = google cloud storage']
+	] as const) {
+		await page.goto('/calculator');
+		await provider.selectOption(value);
+		await expect(page.locator('#savings-status')).toContainText(
+			'when a Kofra pay-as-you-go estimate is available'
+		);
+		await expect(guide).toHaveText(`Migration guide for ${name}`);
+		await guide.click();
+		await expect(page).toHaveURL(`/docs/migrate/${slug}`);
+		const code = page.getByRole('main').locator('code');
+		await expect(
+			code.filter({ hasText: '[migration-source]' }).filter({ hasText: config })
+		).toBeVisible();
+		await expect(code.filter({ hasText: 'rclone copy ' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'AWS CLI alternative' })).toHaveCount(
+			value === 'gcs' ? 0 : 1
+		);
+	}
 });
 
 test('generates and copies commands for the selected source and buckets', async ({

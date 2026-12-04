@@ -1,7 +1,11 @@
 <script lang="ts">
 	import { Button, Callout, CodeBlock, Link } from '@kofra/ui';
 	import calculatorScript from '#lib/calculator.js?url';
-	import { DESTINATION_BUCKET_PATTERN, SOURCE_BUCKET_PATTERN } from '#lib/calculator.js';
+	import {
+		DESTINATION_BUCKET_PATTERN,
+		savingsSummary,
+		SOURCE_BUCKET_PATTERN
+	} from '#lib/calculator.js';
 	import Blocks from '#lib/components/Blocks.svelte';
 	import Inline from '#lib/components/Inline.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
@@ -9,6 +13,7 @@
 	import {
 		BUCKET_FORMAT,
 		CALCULATOR,
+		COMPARISON_PROVIDERS,
 		DOWNLOAD_RANGE,
 		ESTIMATE_NOTES,
 		estimateRows,
@@ -21,12 +26,21 @@
 		STORAGE_RANGE,
 		USAGE
 	} from '#lib/pages/calculator.js';
+	import { MIGRATION_PROVIDERS, migrationPath } from '#lib/pages/migrate.js';
 	import { ESTIMATE_RATES, PLANNED_PAYG_PER_TB } from '#lib/pricing-config.js';
 
 	let { data } = $props();
+	const defaultProvider = MIGRATION_PROVIDERS[0];
 	const rows = $derived(
 		estimateRows(data.payg).filter(
 			(row) => row.provider !== 'kofra' || data.payg || !data.cataloguePublished
+		)
+	);
+	const initialSavings = $derived(
+		savingsSummary(
+			data.payg ? (rows.find((row) => row.provider === 'kofra')?.amount ?? null) : null,
+			rows.find((row) => row.provider === COMPARISON_PROVIDERS[defaultProvider.slug])?.amount ??
+				null
 		)
 	);
 	const kofraNote = $derived(
@@ -59,6 +73,19 @@
 					data-payg={JSON.stringify(data.payg)}
 					disabled
 				>
+					<div class="field">
+						<label for="current-provider">Current provider</label>
+						<select id="current-provider">
+							{#each MIGRATION_PROVIDERS as provider (provider.slug)}
+								<option
+									value={COMPARISON_PROVIDERS[provider.slug]}
+									data-guide={migrationPath(provider.slug)}
+								>
+									{provider.name}
+								</option>
+							{/each}
+						</select>
+					</div>
 					<div class="field">
 						<label for="storage-tb">Average storage (TB)</label>
 						<input
@@ -95,6 +122,12 @@
 					</div>
 				</fieldset>
 				<p class="hint status" id="usage-status" role="status"></p>
+				<p id="savings-status" role="status">{initialSavings}</p>
+				<p>
+					<Link id="calculator-migration-guide" href={migrationPath(defaultProvider.slug)}>
+						Migration guide for {defaultProvider.name}
+					</Link>
+				</p>
 				<noscript>
 					<p class="hint">Enable JavaScript to edit the example usage and bucket names.</p>
 				</noscript>

@@ -1,6 +1,7 @@
 import type { Block } from '#lib/blocks.js';
 import { estimateMonthly, formatCost, migrationCommands } from '#lib/calculator.js';
 import { PROFILE } from '#lib/content.js';
+import type { MigrationProvider } from '#lib/pages/migrate.js';
 import {
 	COMPARISON_PRICE_LABEL,
 	COMPETITOR_PRICES,
@@ -16,7 +17,7 @@ export const CALCULATOR = {
 	label: 'Storage cost calculator',
 	pricingLink: { label: 'Pricing', href: '/pricing' },
 	description:
-		'Compare Kofra storage costs with monthly estimates for AWS S3, Wasabi and Backblaze B2.',
+		'Compare monthly storage costs for Kofra, AWS S3, Backblaze B2, Wasabi, Cloudflare R2 and Google Cloud Storage.',
 	lead: 'Compare monthly storage and download costs, then get commands to copy your files to Kofra.',
 	priceNote: COMPARISON_PRICE_LABEL,
 	usageHeading: 'Your monthly usage',
@@ -39,6 +40,14 @@ export const PLANNED_ESTIMATE_NOTE =
 	'Kofra’s planned estimate uses the published storage rate. It excludes the monthly minimum and any download charges.';
 export const LIVE_ESTIMATE_NOTE =
 	'Kofra’s pay-as-you-go estimate applies the monthly storage minimum and bills extra downloads after the allowance based on your average storage.';
+
+export const COMPARISON_PROVIDERS = {
+	'aws-s3': 'aws',
+	'backblaze-b2': 'b2',
+	wasabi: 'wasabi',
+	'cloudflare-r2': 'r2',
+	'google-cloud-storage': 'gcs'
+} as const satisfies Record<MigrationProvider['slug'], keyof typeof COMPETITOR_PRICES>;
 
 export function paygRates(list: PriceList | null): PaygRates | null {
 	const plan = list?.plans.find(
@@ -75,15 +84,17 @@ export function estimateRows(payg: PaygRates | null) {
 			},
 			{ provider: 'aws', name: COMPETITOR_PRICES.aws.name, unavailable: 'Contact AWS' },
 			{ provider: 'wasabi', name: COMPETITOR_PRICES.wasabi.name, unavailable: 'Outside policy' },
-			{ provider: 'b2', name: COMPETITOR_PRICES.b2.name, unavailable: '' }
+			{ provider: 'b2', name: COMPETITOR_PRICES.b2.name, unavailable: '' },
+			{ provider: 'r2', name: COMPETITOR_PRICES.r2.name, unavailable: '' },
+			{ provider: 'gcs', name: COMPETITOR_PRICES.gcs.name, unavailable: '' }
 		] as const
 	).map((row) => {
 		const amount = estimate[row.provider];
-		return { ...row, cost: amount === null ? row.unavailable : formatCost(amount) };
+		return { ...row, amount, cost: amount === null ? row.unavailable : formatCost(amount) };
 	});
 }
 
-const { aws, wasabi, b2 } = COMPETITOR_PRICES;
+const { aws, wasabi, b2, r2, gcs } = COMPETITOR_PRICES;
 export const ESTIMATE_NOTES: Block[] = [
 	{
 		type: 'p',
@@ -94,7 +105,9 @@ export const ESTIMATE_NOTES: Block[] = [
 		items: [
 			`AWS S3 Standard (US region) uses US East (N. Virginia) storage rates and internet download tiers. The estimate assumes all ${aws.freeDownloadGB} GB of the shared monthly download allowance are available. AWS quotes downloads above 500 TB separately. [Pricing source](${aws.source}).`,
 			`Wasabi pay-as-you-go has a ${wasabi.minimumBillingTB} TB monthly minimum and a ${wasabi.minimumStorageDays}-day minimum storage duration. Downloads above active storage fall outside its free download policy. The comparison uses average storage as an estimate of active storage. [Pricing source](${wasabi.source}).`,
-			`Backblaze B2 includes the first ${b2.freeStorageGB} GB of storage and downloads up to ${b2.downloadMultiple}× average storage. [Pricing source](${b2.source}).`
+			`Backblaze B2 includes the first ${b2.freeStorageGB} GB of storage and downloads up to ${b2.downloadMultiple}× average storage. [Pricing source](${b2.source}).`,
+			`Cloudflare R2 Standard has free direct internet downloads. The estimate assumes all ${r2.freeStorageGB} GB-months of free storage are available and uses average storage as a proxy for the average of daily peaks. [Pricing source](${r2.source}), checked 2026-12-04.`,
+			`Google Cloud Storage uses Standard rates in Iowa and public internet downloads to North America. The estimate assumes all ${gcs.freeStorageGB} GiB-months of free storage and ${gcs.freeDownloadGB} GiB of free downloads are available. [Pricing source](${gcs.source}), checked 2026-12-04.`
 		]
 	}
 ];

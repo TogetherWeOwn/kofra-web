@@ -62,6 +62,25 @@ export const COMPETITOR_PRICES = {
 		freeStorageGB: 10,
 		downloadMultiple: 3,
 		extraPerGB: 0.01
+	},
+	r2: {
+		name: 'Cloudflare R2 Standard',
+		source: 'https://developers.cloudflare.com/r2/pricing/',
+		perGB: 0.015,
+		freeStorageGB: 10
+	},
+	gcs: {
+		name: 'Google Cloud Storage Standard (Iowa)',
+		source: 'https://cloud.google.com/storage/pricing',
+		decimalGBPerBillingGB: DECIMAL_GB_PER_GIB,
+		perBillingGB: 0.02,
+		freeStorageGB: 5,
+		freeDownloadGB: 100,
+		downloadTiers: [
+			{ upTo: 10 * GIB_PER_TIB, rate: 0.12 },
+			{ upTo: 150 * GIB_PER_TIB, rate: 0.11 },
+			{ rate: 0.08 }
+		]
 	}
 } as const;
 
