@@ -1,6 +1,7 @@
 // Markdown twins of the structured pages. Prose pages use
 // toMarkdown(blocks) directly. Everything reads the same content modules as the HTML templates.
 import { absolutise, toMarkdown, type Block } from '#lib/blocks.js';
+import { savingsSummary } from '#lib/calculator.js';
 import {
 	FAQ_DATA,
 	FAQ_GENERAL,
@@ -18,6 +19,7 @@ import { BENCHMARKS } from '#lib/pages/benchmarks.js';
 import {
 	BUCKET_FORMAT,
 	CALCULATOR,
+	DEFAULT_COMPARISON_PROVIDER,
 	DOWNLOAD_RANGE,
 	ESTIMATE_NOTES,
 	estimateRows,
@@ -104,6 +106,8 @@ export function calculatorMarkdown(): string {
 Example usage: ${USAGE.storage.initial} TB stored and ${USAGE.downloads.initial.toLocaleString('en-US')} GB downloaded per month.`,
 			`- Average storage: ${STORAGE_RANGE}
 - Downloads: ${DOWNLOAD_RANGE}`,
+			savingsSummary(null, null, DEFAULT_COMPARISON_PROVIDER.name),
+			`[${CALCULATOR.guideLink.label}](${link(CALCULATOR.guideLink.href)}) for ${DEFAULT_COMPARISON_PROVIDER.name}.`,
 			'## Estimated monthly costs',
 			table(
 				['Provider', 'Monthly cost'],

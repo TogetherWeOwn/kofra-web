@@ -1,7 +1,7 @@
 import type { Block } from '#lib/blocks.js';
 import { estimateMonthly, formatCost, migrationCommands } from '#lib/calculator.js';
 import { PROFILE } from '#lib/content.js';
-import type { MigrationProvider } from '#lib/pages/migrate.js';
+import { MIGRATION_PROVIDERS, migrationPath, type MigrationProvider } from '#lib/pages/migrate.js';
 import {
 	COMPARISON_PRICE_LABEL,
 	COMPETITOR_PRICES,
@@ -12,10 +12,16 @@ import {
 } from '#lib/pricing-config.js';
 import type { PriceList } from '#lib/server/plans.js';
 
+export const DEFAULT_COMPARISON_PROVIDER = MIGRATION_PROVIDERS[0];
+
 export const CALCULATOR = {
 	heading: 'S3 storage cost calculator',
 	label: 'Storage cost calculator',
 	pricingLink: { label: 'Pricing', href: '/pricing' },
+	guideLink: {
+		label: 'View migration guide',
+		href: migrationPath(DEFAULT_COMPARISON_PROVIDER.slug)
+	},
 	description:
 		'Compare monthly storage costs for Kofra, AWS S3, Backblaze B2, Wasabi, Cloudflare R2 and Google Cloud Storage.',
 	lead: 'Compare monthly storage and download costs, then get commands to copy your files to Kofra.',

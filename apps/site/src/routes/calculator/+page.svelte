@@ -14,6 +14,7 @@
 		BUCKET_FORMAT,
 		CALCULATOR,
 		COMPARISON_PROVIDERS,
+		DEFAULT_COMPARISON_PROVIDER,
 		DOWNLOAD_RANGE,
 		ESTIMATE_NOTES,
 		estimateRows,
@@ -30,7 +31,7 @@
 	import { ESTIMATE_RATES, PLANNED_PAYG_PER_TB } from '#lib/pricing-config.js';
 
 	let { data } = $props();
-	const defaultProvider = MIGRATION_PROVIDERS[0];
+	const defaultProvider = DEFAULT_COMPARISON_PROVIDER;
 	const rows = $derived(
 		estimateRows(data.payg).filter(
 			(row) => row.provider !== 'kofra' || data.payg || !data.cataloguePublished
@@ -124,8 +125,8 @@
 				</fieldset>
 				<p id="savings-status" role="status">{initialSavings}</p>
 				<p>
-					<Link id="calculator-migration-guide" href={migrationPath(defaultProvider.slug)}>
-						View migration guide
+					<Link id="calculator-migration-guide" href={CALCULATOR.guideLink.href}>
+						{CALCULATOR.guideLink.label}
 					</Link>
 				</p>
 				<noscript>
