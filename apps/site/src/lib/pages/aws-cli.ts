@@ -16,7 +16,7 @@ export const AWS_CLI_BLOCKS: Block[] = [
 	...EARLY_NOTE,
 	{
 		type: 'p',
-		text: 'For a file up to 1 TB, use the [large-file settings](#large-files) after creating the profile.'
+		text: 'For a file up to 1 TB, use the [large-file settings](/docs/aws-cli#large-files) after creating the profile.'
 	},
 	{ type: 'h2', text: 'Create the profile', id: 'profile' },
 	{
@@ -85,7 +85,7 @@ export const AWS_CLI_BLOCKS: Block[] = [
 	{ type: 'h2', text: 'Large files', id: 'large-files' },
 	{
 		type: 'p',
-		text: `Use the classic S3 transfer client with ${LARGE_UPLOAD.partMiB} MiB parts and ${LARGE_UPLOAD.concurrency} concurrent requests for a local file up to 1 TB. The multipart threshold is below Kofra’s ${PROFILE.maxRequestMiB} MiB single-PUT limit. Check your available storage quota before starting.`
+		text: `Use the classic S3 transfer client with ${LARGE_UPLOAD.partMiB} MiB parts and ${LARGE_UPLOAD.concurrency} concurrent requests for a local file up to 1 TB. The multipart threshold is below Kofra’s ${PROFILE.maxRequestMiB} MiB single-PUT limit. Check your available storage quota before starting. The commands below update the \`kofra\` profile for future uploads too.`
 	},
 	{
 		type: 'code',

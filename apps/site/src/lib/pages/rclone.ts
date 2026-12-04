@@ -28,7 +28,7 @@ export const RCLONE_BLOCKS: Block[] = [
 	...EARLY_NOTE,
 	{
 		type: 'p',
-		text: 'For a file up to 1 TB, use the [large-file command](#large-files) after creating the remote.'
+		text: 'For a file up to 1 TB, use the [large-file command](/docs/rclone#large-files) after creating the remote.'
 	},
 	{ type: 'h2', text: 'Create the remote', id: 'remote' },
 	{
@@ -133,7 +133,7 @@ export const RCLONE_BLOCKS: Block[] = [
 		rows: [
 			[
 				`Files above ${PROFILE.maxRequestMiB} MiB and below ${PROFILE.rcloneDefaultCutoffMiB} MiB fail to upload (\`EntityTooLarge\` or HTTP 413)`,
-				`Lower the remote’s \`upload_cutoff\` below the single-PUT limit, or use the [large-file command](#large-files).`
+				`Lower the remote’s \`upload_cutoff\` below the single-PUT limit, or use the [large-file command](/docs/rclone#large-files).`
 			],
 			[
 				'Uploads are slow whatever `--transfers` is',
