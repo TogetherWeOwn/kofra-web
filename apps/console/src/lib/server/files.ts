@@ -1,8 +1,7 @@
-// The file browser's operations, which the API contract does not cover yet: listing,
-// uploads, deletes and connecting a bucket. Each data source implements `FileStore`; pages
-// use only this interface, so the future API client replaces an implementation, not a page.
+// The file browser's operations. Each data source implements `FileStore`.
 import { error } from '@sveltejs/kit';
 import type { DemoApi } from '@kofra/api/demo';
+import { validPrefix } from '#lib/paths.js';
 import { DEMO_MAX_UPLOAD, demoFilePath } from './demo.js';
 
 export type ConsoleAccess = 'read' | 'read_write';
@@ -168,15 +167,60 @@ export function demoFiles(demo: DemoApi): FileStore {
 	};
 }
 
-/**
- * Live workspaces until the API serves files: every call answers 503, so file pages say the
- * files are not available yet instead of showing an empty bucket.
- */
+/** File operations are disabled in this workspace. */
 export function unavailableFiles(): FileStore {
 	const no = () => error(503, { message: 'Files are not available in this workspace yet.' });
 	return {
 		access: async () => no(),
 		list: async () => no(),
 		startUpload: async () => no()
+	};
+}
+
+/** A page from GET /v1/buckets/{bucket}/objects, which the vendored SDK predates. */
+interface LiveObjectPage {
+	data: { key: string; size_bytes: number; last_modified_at: string }[];
+	prefixes: string[];
+	next_cursor: string | null;
+}
+
+export function liveFiles(fetch: NonNullable<App.Locals['apiFetch']>): FileStore {
+	return {
+		...unavailableFiles(),
+		async access() {
+			return 'read';
+		},
+		async list(bucket, prefix, cursor) {
+			const query = new URLSearchParams({ delimiter: '/', limit: '200' });
+			if (prefix) query.set('prefix', prefix);
+			if (cursor !== undefined) query.set('cursor', cursor);
+			const response = await fetch(`/v1/buckets/${encodeURIComponent(bucket)}/objects?${query}`, {
+				redirect: 'manual'
+			});
+			if (!response.ok) {
+				if (response.status === 400)
+					throw new FileError(400, 'That folder or page link is not valid.');
+				if (response.status === 403 || response.status === 404)
+					throw new FileError(response.status, 'The console cannot open this bucket.');
+				throw new FileError(503, 'Files are temporarily unavailable. Try again in a minute.');
+			}
+			const page: LiveObjectPage = await response.json();
+			return {
+				folders: page.prefixes
+					.filter((folder) => folder.startsWith(prefix) && folder !== prefix && validPrefix(folder))
+					.map((folder) => ({ prefix: folder, name: folder.slice(prefix.length, -1) })),
+				files: page.data
+					.filter((file) => file.key.startsWith(prefix) && file.key !== prefix)
+					.map((file) => ({
+						key: file.key,
+						name: file.key.slice(prefix.length),
+						size: file.size_bytes,
+						type: '',
+						modified: file.last_modified_at,
+						etag: ''
+					})),
+				next: page.next_cursor
+			};
+		}
 	};
 }

@@ -28,7 +28,7 @@ declare global {
 			 * does not have yet (API tokens). `path` is an API path such as `/v1/tokens`.
 			 */
 			apiFetch?: (path: string, init?: RequestInit) => Promise<Response>;
-			/** Files in buckets: listing, uploads, deletes (not in the API contract yet). */
+			/** File operations supported by the current workspace. */
 			files: FileStore;
 			/** What this workspace's data source can show. */
 			workspace: WorkspaceInfo;
