@@ -61,10 +61,8 @@ export const actions: Actions = {
 			);
 		}
 		if (selfServe && plan) setPlan(event.cookies, plan);
-		// An invite for exactly this address stands in for the confirmation link, so the account
-		// is confirmed at creation and goes straight on. Every other sign-up goes to the
-		// confirmation page with no sign-in attempt, so the answer never shows whether the address
-		// had an account; a sign-in that fails here (an existing account) ends the same way.
+		// Confirming invites allow immediate sign-in. Older invites still need an email link,
+		// and confirmed invitees can retry sign-in if the account service is temporarily down.
 		if (invite) {
 			let next: string | null;
 			try {
@@ -75,6 +73,7 @@ export const actions: Actions = {
 				next = null;
 			}
 			if (next) redirect(303, next);
+			redirect(303, `/verify?${new URLSearchParams({ invited: '1', email })}`);
 		}
 		redirect(303, `/verify?${new URLSearchParams({ sent: '1', email })}`);
 	}

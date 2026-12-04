@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { Button } from '@kofra/ui';
@@ -14,21 +15,58 @@
 	const f = $derived(data.ws.features);
 	const u = $derived(data.usage);
 	const dl = $derived(u?.downloads);
+	let wasSettingUp = $state(false);
+
+	$effect(() => {
+		if (!data.settingUp) return;
+		wasSettingUp = true;
+		const until = Date.now() + 60_000;
+		const cancel = new AbortController();
+		let timer = setTimeout(checkSetup, 3000);
+
+		async function checkSetup() {
+			// A tab left open must not keep the session active indefinitely.
+			if (Date.now() >= until) return;
+			if (document.hidden) {
+				timer = setTimeout(checkSetup, 3000);
+				return;
+			}
+			const response = await fetch(resolve('/(app)/workspace-status'), {
+				redirect: 'manual',
+				signal: AbortSignal.any([cancel.signal, AbortSignal.timeout(3000)])
+			}).catch(() => undefined);
+			if (cancel.signal.aborted) return;
+			if (response?.status === 204) {
+				await invalidateAll().catch(() => undefined);
+				if (!cancel.signal.aborted) timer = setTimeout(checkSetup, 3000);
+				return;
+			}
+			// The status check can fail temporarily without replacing the Overview page.
+			if (!response || response.status === 202 || response.status >= 500)
+				timer = setTimeout(checkSetup, 3000);
+		}
+
+		return () => {
+			clearTimeout(timer);
+			cancel.abort();
+		};
+	});
 </script>
 
 <svelte:head>
 	<title>Overview: Kofra console</title>
-	<!-- Setting up waits on storage outside the page: reload until the workspace is ready. -->
-	{#if data.settingUp}<meta http-equiv="refresh" content="3" />{/if}
 	<meta name="description" content="Storage, uploads and downloads for your Kofra workspace." />
 </svelte:head>
 
+<p class="sr-only" role="status">
+	{wasSettingUp && !data.settingUp ? 'Your workspace is ready.' : ''}
+</p>
 {#if data.settingUp}
 	<h1>Overview</h1>
-	<Notice tone="info" live>
+	<Notice tone="info">
+		<p>Your workspace is being set up. This usually takes a few seconds.</p>
 		<p>
-			Your workspace is being set up. This usually takes a few seconds. The page continues on its
-			own.
+			<a href={resolve('/(app)')} data-sveltekit-reload>Check setup status</a>
 		</p>
 	</Notice>
 {:else if u && dl && data.account}
