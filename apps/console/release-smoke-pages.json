@@ -1,5 +1,8 @@
 [
 	{ "path": "/", "marker": ">Stored<" },
+	{ "path": "/welcome", "marker": ">Not now<" },
 	{ "path": "/buckets", "marker": ">All buckets<" },
+	{ "path": "/keys", "marker": "<h1>Access keys</h1>" },
+	{ "path": "/tokens", "marker": "<h1>API tokens</h1>" },
 	{ "path": "/account", "marker": "<h1>Account</h1>" }
 ]
