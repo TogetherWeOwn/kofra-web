@@ -87,3 +87,42 @@ test('generates and copies provider config and prefix-scoped commands', async ({
 		"rclone copy 'migration-source:old.bucket' 'kofra-migration:new-bucket'"
 	);
 });
+
+test('a pending clipboard write cannot overwrite a later copy', async ({ page }) => {
+	await page.goto('/docs/migrate');
+	await page.evaluate(() => {
+		let text = '';
+		let firstWrite = true;
+		Object.defineProperty(navigator, 'clipboard', {
+			value: {
+				async writeText(value: string) {
+					if (firstWrite) {
+						firstWrite = false;
+						await new Promise<void>((resolve) => {
+							window.addEventListener('finish-test-copy', () => resolve(), { once: true });
+						});
+					}
+					text = value;
+				},
+				readText: async () => text
+			}
+		});
+	});
+	await page.getByLabel('Source bucket').fill('old-bucket');
+	await page.getByLabel('Kofra bucket').fill('new-bucket');
+	await page.getByRole('button', { name: 'Generate commands' }).click();
+	await page.getByRole('button', { name: 'Copy config' }).click();
+
+	const copyCommands = page.getByRole('button', { name: 'Copy commands', exact: true });
+	await copyCommands.click();
+	await expect(page.getByText('A copy is in progress. Try again.')).toBeVisible();
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('');
+
+	await page.evaluate(() => window.dispatchEvent(new Event('finish-test-copy')));
+	await expect
+		.poll(() => page.evaluate(() => navigator.clipboard.readText()))
+		.toContain('[migration-source]');
+	await copyCommands.click();
+	await expect(page.getByText('Copied to clipboard.')).toBeVisible();
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('rclone copy');
+});

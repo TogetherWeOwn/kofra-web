@@ -6,6 +6,7 @@
 	import generatorScript from '#lib/migration.js?url';
 	import { BUCKET_FORMAT } from '#lib/pages/calculator.js';
 	import {
+		AWS_LOCAL_COPY_NOTICE,
 		KOFRA_CONFIG,
 		MIGRATION,
 		MIGRATION_BLOCKS,
@@ -119,8 +120,9 @@
 					create the <a href={resolve('/docs/aws-cli#profile')}>Kofra profile</a>. Replace any
 					source endpoint placeholders. Run the commands in a POSIX shell in a directory with room
 					for a full local copy. Use rclone if keys would collide or change on your local
-					filesystem. Follow the source guide to verify the copy before cutover.
+					filesystem. Use the rclone check in the source guide to verify the copy before cutover.
 				</p>
+				<p>{AWS_LOCAL_COPY_NOTICE}</p>
 				<h3 id="migration-aws-label">Copy with AWS CLI</h3>
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 				<pre tabindex="0" role="region" aria-labelledby="migration-aws-label"><code

@@ -15,6 +15,8 @@ const SOURCE_KEYS =
 const B2_ENDPOINT = 'https://s3.YOUR_B2_REGION.backblazeb2.com';
 const WASABI_ENDPOINT = 'https://YOUR_WASABI_ENDPOINT';
 const R2_ENDPOINT = 'https://YOUR_R2_ACCOUNT_ID.r2.cloudflarestorage.com';
+export const AWS_LOCAL_COPY_NOTICE =
+	'The local copy drops source object metadata and tags. If your application relies on them, use a workflow that preserves the required fields and verify them in Kofra before cutover.';
 const KOFRA_CONFIG = kofraRcloneConfig(
 	KOFRA_REMOTE,
 	'env_auth = false\naccess_key_id = YOUR_KOFRA_KEY_ID\nsecret_access_key = YOUR_KOFRA_SECRET'
@@ -180,6 +182,7 @@ function awsAlternative(provider: Extract<MigrationProvider, { aws: string }>): 
 			type: 'p',
 			text: `${provider.aws} Name the source profile \`${SOURCE_REMOTE}\`. Follow the [Kofra AWS CLI guide](/docs/aws-cli#profile) to create the destination profile called \`kofra\`. Run from a directory with room for a full local copy. Use rclone if any keys would collide or change when written to the local filesystem.`
 		},
+		{ type: 'p', text: AWS_LOCAL_COPY_NOTICE },
 		{
 			type: 'code',
 			lang: 'sh',

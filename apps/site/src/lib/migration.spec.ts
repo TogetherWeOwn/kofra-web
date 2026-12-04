@@ -29,7 +29,7 @@ describe('AWS CLI migration commands', () => {
 		expect(commands).toContain(
 			`aws s3 sync 's3://old-bucket/' "$staging_dir/" --profile migration-source --endpoint-url 'https://s3.example' &&`
 		);
-		expect(commands).toContain(
+		expect(commands.split('\n').at(-1)).toBe(
 			`aws s3 sync "$staging_dir/" 's3://new-bucket/' --profile kofra --no-follow-symlinks`
 		);
 	});

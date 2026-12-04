@@ -60,6 +60,7 @@ if (form) {
 	const status = /** @type {HTMLElement} */ (document.querySelector('#migration-feedback'));
 	const guide = /** @type {HTMLAnchorElement} */ (document.querySelector('#migration-guide'));
 	let revision = 0;
+	let copyPending = false;
 
 	form.addEventListener('input', () => {
 		prefix.setCustomValidity('');
@@ -103,14 +104,23 @@ if (form) {
 	async function copyOutput(target) {
 		const value = target?.textContent;
 		if (results.hidden || !value) return;
+		// Keep writes in order without deferring a later write past its user gesture.
+		if (copyPending) {
+			revision += 1;
+			status.textContent = 'A copy is in progress. Try again.';
+			return;
+		}
 		const started = revision;
 		status.textContent = '';
+		copyPending = true;
 		let message;
 		try {
 			await navigator.clipboard.writeText(value);
 			message = 'Copied to clipboard.';
 		} catch {
 			message = 'Select the text to copy it manually.';
+		} finally {
+			copyPending = false;
 		}
 		if (revision === started) status.textContent = message;
 	}
