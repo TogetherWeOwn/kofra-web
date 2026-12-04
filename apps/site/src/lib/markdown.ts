@@ -106,6 +106,7 @@ Example usage: ${USAGE.storage.initial} TB stored and ${USAGE.downloads.initial.
 				['Provider', 'Monthly bill'],
 				ESTIMATE_ROWS.map((row) => [row.name, row.cost])
 			),
+			`[${CALCULATOR.pricingLink.label}](${link(CALCULATOR.pricingLink.href)})`,
 			`[${SWITCH_TO_KOFRA.label}](${link(SWITCH_TO_KOFRA.href)})`,
 			'## How the estimates work',
 			toMarkdown(ESTIMATE_NOTES, O),
