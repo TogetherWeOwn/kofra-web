@@ -7,6 +7,7 @@
 	import { BUCKET_FORMAT } from '#lib/pages/calculator.js';
 	import {
 		AWS_LOCAL_COPY_NOTICE,
+		AWS_MIGRATION_VERSION_NOTICE,
 		KOFRA_CONFIG,
 		MIGRATION,
 		MIGRATION_BLOCKS,
@@ -115,6 +116,7 @@
 			<button type="button" command="--copy" commandfor="migration-script">Copy commands</button>
 			<details id="migration-aws-output" hidden>
 				<summary>AWS CLI alternative</summary>
+				<p>{AWS_MIGRATION_VERSION_NOTICE}</p>
 				<p>
 					Set up the <code>migration-source</code> profile as described in the source guide and
 					create the <a href={resolve('/docs/aws-cli#profile')}>Kofra profile</a>. Replace any

@@ -27,7 +27,7 @@ describe('AWS CLI migration commands', () => {
 	it('uses separate profiles and places the endpoint override on the download only', () => {
 		const commands = awsMigrationCommands('old-bucket', 'new-bucket', '', 'https://s3.example');
 		expect(commands).toContain(
-			`aws s3 sync 's3://old-bucket/' "$staging_dir/" --profile migration-source --endpoint-url 'https://s3.example' &&`
+			`aws s3 sync 's3://old-bucket/' "$staging_dir/" --profile migration-source --endpoint-url 'https://s3.example' --no-follow-symlinks &&`
 		);
 		expect(commands.split('\n').at(-1)).toBe(
 			`aws s3 sync "$staging_dir/" 's3://new-bucket/' --profile kofra --no-follow-symlinks`
@@ -39,5 +39,11 @@ describe('AWS CLI migration commands', () => {
 		expect(commands).toContain(`'s3://old-bucket/team'"'"'s $(archive)/'`);
 		expect(commands).toContain(`'s3://new-bucket/team'"'"'s $(archive)/'`);
 		expect(commands).not.toContain('--endpoint-url');
+	});
+
+	it('preserves URI punctuation as part of the S3 folder prefix', () => {
+		const commands = awsMigrationCommands('old-bucket', 'archive-bucket', '/reports?year=2025', '');
+		expect(commands).toContain("'s3://old-bucket/reports?year=2025/'");
+		expect(commands).toContain("'s3://archive-bucket/reports?year=2025/'");
 	});
 });

@@ -86,6 +86,13 @@ test('generates and copies provider config and prefix-scoped commands', async ({
 	await expect(commands).toContainText(
 		"rclone copy 'migration-source:old.bucket' 'kofra-migration:new-bucket'"
 	);
+
+	await provider.selectOption('aws-s3');
+	await page.getByLabel('Kofra bucket').fill('archive-bucket');
+	await prefix.fill('reports?year=2025');
+	await generate.click();
+	await expect(awsCommands).toContainText("'s3://old.bucket/reports?year=2025/'");
+	await expect(awsCommands).toContainText("'s3://archive-bucket/reports?year=2025/'");
 });
 
 test('a pending clipboard write cannot overwrite a later copy', async ({ page }) => {

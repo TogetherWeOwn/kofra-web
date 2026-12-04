@@ -3,6 +3,9 @@
 
 export const SOURCE_REMOTE = 'migration-source';
 export const KOFRA_REMOTE = 'kofra-migration';
+const AWS_CLI_MIN_MINOR = 37;
+const AWS_CLI_MIN_PATCH = 7;
+export const AWS_CLI_MIN_VERSION = `2.${AWS_CLI_MIN_MINOR}.${AWS_CLI_MIN_PATCH}`;
 
 /** @param {string} prefix */
 export function migrationPrefix(prefix) {
@@ -33,9 +36,15 @@ export function awsMigrationCommands(source, destination, path, endpoint) {
 	const to = shellQuote(`s3://${destination}${path}/`);
 	const endpointOption = endpoint ? ` --endpoint-url ${shellQuote(endpoint)}` : '';
 	return [
+		'aws_version="$(aws --version 2>&1)" &&',
+		`printf '%s\\n' "$aws_version" | awk -F '[/. ]' '`,
+		'  NR == 1 && $1 == "aws-cli" && $2 == 2 && $3 ~ /^[0-9]+$/ && $4 ~ /^[0-9]+$/ &&',
+		`    ($3 > ${AWS_CLI_MIN_MINOR} || ($3 == ${AWS_CLI_MIN_MINOR} && $4 >= ${AWS_CLI_MIN_PATCH})) { supported = 1 }`,
+		`  END { if (!supported) { print "Use AWS CLI ${AWS_CLI_MIN_VERSION} or newer in the v2 series."; exit 1 } }`,
+		"' >&2 &&",
 		'staging_dir="$(mktemp -d ./kofra-migration.XXXXXXXX)" &&',
 		'printf "Local copy: %s\\n" "$staging_dir" &&',
-		`aws s3 sync ${from} "$staging_dir/" --profile ${SOURCE_REMOTE}${endpointOption} &&`,
+		`aws s3 sync ${from} "$staging_dir/" --profile ${SOURCE_REMOTE}${endpointOption} --no-follow-symlinks &&`,
 		`aws s3 sync "$staging_dir/" ${to} --profile kofra --no-follow-symlinks`
 	].join('\n');
 }
