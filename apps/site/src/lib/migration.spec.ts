@@ -13,12 +13,18 @@ describe('migration prefix', () => {
 	);
 
 	it('keeps shell syntax inside literal arguments', () => {
-		const { copy, check } = migrationCommands('old-bucket', 'new-bucket', "/team's $(archive)", 16);
+		const { preview, copy, check } = migrationCommands(
+			'old-bucket',
+			'new-bucket',
+			"/team's $(archive)",
+			16
+		);
 		for (const command of [copy, check]) {
 			expect(command).toContain(`'migration-source:old-bucket/team'"'"'s $(archive)'`);
 			expect(command).toContain(`'kofra-migration:new-bucket/team'"'"'s $(archive)'`);
 		}
 		expect(copy).toContain('--checksum --transfers 16');
+		expect(preview).toBe(`${copy} --dry-run`);
 		expect(check).toMatch(/^rclone check .* --one-way$/);
 	});
 });
