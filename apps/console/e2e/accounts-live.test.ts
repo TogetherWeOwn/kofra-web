@@ -202,11 +202,22 @@ test('Overview retries workspace status without reloading or moving focus', asyn
 		'This test controls provisioning state in the isolated local database.'
 	);
 	const email = await newOwner(page, 'setup-status');
+	const create = page.getByRole('form', { name: 'Create your first bucket' });
+	const csrf = await create.locator('input[name="_csrf"]').inputValue();
 	const workspace = `(SELECT workspace_id FROM api_members WHERE user_id = ${userOf(email)})`;
 	sql(
 		`UPDATE api_workspaces SET state = 'setting_up' WHERE id = ${workspace};
 		 INSERT OR REPLACE INTO account_provisioning (workspace_id, tried_at)
 		 VALUES (${workspace}, ${Date.now()})`
+	);
+	const createWhileSettingUp = await page.request.post('/?/create', {
+		form: { name: 'first-bucket', _csrf: csrf },
+		headers: { Origin: new URL(page.url()).origin },
+		maxRedirects: 0
+	});
+	expect(createWhileSettingUp.status()).toBe(303);
+	expect(new URL(createWhileSettingUp.headers().location!, page.url()).href).toBe(
+		new URL('/', page.url()).href
 	);
 	let checks = 0;
 	const unavailable = page.waitForResponse('**/workspace-status');
@@ -229,7 +240,7 @@ test('Overview retries workspace status without reloading or moving focus', asyn
 		`UPDATE api_workspaces SET state = 'active', tenant_id = 'tenant_setup_status' WHERE id = ${workspace}`
 	);
 	await expect(page.getByText('Your workspace is ready.')).toHaveCount(1);
-	await expect(page.getByRole('form', { name: 'Create your first bucket' })).toBeVisible();
+	await expect(create).toBeVisible();
 	await expect(accountLink).toBeFocused();
 });
 

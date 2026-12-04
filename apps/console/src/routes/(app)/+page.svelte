@@ -16,7 +16,7 @@
 	const f = $derived(data.ws.features);
 	const u = $derived(data.usage);
 	const dl = $derived(u?.downloads);
-	const showCreate = $derived(form?.problem || (data.bucketCount === 0 && !data.moreBuckets));
+	const firstBucket = $derived(data.bucketCount === 0 && !data.moreBuckets);
 	let wasSettingUp = $state(false);
 
 	$effect(() => {
@@ -81,7 +81,7 @@
 			</p>
 		</div>
 		<div class="ph-act">
-			{#if !showCreate}
+			{#if !firstBucket && !form?.problem}
 				<Button href={resolve('/(app)/buckets?create')}>
 					<Plus aria-hidden="true" />Create bucket
 				</Button>
@@ -91,7 +91,7 @@
 			</Button>
 		</div>
 	</div>
-	{#if showCreate}<CreateBucketForm {form} firstBucket />{/if}
+	{#if firstBucket || form?.problem}<CreateBucketForm {form} {firstBucket} />{/if}
 
 	<ul class="tiles">
 		<UsageTile
