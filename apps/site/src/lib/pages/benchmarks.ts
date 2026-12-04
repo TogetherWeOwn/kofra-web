@@ -45,5 +45,9 @@ export const BENCHMARKS_BLOCKS: Block[] = [
 	{
 		type: 'p',
 		text: 'On a cache miss, Kofra reads from long-term storage and verifies the data as it rebuilds the cache. See [how Kofra protects your data](/security).'
+	},
+	{
+		type: 'p',
+		text: 'Compare pay-as-you-go and prepaid storage on the [Pricing](/pricing) page.'
 	}
 ];

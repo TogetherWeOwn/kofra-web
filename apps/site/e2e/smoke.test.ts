@@ -34,6 +34,30 @@ test('the site footer links to the Built on Kofra benchmarks', async ({ page }) 
 	await expect(page.getByRole('heading', { name: 'Riaklo Mail' })).toBeVisible();
 });
 
+test('benchmarks and pricing link to each other in page content and Markdown', async ({
+	page,
+	request
+}) => {
+	await page.goto('/benchmarks');
+	const main = page.getByRole('main');
+	await main.getByRole('link', { name: 'Pricing', exact: true }).click();
+	await expect(page).toHaveURL('/pricing');
+	await expect(main.getByRole('link', { name: 'Get early access' })).toHaveAttribute(
+		'href',
+		'/early-access'
+	);
+	await main.getByRole('link', { name: 'Benchmarks', exact: true }).click();
+	await expect(page).toHaveURL('/benchmarks');
+	await expect(main.getByRole('heading', { name: 'Built on Kofra' })).toBeVisible();
+
+	const benchmarks = await request.get('/benchmarks.md');
+	const pricing = await request.get('/pricing.md');
+	await expect(benchmarks).toBeOK();
+	await expect(pricing).toBeOK();
+	expect(await benchmarks.text()).toContain('[Pricing](https://kofra.app/pricing)');
+	expect(await pricing.text()).toContain('[Benchmarks](https://kofra.app/benchmarks)');
+});
+
 test('static assets are not indexable', async ({ page, request }) => {
 	await page.goto('/');
 	const src = await page
