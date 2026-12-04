@@ -27,7 +27,7 @@ const KOFRA_CONFIG = kofraRcloneConfig(
 export const MIGRATION = {
 	heading: SWITCH_TO_KOFRA.label,
 	description:
-		'Copy object storage to Kofra from AWS S3, Backblaze B2, Wasabi, Cloudflare R2 or Google Cloud Storage. Generate rclone or AWS CLI commands, verify the copy and plan your cutover.',
+		'Migrate to Kofra from AWS S3, Backblaze B2, Wasabi, Cloudflare R2 or Google Cloud Storage. Generate rclone or AWS CLI commands and verify the copy.',
 	lead: 'Copy your objects to Kofra, check the destination, then switch your applications over.'
 };
 
