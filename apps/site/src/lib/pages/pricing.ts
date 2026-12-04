@@ -51,7 +51,7 @@ export const PAYG_START_BLOCKS: Block[] = [
 	{
 		type: 'ol',
 		items: [
-			'Choose the pay-as-you-go plan during setup or under **Billing** in your workspace.',
+			'Choose a pay-as-you-go plan during setup or under **Billing** in your workspace.',
 			'Review the monthly minimum in Kofra and the total due today in Stripe Checkout before you pay.',
 			'Return to Kofra and wait for payment confirmation before uploading.'
 		]

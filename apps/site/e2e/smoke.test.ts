@@ -102,7 +102,7 @@ test('pricing explains the first pay-as-you-go payment in HTML and Markdown', as
 		'https://console.kofra.app/sign-in'
 	);
 	await expect(start.getByRole('listitem')).toHaveText([
-		'Choose the pay-as-you-go plan during setup or under Billing in your workspace.',
+		'Choose a pay-as-you-go plan during setup or under Billing in your workspace.',
 		'Review the monthly minimum in Kofra and the total due today in Stripe Checkout before you pay.',
 		'Return to Kofra and wait for payment confirmation before uploading.'
 	]);
