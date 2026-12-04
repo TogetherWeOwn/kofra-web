@@ -4,6 +4,7 @@ import {
 	type LegalConfig
 } from '../../../../../packages/billing-policy/legal-config.js';
 import billingTerms from '../../../../../packages/billing-policy/terms.json';
+import seller from '../../../../../packages/billing-policy/seller-defaults.json';
 
 const BILLING_BLOCKS: Block[] = [
 	{ type: 'h3', id: 'billing', text: 'Billing Terms' },
@@ -160,6 +161,39 @@ export const PRIVACY = {
 	description: 'How Kofra processes personal data and how you can exercise your rights.'
 };
 
+const WEB_ANALYTICS_RETENTION =
+	'Cloudflare keeps unsampled measurements for 7 days and makes aggregated data available for up to 6 months.';
+
+const WEB_ANALYTICS_BLOCKS: Block[] = [
+	{
+		type: 'p',
+		text: 'When Cloudflare Web Analytics (Real User Monitoring) is enabled on the Kofra website and console, including signed-in pages, a script in your browser measures visits, page load speed, responsiveness and layout stability. We use these measurements to see how the site is used, find performance problems and improve the site.'
+	},
+	{
+		type: 'p',
+		text: 'Cloudflare receives the page address and referring page, when available, along with performance timings, browser, operating system, device type and country. Reports can include details about which page elements were slow or shifted during loading. Web Analytics does not log query strings.'
+	},
+	{
+		type: 'p',
+		text: `Cloudflare Web Analytics uses no cookies or browser storage, does not store your IP address in Web Analytics and does not track you across websites. ${WEB_ANALYTICS_RETENTION}`
+	}
+];
+
+const WEBSITE_PRIVACY_NOTICE = {
+	slug: 'privacy',
+	heading: 'Kofra website privacy notice',
+	lead: 'This notice describes how Kofra measures visits and performance on its website and console.',
+	description: 'How Kofra uses Cloudflare Web Analytics to measure website visits and performance.',
+	updated: '2026-12-04',
+	blocks: [
+		...WEB_ANALYTICS_BLOCKS,
+		{
+			type: 'p',
+			text: `For privacy questions about website measurement, contact ${seller.SELLER_LEGAL_NAME} at [${seller.SUPPORT_EMAIL}](mailto:${seller.SUPPORT_EMAIL}).`
+		}
+	] satisfies Block[]
+} as const;
+
 export const PRIVACY_BLOCKS: Block[] = [
 	{
 		type: 'h2',
@@ -192,7 +226,6 @@ export const PRIVACY_BLOCKS: Block[] = [
 			'**Usage:** how much you store, how many requests you make and how much you download each day, per workspace and bucket. We use this to bill you and run the service.',
 			'**Security records:** sign-ins, failed sign-ins, password, passkey and key changes, and administrative actions, with the IP address and browser (user agent) involved.',
 			'**Service logs:** for each request to our website, console and storage API: the address or operation, response, timings, the Cloudflare data center, browser and device details, error details and a request reference code. For storage API requests, bucket names appear only in a hashed form. These logs never contain passwords, secret keys, signed-link signatures or file contents.',
-			'**Website measurement:** Cloudflare adds a small cookieless script to every page of kofra.app and the console to measure speed and errors. It sets no cookies, does not store your IP address and does not track you across other sites.',
 			'**Messages:** what you send us by email or support, and the service emails we send you (receipts, renewal and deletion warnings, security alerts).',
 			'**Early access list** (only if open): your email address and your consent, until you leave the list.'
 		]
@@ -205,6 +238,8 @@ export const PRIVACY_BLOCKS: Block[] = [
 		type: 'p',
 		text: 'We do not use advertising trackers or sell or "share" personal data for advertising. The website sets no cookies; the console uses only the cookies needed to keep you signed in and secure. Your light/dark theme choice stays in your browser.'
 	},
+	{ type: 'h3', id: 'website-measurement', text: 'Website measurement' },
+	...WEB_ANALYTICS_BLOCKS,
 	{
 		type: 'h2',
 		text: '4. Why we use it, and our legal basis'
@@ -292,7 +327,7 @@ export const PRIVACY_BLOCKS: Block[] = [
 				'400 days. The IP address and browser in them are cleared after 12 months. A deleted record can stay up to 30 more days in database backups'
 			],
 			['Service logs', '7 days'],
-			['Website measurement', 'Cloudflare keeps detailed data 7 days and totals up to 6 months'],
+			['Website measurement', WEB_ANALYTICS_RETENTION],
 			['Support emails', '3 years after the conversation ends'],
 			[
 				'Totals with no link to any person (for example storage per day across all customers)',
@@ -515,7 +550,9 @@ export const LEGAL_DOCUMENTS = [
 	{ slug: 'dpa', ...DPA, blocks: DPA_BLOCKS }
 ] as const;
 
-export function legalDocument(slug: string, config: LegalConfig) {
+export function legalDocument(slug: string, config: LegalConfig | null) {
+	if (!config) return slug === 'privacy' ? WEBSITE_PRIVACY_NOTICE : undefined;
+
 	const document = LEGAL_DOCUMENTS.find((item) => item.slug === slug);
 	if (!document) return undefined;
 
@@ -555,6 +592,7 @@ export function legalDocument(slug: string, config: LegalConfig) {
 
 	return {
 		...document,
+		updated: config.LEGAL_EFFECTIVE_DATE,
 		heading: fill(document.heading),
 		lead: fill(document.lead),
 		description: fill(document.description),

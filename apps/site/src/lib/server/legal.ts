@@ -1,4 +1,3 @@
-import { error } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
 import { legalConfig } from '#lib/server/legal-env.js';
 import { LEGAL_DOCUMENTS } from '#lib/pages/legal.js';
@@ -12,12 +11,6 @@ import {
 	twinPath,
 	type PageEntry
 } from '#lib/registry.js';
-
-export function requireLegalConfig() {
-	const config = legalConfig();
-	if (!config) error(404, 'Not found');
-	return config;
-}
 
 const paths = new Set(LEGAL_DOCUMENTS.map((document) => `/legal/${document.slug}`));
 

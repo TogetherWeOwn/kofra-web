@@ -1,14 +1,13 @@
 import { error } from '@sveltejs/kit';
 import { legalDocument } from '#lib/pages/legal.js';
 import { legalMetadata } from '#lib/registry.js';
-import { requireLegalConfig } from '#lib/server/legal.js';
+import { legalConfig } from '#lib/server/legal-env.js';
 import type { PageServerLoad } from './$types';
 
 export const prerender = false;
 
 export const load: PageServerLoad = ({ params }) => {
-	const config = requireLegalConfig();
-	const page = legalDocument(params.document, config);
+	const page = legalDocument(params.document, legalConfig());
 	if (!page) error(404, 'Not found');
-	return { page, entry: legalMetadata(page, config.LEGAL_EFFECTIVE_DATE) };
+	return { page, entry: legalMetadata(page) };
 };

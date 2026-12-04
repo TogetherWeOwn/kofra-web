@@ -271,28 +271,29 @@ export const PAGES: PageEntry[] = [
 ];
 
 export function legalMetadata(
-	document: Pick<(typeof LEGAL_DOCUMENTS)[number], 'slug' | 'heading' | 'description'>,
-	updated: string
+	document: Pick<
+		NonNullable<ReturnType<typeof legalDocument>>,
+		'slug' | 'heading' | 'description' | 'updated'
+	>
 ): PageMetadata {
 	return {
 		path: `/legal/${document.slug}`,
 		name: document.heading,
 		title: pageTitle(document.heading),
 		description: document.description,
-		updated,
+		updated: document.updated,
 		kind: 'legal',
 		llms: { section: 'Optional', note: document.description }
 	};
 }
 
 export function legalPages(config: LegalConfig | null): PageEntry[] {
-	if (!config) return [];
-	return LEGAL_DOCUMENTS.map((document) => {
-		const page = legalDocument(document.slug, config)!;
-		return {
-			...legalMetadata(page, config.LEGAL_EFFECTIVE_DATE),
-			markdown: () => prose(page.heading, page.lead, page.blocks)
-		};
+	return LEGAL_DOCUMENTS.flatMap(({ slug }) => {
+		const page = legalDocument(slug, config);
+		if (!page) return [];
+		return [
+			{ ...legalMetadata(page), markdown: () => prose(page.heading, page.lead, page.blocks) }
+		];
 	});
 }
 

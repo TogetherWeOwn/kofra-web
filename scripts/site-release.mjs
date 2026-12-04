@@ -328,11 +328,17 @@ async function smoke() {
 					[`${path}.md`, 'text/markdown']
 				]) {
 					const response = await get(hostname, url, { ...headers, accept });
-					assert.equal(response.status, legal ? 200 : 404, `Unexpected legal response on ${url}`);
+					const published = legal || slug === 'privacy';
+					assert.equal(
+						response.status,
+						published ? 200 : 404,
+						`Unexpected legal response on ${url}`
+					);
 					assert.equal(response.headers.get('cache-control'), 'no-store');
-					if (legal) {
+					if (published) {
 						const body = await response.text();
-						assert.ok(body.includes(`Effective ${legal.LEGAL_EFFECTIVE_DATE}`));
+						if (legal) assert.ok(body.includes(`Effective ${legal.LEGAL_EFFECTIVE_DATE}`));
+						if (slug === 'privacy') assert.ok(body.includes('Cloudflare Web Analytics'));
 						assert.ok(
 							!/\{[A-Z_]+\}|\[[A-Z_ ]+\](?!\()/.test(body),
 							`Unresolved legal placeholder on ${url}`
@@ -343,7 +349,10 @@ async function smoke() {
 			for (const path of ['/sitemap.xml', '/llms.txt', '/llms-full.txt']) {
 				const response = await get(hostname, path, headers);
 				assert.equal(response.status, 200);
-				assert.equal((await response.text()).includes('/legal/privacy'), Boolean(legal));
+				const body = await response.text();
+				assert.ok(body.includes('/legal/privacy'));
+				assert.equal(body.includes('/legal/terms'), Boolean(legal));
+				assert.equal(body.includes('/legal/dpa'), Boolean(legal));
 			}
 			console.log('Edge smoke passed. The served pages match the CI artifact.');
 			return;

@@ -12,9 +12,13 @@ import { legalPages, twinDocument } from '#lib/registry.js';
 import { legalDocument } from './legal.js';
 
 describe('legal publishing', () => {
-	it('withholds every document and its discovery entry when any required value is blank', () => {
+	it('publishes only the website privacy notice when any required value is blank', () => {
 		for (const key of Object.keys(fixture).filter((key) => key !== 'DMCA_AGENT')) {
-			expect(legalPages(readLegalConfig({ ...fixture, [key]: ' ' })), key).toEqual([]);
+			const pages = legalPages(readLegalConfig({ ...fixture, [key]: ' ' }));
+			expect(
+				pages.map(({ path }) => path),
+				key
+			).toEqual(['/legal/privacy']);
 		}
 		expect(readLegalConfig({ ...fixture, BACKUP_PURGE_DAYS: '0' })).toBeNull();
 		expect(readLegalConfig({ ...fixture, KEY_ERASURE_DAYS: '-2' })).toBeNull();

@@ -198,9 +198,11 @@ not committed.
 
 ## Legal documents
 
-The site Worker reads the legal settings at request time. The Terms of Service, Privacy Policy,
-Data Processing Agreement and their Markdown copies return 404 until all required values are
-present. The sitemap and language-model files list the documents once they are available.
+The site Worker reads the legal settings at request time. Until all required values are present,
+`/legal/privacy` serves the website-measurement notice, and the Terms of Service and Data Processing
+Agreement return 404. The Markdown copies, sitemap and language-model files correspond to the
+documents currently served. The legal version endpoint reports a version once the full documents
+are available.
 
 Set the environment secret `KOFRA_LEGAL_SETTINGS` in the protected site release as a JSON
 object. It takes `SELLER_ADDRESS`, `SELLER_JURISDICTION`, `SELLER_VENUE`, the verified
