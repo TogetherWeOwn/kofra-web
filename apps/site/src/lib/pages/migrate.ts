@@ -1,12 +1,20 @@
 import type { Block } from '#lib/blocks.js';
 import { ENDPOINT, PROFILE, REGION, SWITCH_TO_KOFRA } from '#lib/content.js';
-import { KOFRA_REMOTE, SOURCE_REMOTE, migrationCommands } from '#lib/migration.js';
+import {
+	KOFRA_REMOTE,
+	SOURCE_REMOTE,
+	awsMigrationCommands,
+	migrationCommands
+} from '#lib/migration.js';
 import { EARLY_NOTE } from '#lib/pages/docs.js';
 import { kofraRcloneConfig } from '#lib/pages/rclone.js';
 import { CONSOLE_ORIGIN } from '#lib/site.js';
 
 const SOURCE_KEYS =
 	'env_auth = false\naccess_key_id = YOUR_SOURCE_KEY_ID\nsecret_access_key = YOUR_SOURCE_SECRET';
+const B2_ENDPOINT = 'https://s3.YOUR_B2_REGION.backblazeb2.com';
+const WASABI_ENDPOINT = 'https://YOUR_WASABI_ENDPOINT';
+const R2_ENDPOINT = 'https://YOUR_R2_ACCOUNT_ID.r2.cloudflarestorage.com';
 const KOFRA_CONFIG = kofraRcloneConfig(
 	KOFRA_REMOTE,
 	'env_auth = false\naccess_key_id = YOUR_KOFRA_KEY_ID\nsecret_access_key = YOUR_KOFRA_SECRET'
@@ -15,7 +23,7 @@ const KOFRA_CONFIG = kofraRcloneConfig(
 export const MIGRATION = {
 	heading: SWITCH_TO_KOFRA.label,
 	description:
-		'Copy object storage to Kofra from AWS S3, Backblaze B2, Wasabi, Cloudflare R2 or Google Cloud Storage. Generate rclone commands, verify the copy and plan your cutover.',
+		'Copy object storage to Kofra from AWS S3, Backblaze B2, Wasabi, Cloudflare R2 or Google Cloud Storage. Generate rclone or AWS CLI commands, verify the copy and plan your cutover.',
 	lead: 'Copy your objects to Kofra, check the destination, then switch your applications over.'
 };
 
@@ -27,37 +35,37 @@ export const MIGRATION_PROVIDERS = [
 		setup: `Set the region to your bucket’s region. Set up an [AWS CLI profile](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-files.html) called \`${SOURCE_REMOTE}\` with permission to list and read the bucket, or change the profile name in the config to match an existing one. For an IAM Identity Center profile, run \`aws sso login --profile ${SOURCE_REMOTE}\` with the profile name you chose.`,
 		reference: 'https://rclone.org/s3/#amazon-s3',
 		aws: 'Use the same profile and bucket region as in the rclone setup.',
-		awsFlags: ''
+		awsEndpoint: ''
 	},
 	{
 		slug: 'backblaze-b2',
 		name: 'Backblaze B2',
-		config: `[${SOURCE_REMOTE}]\ntype = s3\nprovider = Other\n${SOURCE_KEYS}\nendpoint = https://s3.YOUR_B2_REGION.backblazeb2.com\nregion = YOUR_B2_REGION`,
+		config: `[${SOURCE_REMOTE}]\ntype = s3\nprovider = Other\n${SOURCE_KEYS}\nendpoint = ${B2_ENDPOINT}\nregion = YOUR_B2_REGION`,
 		setup:
 			'Create a Backblaze application key with permission to list and read the source bucket. Use its key ID and application key. Copy the S3 endpoint and region for your bucket from Backblaze.',
 		reference: 'https://www.backblaze.com/docs/cloud-storage-s3-compatible-api',
 		aws: 'Configure the source profile with the Backblaze application key ID, key and bucket region. Set the endpoint to the S3 URL shown for the bucket.',
-		awsFlags: ' --endpoint-url "https://s3.YOUR_B2_REGION.backblazeb2.com"'
+		awsEndpoint: B2_ENDPOINT
 	},
 	{
 		slug: 'wasabi',
 		name: 'Wasabi',
-		config: `[${SOURCE_REMOTE}]\ntype = s3\nprovider = Wasabi\n${SOURCE_KEYS}\nendpoint = https://YOUR_WASABI_ENDPOINT\nregion = YOUR_BUCKET_REGION`,
+		config: `[${SOURCE_REMOTE}]\ntype = s3\nprovider = Wasabi\n${SOURCE_KEYS}\nendpoint = ${WASABI_ENDPOINT}\nregion = YOUR_BUCKET_REGION`,
 		setup:
 			'Use a Wasabi access key with permission to list and read the bucket. Set the region and HTTPS service URL for that bucket.',
 		reference: 'https://rclone.org/s3/#wasabi',
 		aws: 'Configure the source profile with the Wasabi key and bucket region. Use the same HTTPS service URL as in the rclone setup.',
-		awsFlags: ' --endpoint-url "https://YOUR_WASABI_ENDPOINT"'
+		awsEndpoint: WASABI_ENDPOINT
 	},
 	{
 		slug: 'cloudflare-r2',
 		name: 'Cloudflare R2',
-		config: `[${SOURCE_REMOTE}]\ntype = s3\nprovider = Cloudflare\n${SOURCE_KEYS}\nendpoint = https://YOUR_R2_ACCOUNT_ID.r2.cloudflarestorage.com\nregion = auto`,
+		config: `[${SOURCE_REMOTE}]\ntype = s3\nprovider = Cloudflare\n${SOURCE_KEYS}\nendpoint = ${R2_ENDPOINT}\nregion = auto`,
 		setup:
 			'Create R2 credentials with Object Read permission for the source bucket. Use the access key ID, secret access key and S3 endpoint Cloudflare shows for your bucket, including its jurisdiction when applicable.',
 		reference: 'https://developers.cloudflare.com/r2/api/tokens/',
 		aws: 'Configure the source profile with the R2 access key ID and secret, and set its region to `auto`. Use the same S3 endpoint as in the rclone setup.',
-		awsFlags: ' --endpoint-url "https://YOUR_R2_ACCOUNT_ID.r2.cloudflarestorage.com"'
+		awsEndpoint: R2_ENDPOINT
 	},
 	{
 		slug: 'google-cloud-storage',
@@ -67,7 +75,7 @@ export const MIGRATION_PROVIDERS = [
 			'Set up [Application Default Credentials](https://cloud.google.com/docs/authentication/provide-credentials-adc) for an identity with permission to list and read objects in the bucket. On a workstation with the Google Cloud CLI installed, run `gcloud auth application-default login`.',
 		reference: 'https://rclone.org/googlecloudstorage/',
 		aws: null,
-		awsFlags: ''
+		awsEndpoint: undefined
 	}
 ] as const;
 
@@ -140,7 +148,7 @@ export function migrationGuide(provider: MigrationProvider) {
 			type: 'p',
 			text: 'Add `--dry-run` to preview the copy. `copy` can overwrite changed objects and leaves extra destination objects in place. Start with an empty destination. These commands copy current objects. Plan separately for version history and for any bucket policies, notifications or other settings your app needs.'
 		},
-		...(provider.aws ? awsAlternative(provider) : []),
+		...(provider.aws !== null ? awsAlternative(provider) : []),
 		{ type: 'h2', text: 'Verify the copy' },
 		{ type: 'code', lang: 'sh', code: check },
 		{
@@ -165,26 +173,21 @@ export function migrationGuide(provider: MigrationProvider) {
 	};
 }
 
-function awsAlternative(provider: MigrationProvider): Block[] {
+function awsAlternative(provider: Extract<MigrationProvider, { aws: string }>): Block[] {
 	return [
 		{ type: 'h2', text: 'AWS CLI alternative' },
 		{
 			type: 'p',
-			text: `${provider.aws} Follow the [Kofra AWS CLI guide](/docs/aws-cli#profile) to create the destination profile called \`kofra\`. Run from a directory with room for a full local copy. Use rclone if any keys would collide or change when written to the local filesystem.`
+			text: `${provider.aws} Name the source profile \`${SOURCE_REMOTE}\`. Follow the [Kofra AWS CLI guide](/docs/aws-cli#profile) to create the destination profile called \`kofra\`. Run from a directory with room for a full local copy. Use rclone if any keys would collide or change when written to the local filesystem.`
 		},
 		{
 			type: 'code',
 			lang: 'sh',
-			code: [
-				'staging_dir="$(mktemp -d ./kofra-migration.XXXXXXXX)" &&',
-				'printf "Local copy: %s\\n" "$staging_dir" &&',
-				`aws s3 sync "s3://${EXAMPLES.source}/" "$staging_dir/" --profile ${SOURCE_REMOTE}${provider.awsFlags} &&`,
-				`aws s3 sync "$staging_dir/" "s3://${EXAMPLES.destination}/" --profile kofra`
-			].join('\n')
+			code: awsMigrationCommands(EXAMPLES.source, EXAMPLES.destination, '', provider.awsEndpoint)
 		},
 		{
 			type: 'p',
-			text: 'Replace the bucket names and any endpoint placeholders. Delete the local copy after verification if you no longer need it.'
+			text: `Replace the bucket names and any endpoint placeholders, or generate prefix-scoped [AWS CLI commands](${SWITCH_TO_KOFRA.href}#command-generator). Delete the local copy after verification if you no longer need it.`
 		}
 	];
 }

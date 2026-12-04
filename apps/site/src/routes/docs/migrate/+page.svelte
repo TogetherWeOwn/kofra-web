@@ -20,7 +20,7 @@
 
 <ProsePage heading={MIGRATION.heading} lead={MIGRATION.lead} blocks={MIGRATION_BLOCKS}>
 	<section aria-labelledby="command-generator" data-twin-skip>
-		<h2 id="command-generator">Generate rclone commands</h2>
+		<h2 id="command-generator">Generate migration commands</h2>
 		<noscript>
 			<p>Enable JavaScript to generate commands, or use the examples in your provider guide.</p>
 		</noscript>
@@ -39,6 +39,7 @@
 								value={provider.slug}
 								data-guide={migrationPath(provider.slug)}
 								data-config={provider.config}
+								data-aws-endpoint={provider.awsEndpoint}
 							>
 								{provider.name}
 							</option>
@@ -106,11 +107,28 @@
 			<pre tabindex="0" role="region" aria-labelledby="migration-config-label"><code
 					id="migration-config"></code></pre>
 			<button type="button" command="--copy" commandfor="migration-config">Copy config</button>
-			<h3 id="migration-script-label">Copy and check</h3>
+			<h3 id="migration-script-label">Copy and check with rclone</h3>
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 			<pre tabindex="0" role="region" aria-labelledby="migration-script-label"><code
 					id="migration-script"></code></pre>
 			<button type="button" command="--copy" commandfor="migration-script">Copy commands</button>
+			<details id="migration-aws-output" hidden>
+				<summary>AWS CLI alternative</summary>
+				<p>
+					Set up the <code>migration-source</code> profile as described in the source guide and
+					create the <a href={resolve('/docs/aws-cli#profile')}>Kofra profile</a>. Replace any
+					source endpoint placeholders. Run the commands in a POSIX shell in a directory with room
+					for a full local copy. Use rclone if keys would collide or change on your local
+					filesystem. Follow the source guide to verify the copy before cutover.
+				</p>
+				<h3 id="migration-aws-label">Copy with AWS CLI</h3>
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<pre tabindex="0" role="region" aria-labelledby="migration-aws-label"><code
+						id="migration-aws-script"></code></pre>
+				<button type="button" command="--copy" commandfor="migration-aws-script">
+					Copy AWS CLI commands
+				</button>
+			</details>
 		</div>
 	</section>
 </ProsePage>
@@ -152,6 +170,9 @@
 	}
 	button:hover {
 		background: var(--color-band);
+	}
+	details {
+		margin-block-start: var(--space-4);
 	}
 	pre {
 		padding: var(--space-3);

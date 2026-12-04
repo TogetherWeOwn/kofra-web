@@ -21,6 +21,8 @@ test('generates and copies provider config and prefix-scoped commands', async ({
 	const generate = page.getByRole('button', { name: 'Generate commands' });
 	const config = page.locator('#migration-config');
 	const commands = page.locator('#migration-script');
+	const awsOutput = page.getByText('AWS CLI alternative', { exact: true });
+	const awsCommands = page.locator('#migration-aws-script');
 
 	await page.getByLabel('Source bucket').fill('old.bucket');
 	await page.getByLabel('Kofra bucket').fill('new-bucket');
@@ -30,19 +32,38 @@ test('generates and copies provider config and prefix-scoped commands', async ({
 	expect(await prefix.evaluate((field: HTMLInputElement) => field.validity.customError)).toBe(true);
 
 	await prefix.fill('reports/2025/');
-	for (const [slug, setting] of [
-		['aws-s3', 'provider = AWS'],
-		['backblaze-b2', '.backblazeb2.com'],
-		['wasabi', 'provider = Wasabi'],
-		['cloudflare-r2', 'provider = Cloudflare'],
-		['google-cloud-storage', 'type = google cloud storage']
-	]) {
-		await provider.selectOption(slug!);
+	for (const [slug, setting, endpoint] of [
+		['aws-s3', 'provider = AWS', ''],
+		['backblaze-b2', '.backblazeb2.com', 'https://s3.YOUR_B2_REGION.backblazeb2.com'],
+		['wasabi', 'provider = Wasabi', 'https://YOUR_WASABI_ENDPOINT'],
+		[
+			'cloudflare-r2',
+			'provider = Cloudflare',
+			'https://YOUR_R2_ACCOUNT_ID.r2.cloudflarestorage.com'
+		],
+		['google-cloud-storage', 'type = google cloud storage', undefined]
+	] as const) {
+		await provider.selectOption(slug);
 		await generate.click();
-		await expect(config).toContainText(setting!);
+		await expect(config).toContainText(setting);
 		await expect(
 			page.getByRole('link', { name: 'source setup and verification guide' })
 		).toHaveAttribute('href', `/docs/migrate/${slug}`);
+		if (endpoint === undefined) {
+			await expect(awsOutput).toBeHidden();
+			await expect(awsCommands).toBeEmpty();
+			continue;
+		}
+		await expect(awsOutput).toBeVisible();
+		await expect(awsCommands).toContainText("'s3://old.bucket/reports/2025/'");
+		await expect(awsCommands).toContainText("'s3://new-bucket/reports/2025/'");
+		if (endpoint) await expect(awsCommands).toContainText(`--endpoint-url '${endpoint}'`);
+		else await expect(awsCommands).not.toContainText('--endpoint-url');
+		if (slug === 'aws-s3') await awsOutput.click();
+		await page.getByRole('button', { name: 'Copy AWS CLI commands' }).click();
+		expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+			await awsCommands.textContent()
+		);
 	}
 	await expect(config).toContainText('[kofra-migration]');
 	await expect(commands).toContainText(
@@ -53,7 +74,7 @@ test('generates and copies provider config and prefix-scoped commands', async ({
 		['config', config],
 		['commands', commands]
 	] as const) {
-		await page.getByRole('button', { name: `Copy ${label}` }).click();
+		await page.getByRole('button', { name: `Copy ${label}`, exact: true }).click();
 		await expect(page.getByText('Copied to clipboard.')).toBeVisible();
 		expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
 			await output.textContent()

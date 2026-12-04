@@ -27,6 +27,19 @@ export function migrationCommands(source, destination, path, transfers) {
 	};
 }
 
+/** @param {string} source @param {string} destination @param {string} path @param {string} endpoint */
+export function awsMigrationCommands(source, destination, path, endpoint) {
+	const from = shellQuote(`s3://${source}${path}/`);
+	const to = shellQuote(`s3://${destination}${path}/`);
+	const endpointOption = endpoint ? ` --endpoint-url ${shellQuote(endpoint)}` : '';
+	return [
+		'staging_dir="$(mktemp -d ./kofra-migration.XXXXXXXX)" &&',
+		'printf "Local copy: %s\\n" "$staging_dir" &&',
+		`aws s3 sync ${from} "$staging_dir/" --profile ${SOURCE_REMOTE}${endpointOption} &&`,
+		`aws s3 sync "$staging_dir/" ${to} --profile kofra --no-follow-symlinks`
+	].join('\n');
+}
+
 const form =
 	typeof document === 'undefined'
 		? null
@@ -42,6 +55,8 @@ if (form) {
 	const results = /** @type {HTMLElement} */ (document.querySelector('#migration-output'));
 	const config = /** @type {HTMLElement} */ (document.querySelector('#migration-config'));
 	const commands = /** @type {HTMLElement} */ (document.querySelector('#migration-script'));
+	const awsOutput = /** @type {HTMLElement} */ (document.querySelector('#migration-aws-output'));
+	const awsCommands = /** @type {HTMLElement} */ (document.querySelector('#migration-aws-script'));
 	const status = /** @type {HTMLElement} */ (document.querySelector('#migration-feedback'));
 	const guide = /** @type {HTMLAnchorElement} */ (document.querySelector('#migration-guide'));
 	let revision = 0;
@@ -72,6 +87,12 @@ if (form) {
 			Number(form.dataset.transfers)
 		);
 		commands.textContent = `${copy} &&\n${check}`;
+		const endpoint = selected.dataset.awsEndpoint;
+		awsOutput.hidden = endpoint === undefined;
+		awsCommands.textContent =
+			endpoint === undefined
+				? ''
+				: awsMigrationCommands(source.value, destination.value, path, endpoint);
 		guide.href = selected.dataset.guide;
 		results.hidden = false;
 		revision += 1;
