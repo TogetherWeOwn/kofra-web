@@ -5,15 +5,18 @@ import {
 	COMPARISON_PRICE_LABEL,
 	COMPETITOR_PRICES,
 	ESTIMATE_RATES,
-	GB_PER_TB
+	GB_PER_TB,
+	PLANNED_PAYG_PER_TB,
+	type PaygRates
 } from '#lib/pricing-config.js';
+import type { PriceList } from '#lib/server/plans.js';
 
 export const CALCULATOR = {
 	heading: 'S3 storage cost calculator',
 	label: 'Storage cost calculator',
 	pricingLink: { label: 'Pricing', href: '/pricing' },
 	description:
-		'Estimate monthly storage and download bills for AWS S3, Wasabi and Backblaze B2, then get migration commands.',
+		'Compare Kofra storage costs with monthly estimates for AWS S3, Wasabi and Backblaze B2.',
 	lead: 'Compare monthly storage and download costs, then get commands to copy your files to Kofra.',
 	priceNote: COMPARISON_PRICE_LABEL,
 	usageHeading: 'Your monthly usage',
@@ -32,26 +35,53 @@ export const DOWNLOAD_RANGE = `0–${USAGE.downloads.max.toLocaleString('en-US')
 export const BUCKET_FORMAT =
 	'3–63 lowercase letters, numbers or hyphens. Start and end with a letter or number.';
 
-export const INITIAL_ESTIMATE = estimateMonthly(
-	USAGE.storage.initial,
-	USAGE.downloads.initial,
-	ESTIMATE_RATES
-);
-export const ESTIMATE_ROWS = (
-	[
-		{ id: 'aws', unavailable: 'Contact AWS' },
-		{ id: 'wasabi', unavailable: 'Outside policy' },
-		{ id: 'b2', unavailable: '' }
-	] as const
-).map(({ id: provider, unavailable }) => {
-	const amount = INITIAL_ESTIMATE[provider];
-	return {
-		provider,
-		name: COMPETITOR_PRICES[provider].name,
-		cost: amount === null ? unavailable : formatCost(amount),
-		unavailable
-	};
-});
+export const PLANNED_ESTIMATE_NOTE =
+	'Kofra’s planned estimate uses the published storage rate. It excludes the monthly minimum and any download charges.';
+export const LIVE_ESTIMATE_NOTE =
+	'Kofra’s pay-as-you-go estimate applies the monthly storage minimum and bills extra downloads after the allowance based on your average storage.';
+
+export function paygRates(list: PriceList | null): PaygRates | null {
+	const plan = list?.plans.find(
+		(p) =>
+			p.capacity_tb === null &&
+			p.downloads_tb === null &&
+			p.interval === 'month' &&
+			p.interval_count === 1
+	);
+	return list && plan
+		? {
+				perTB: plan.amount,
+				minimumMonthly: plan.minimum_monthly ?? 0,
+				downloadMultiple: list.download_multiple,
+				extraPerGB: list.extra_per_gb
+			}
+		: null;
+}
+
+export function estimateRows(payg: PaygRates | null) {
+	const estimate = estimateMonthly(
+		USAGE.storage.initial,
+		USAGE.downloads.initial,
+		ESTIMATE_RATES,
+		PLANNED_PAYG_PER_TB,
+		payg
+	);
+	return (
+		[
+			{
+				provider: 'kofra',
+				name: payg ? 'Kofra pay as you go' : 'Kofra planned storage only',
+				unavailable: ''
+			},
+			{ provider: 'aws', name: COMPETITOR_PRICES.aws.name, unavailable: 'Contact AWS' },
+			{ provider: 'wasabi', name: COMPETITOR_PRICES.wasabi.name, unavailable: 'Outside policy' },
+			{ provider: 'b2', name: COMPETITOR_PRICES.b2.name, unavailable: '' }
+		] as const
+	).map((row) => {
+		const amount = estimate[row.provider];
+		return { ...row, cost: amount === null ? row.unavailable : formatCost(amount) };
+	});
+}
 
 const { aws, wasabi, b2 } = COMPETITOR_PRICES;
 export const ESTIMATE_NOTES: Block[] = [

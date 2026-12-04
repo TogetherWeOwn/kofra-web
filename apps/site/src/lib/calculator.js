@@ -2,6 +2,7 @@
 // Also served as a standalone browser module. Keep runtime dependencies out of this file.
 
 /** @typedef {typeof import('./pricing-config.js').ESTIMATE_RATES} Rates */
+/** @typedef {import('./pricing-config.js').PaygRates} PaygRates */
 /** @typedef {{ upTo?: number, rate: number }} Tier */
 
 /** @param {number} units @param {readonly Tier[]} tiers */
@@ -19,12 +20,19 @@ function tieredCost(units, tiers) {
 /** @param {number} amount */
 const cents = (amount) => Math.round((amount + Number.EPSILON) * 100);
 
-/** @param {number} storedTB @param {number} downloadsGB @param {Rates} rates */
-export function estimateMonthly(storedTB, downloadsGB, rates) {
+/**
+ * @param {number} storedTB @param {number} downloadsGB @param {Rates} rates
+ * @param {number} plannedPerTB @param {PaygRates | null} payg
+ */
+export function estimateMonthly(storedTB, downloadsGB, rates, plannedPerTB, payg) {
 	const { aws, wasabi, b2, gbPerTB } = rates;
 	const storedGB = storedTB * gbPerTB;
 	const awsDownloads = downloadsGB / aws.decimalGBPerBillingGB;
 	return {
+		kofra: payg
+			? cents(Math.max(payg.minimumMonthly, storedTB * payg.perTB)) +
+				cents(Math.max(0, downloadsGB - storedGB * payg.downloadMultiple) * payg.extraPerGB)
+			: cents(storedTB * plannedPerTB),
 		aws:
 			awsDownloads > aws.maxDownloadGB
 				? null
@@ -83,6 +91,8 @@ if (typeof document !== 'undefined') {
 	const storage = /** @type {HTMLInputElement} */ (document.getElementById('storage-tb'));
 	const downloads = /** @type {HTMLInputElement} */ (document.getElementById('downloads-gb'));
 	const rates = /** @type {Rates} */ (JSON.parse(usage.dataset.rates ?? '{}'));
+	const plannedPerTB = Number(usage.dataset.plannedPerTb);
+	const payg = /** @type {PaygRates | null} */ (JSON.parse(usage.dataset.payg ?? 'null'));
 	const rows = document.querySelectorAll('[data-estimate-provider]');
 	const usageStatus = /** @type {HTMLElement} */ (document.getElementById('usage-status'));
 
@@ -94,10 +104,10 @@ if (typeof document !== 'undefined') {
 		const message = valid ? '' : 'Enter storage and downloads within the ranges shown.';
 		if (usageStatus.textContent !== message) usageStatus.textContent = message;
 		const estimate = valid
-			? estimateMonthly(storage.valueAsNumber, downloads.valueAsNumber, rates)
+			? estimateMonthly(storage.valueAsNumber, downloads.valueAsNumber, rates, plannedPerTB, payg)
 			: null;
 		for (const row of rows) {
-			const provider = /** @type {'aws' | 'wasabi' | 'b2'} */ (
+			const provider = /** @type {keyof ReturnType<typeof estimateMonthly>} */ (
 				row.getAttribute('data-estimate-provider')
 			);
 			const amount = estimate?.[provider] ?? null;

@@ -11,21 +11,27 @@ test('compares monthly bills and refreshes estimates as usage changes', async ({
 	const aws = page.getByRole('row', { name: /AWS S3 Standard/ });
 	const wasabi = page.getByRole('row', { name: /Wasabi/ });
 	const b2 = page.getByRole('row', { name: /Backblaze B2/ });
+	const kofra = page.getByRole('row', { name: /Kofra planned storage only/ });
 
 	await expect(aws).toContainText('US region');
 	await expect(b2).toContainText('$34.68');
-	await expect(page.getByText('Kofra S3 · Storage plan')).toHaveCount(0);
+	await expect(kofra).toContainText('$37.45');
+	await expect(page.getByText('It excludes the monthly minimum', { exact: false })).toBeVisible();
+	const markdown = await page.request.get('/calculator.md');
+	expect(await markdown.text()).toContain('| Kofra planned storage only | $37.45 |');
 
 	await storage.fill('1');
 	await downloads.fill('4000');
 	await expect(wasabi).toContainText('Outside policy');
 	await expect(b2).toContainText('$16.88');
+	await expect(kofra).toContainText('$7.49');
 
 	await storage.fill('');
 	await expect(
 		page.getByText('Enter storage and downloads within the ranges shown.')
 	).toBeVisible();
 	await expect(b2).toContainText('—');
+	await expect(kofra).toContainText('—');
 
 	await page.getByRole('main').getByRole('link', { name: 'Pricing', exact: true }).click();
 	await expect(page).toHaveURL(/\/pricing$/);

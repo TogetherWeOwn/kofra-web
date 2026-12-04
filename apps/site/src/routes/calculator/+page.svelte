@@ -11,15 +11,31 @@
 		CALCULATOR,
 		DOWNLOAD_RANGE,
 		ESTIMATE_NOTES,
-		ESTIMATE_ROWS,
+		estimateRows,
 		EXAMPLE_BUCKETS,
+		LIVE_ESTIMATE_NOTE,
 		MIGRATION_METHODS,
 		MIGRATION_NOTES,
 		MIGRATION_SOURCES,
+		PLANNED_ESTIMATE_NOTE,
 		STORAGE_RANGE,
 		USAGE
 	} from '#lib/pages/calculator.js';
-	import { ESTIMATE_RATES } from '#lib/pricing-config.js';
+	import { ESTIMATE_RATES, PLANNED_PAYG_PER_TB } from '#lib/pricing-config.js';
+
+	let { data } = $props();
+	const rows = $derived(
+		estimateRows(data.payg).filter(
+			(row) => row.provider !== 'kofra' || data.payg || !data.cataloguePublished
+		)
+	);
+	const kofraNote = $derived(
+		data.payg
+			? LIVE_ESTIMATE_NOTE
+			: data.cataloguePublished
+				? 'A monthly Kofra pay-as-you-go estimate is unavailable. See Pricing for available plans.'
+				: PLANNED_ESTIMATE_NOTE
+	);
 </script>
 
 <svelte:head>
@@ -39,6 +55,8 @@
 					id="calculator-usage"
 					aria-labelledby="usage-heading"
 					data-rates={JSON.stringify(ESTIMATE_RATES)}
+					data-planned-per-tb={PLANNED_PAYG_PER_TB}
+					data-payg={JSON.stringify(data.payg)}
 					disabled
 				>
 					<div class="field">
@@ -82,15 +100,15 @@
 				</noscript>
 			</div>
 			<div class="panel">
-				<h2 class="h2-sm" id="results-heading">Estimated monthly bill</h2>
-				<table aria-labelledby="results-heading">
+				<h2 class="h2-sm" id="results-heading">Estimated monthly costs</h2>
+				<table aria-labelledby="results-heading" aria-describedby="kofra-estimate-note">
 					<thead>
 						<tr>
-							<th scope="col">Provider</th><th scope="col">Monthly bill</th>
+							<th scope="col">Provider</th><th scope="col">Monthly cost</th>
 						</tr>
 					</thead>
 					<tbody>
-						{#each ESTIMATE_ROWS as row (row.provider)}
+						{#each rows as row (row.provider)}
 							<tr data-estimate-provider={row.provider} data-unavailable={row.unavailable}>
 								<th scope="row">{row.name}</th>
 								<td data-cost>{row.cost}</td>
@@ -98,6 +116,9 @@
 						{/each}
 					</tbody>
 				</table>
+				<p class="hint" id="kofra-estimate-note">
+					{kofraNote}
+				</p>
 				<p>
 					<Button href={CALCULATOR.pricingLink.href}>{CALCULATOR.pricingLink.label}</Button>
 				</p>

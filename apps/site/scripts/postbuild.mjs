@@ -41,6 +41,7 @@ const publicPages = assetPaths
 const routes = [
 	...twins,
 	...publicPages,
+	'/calculator',
 	'/pricing',
 	'/status',
 	'/early-access/confirm',

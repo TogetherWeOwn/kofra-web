@@ -1,6 +1,7 @@
 // Copy for the pricing page. The page template and its Markdown twin both read from here.
 import type { FaqItem, NavItem, Plan } from '@kofra/ui';
 import { FAQ_PRICING } from '#lib/content.js';
+import { PLANNED_PAYG_PER_TB } from '#lib/pricing-config.js';
 import type { PriceList, PublicPlan } from '#lib/server/plans.js';
 
 export const PRICING = {
@@ -18,7 +19,7 @@ export const PRICING = {
 	taxNote: 'Prices are in US dollars. Any sales tax or VAT is shown at checkout before you pay.',
 	how: {
 		heading: 'How pay-as-you-go billing works',
-		plannedRate: 'Planned pay-as-you-go rate: $7.49 per TB per month (1 TB = 1,000 GB).',
+		plannedRate: `Planned pay-as-you-go rate: $${PLANNED_PAYG_PER_TB.toFixed(2)} per TB per month (1 TB = 1,000 GB).`,
 		lines: [
 			'We record how much you store each day and bill the monthly average at the end of your billing month.',
 			'There is no threshold billing. Reaching a usage or spending threshold does not trigger an early charge.',
