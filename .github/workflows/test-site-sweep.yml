@@ -26,9 +26,14 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s .github/scripts -p test_test_site_sweep.py
-      - name: Delete expired Workers.dev test sites
+      - name: Check expired Workers.dev test sites
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/test_site_sweep.py
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            python3 .github/scripts/test_site_sweep.py --apply
+          else
+            python3 .github/scripts/test_site_sweep.py
+          fi

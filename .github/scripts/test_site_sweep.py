@@ -1,5 +1,6 @@
 """Hourly cleanup for Kofra Web's isolated, stateless Workers.dev sites."""
 
+import argparse
 import json
 import os
 import re
@@ -9,7 +10,7 @@ import urllib.parse
 import urllib.request
 from datetime import UTC, datetime, timedelta
 
-SITE_NAME = re.compile(r"ts-kofra-web-([a-z0-9]+)(?:-[a-z0-9]+)?")
+SITE_NAME = re.compile(r"ts-kofra-web-([a-z0-9]+)(?:-[a-z0-9]+)*")
 CLOUDFLARE_API = "https://api.cloudflare.com/client/v4"
 GITHUB_API = "https://api.github.com/repos/TogetherWeOwn/kofra-web"
 
@@ -22,7 +23,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 OPENER = urllib.request.build_opener(NoRedirect())
 
 
-def request_json(url, token, *, method="GET"):
+def request_json(url, token, *, method="GET", missing_ok=False):
     request = urllib.request.Request(
         url, method=method, headers={"Authorization": f"Bearer {token}"}
     )
@@ -30,7 +31,7 @@ def request_json(url, token, *, method="GET"):
         with OPENER.open(request, timeout=30) as response:
             return json.load(response) if response.status != 204 else None
     except urllib.error.HTTPError as error:
-        if method == "DELETE" and error.code == 404:
+        if missing_ok and error.code == 404:
             return None
         raise RuntimeError(f"{method} failed with HTTP {error.code}") from None
 
@@ -67,21 +68,19 @@ def cleanup_reason(worker, now, pr_closed):
     match = SITE_NAME.fullmatch(name)
     if not match:
         return None
-    key = match[1]
-    pr = re.fullmatch(r"pr([1-9][0-9]*)", key)
-    if pr and pr_closed(int(pr[1])):
-        return "pull request closed"
-
     created = datetime.fromisoformat(worker["created_on"])
     modified = datetime.fromisoformat(worker.get("modified_on") or worker["created_on"])
     if now - created >= timedelta(hours=72):
         return "site reached 72 hours"
     if now - modified >= timedelta(hours=24):
-        return "site idle for 24 hours"
+        return "site not redeployed for 24 hours"
+    pr = re.fullmatch(r"pr([1-9][0-9]*)", match[1])
+    if pr and pr_closed(int(pr[1])):
+        return "pull request closed"
     return None
 
 
-def sweep(api, pr_closed, now):
+def sweep(api, pr_closed, now, *, apply=False):
     # A custom domain indicates a provisioning error. Fail before any deletion.
     domains = list(list_cloudflare(api, "workers/domains"))
     for domain in domains:
@@ -89,19 +88,32 @@ def sweep(api, pr_closed, now):
             raise RuntimeError(f"{domain['service']} has a custom domain")
 
     workers = list(list_cloudflare(api, "workers/scripts"))
-    deleted = set()
+    candidates = set()
+    action = "Removed" if apply else "Would remove"
     for worker in workers:
         name = worker["id"]
+        if name in candidates:
+            continue
         reason = cleanup_reason(worker, now, pr_closed)
-        if reason and name not in deleted:
+        if not reason:
+            continue
+        if apply:
             # Leave Cloudflare's dependency and route protections in force.
             api(f"workers/scripts/{name}", method="DELETE")
-            deleted.add(name)
-            print(f"Removed {name} ({reason})")
-    print(f"Removed {len(deleted)} isolated test Workers")
+        candidates.add(name)
+        print(f"{action} {name} ({reason})")
+    print(f"{action} {len(candidates)} isolated test Workers")
+
+
+def github_pr_closed(number, token):
+    result = request_json(f"{GITHUB_API}/pulls/{number}", token, missing_ok=True)
+    return result is not None and result["state"] == "closed"
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--apply", action="store_true", help="Delete eligible Workers")
+    args = parser.parse_args()
     account = os.environ["CLOUDFLARE_ACCOUNT_ID"]
     cf_token = os.environ["CLOUDFLARE_API_TOKEN"]
     gh_token = os.environ["GITHUB_TOKEN"]
@@ -110,17 +122,21 @@ def main():
 
     def cloudflare(resource, *, method="GET"):
         payload = request_json(
-            f"{CLOUDFLARE_API}/accounts/{account}/{resource}", cf_token, method=method
+            f"{CLOUDFLARE_API}/accounts/{account}/{resource}",
+            cf_token,
+            method=method,
+            missing_ok=method == "DELETE",
         )
         if payload is not None and payload.get("success") is not True:
             raise RuntimeError(f"Cloudflare rejected {method}")
         return payload
 
-    def pr_closed(number):
-        result = request_json(f"{GITHUB_API}/pulls/{number}", gh_token)
-        return result["state"] == "closed"
-
-    sweep(cloudflare, pr_closed, datetime.now(UTC))
+    sweep(
+        cloudflare,
+        lambda number: github_pr_closed(number, gh_token),
+        datetime.now(UTC),
+        apply=args.apply,
+    )
 
 
 if __name__ == "__main__":
