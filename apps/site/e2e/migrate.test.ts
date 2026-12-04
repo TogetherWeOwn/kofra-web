@@ -72,6 +72,11 @@ test('generates and copies provider config and prefix-scoped commands', async ({
 		"rclone copy 'migration-source:old.bucket/reports/2025' 'kofra-migration:new-bucket/reports/2025' --checksum"
 	);
 	await expect(commands).toContainText('rclone check');
+	await expect(
+		page.getByRole('region', { name: 'Preview the copy with rclone' })
+	).toHaveAccessibleDescription(
+		'The dry run lists what rclone would copy without writing objects. Your providers may charge for listing and metadata requests.'
+	);
 	await expect(preview).toHaveText(
 		`${(await commands.textContent())?.split(' &&\n')[0]} --dry-run`
 	);

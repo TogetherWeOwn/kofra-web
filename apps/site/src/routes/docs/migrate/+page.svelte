@@ -111,10 +111,13 @@
 					id="migration-config"></code></pre>
 			<button type="button" command="--copy" commandfor="migration-config">Copy config</button>
 			<h3 id="migration-preview-label">Preview the copy with rclone</h3>
-			<p>{MIGRATION_PREVIEW_NOTICE}</p>
+			<p id="migration-preview-notice">{MIGRATION_PREVIEW_NOTICE}</p>
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<pre tabindex="0" role="region" aria-labelledby="migration-preview-label"><code
-					id="migration-preview"></code></pre>
+			<pre
+				tabindex="0"
+				role="region"
+				aria-labelledby="migration-preview-label"
+				aria-describedby="migration-preview-notice"><code id="migration-preview"></code></pre>
 			<button type="button" command="--copy" commandfor="migration-preview">
 				Copy preview command
 			</button>

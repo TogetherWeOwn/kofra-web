@@ -148,7 +148,7 @@ export function migrationGuide(provider: MigrationProvider) {
 		{ type: 'h2', text: 'Preview the copy' },
 		{
 			type: 'p',
-			text: `Run the commands in a POSIX shell with your two bucket names. To copy a folder, append the same path, such as \`/reports/2025\`, to both bucket paths. Keep the quotes or use the [command generator](${SWITCH_TO_KOFRA.href}#command-generator).`
+			text: `Run the commands in a POSIX shell with your two bucket names. To copy a folder, append the same path, such as \`/reports/2025\`, to both bucket paths in each command. Keep the quotes or use the [command generator](${SWITCH_TO_KOFRA.href}#command-generator).`
 		},
 		{ type: 'p', text: MIGRATION_PREVIEW_NOTICE },
 		{ type: 'code', lang: 'sh', code: preview },
