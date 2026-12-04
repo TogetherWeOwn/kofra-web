@@ -1,6 +1,7 @@
 import { loadFailed } from '#lib/server/api.js';
+import { createBucket } from '#lib/server/create-bucket.js';
 import { latestEvents } from '#lib/server/lists.js';
-import type { PageServerLoad } from './$types';
+import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	if (locals.member?.state === 'setting_up')
@@ -30,3 +31,5 @@ export const load: PageServerLoad = async ({ locals }) => {
 		loadFailed(err);
 	}
 };
+
+export const actions: Actions = { create: createBucket };

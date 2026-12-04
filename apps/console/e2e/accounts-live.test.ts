@@ -229,7 +229,7 @@ test('Overview retries workspace status without reloading or moving focus', asyn
 		`UPDATE api_workspaces SET state = 'active', tenant_id = 'tenant_setup_status' WHERE id = ${workspace}`
 	);
 	await expect(page.getByText('Your workspace is ready.')).toHaveCount(1);
-	await expect(page.getByRole('link', { name: 'Create bucket' })).toBeVisible();
+	await expect(page.getByRole('form', { name: 'Create your first bucket' })).toBeVisible();
 	await expect(accountLink).toBeFocused();
 });
 

@@ -5,16 +5,18 @@
 	import { Button } from '@kofra/ui';
 	import Notice from '#lib/components/Notice.svelte';
 	import CopyField from '#lib/components/CopyField.svelte';
+	import CreateBucketForm from '#lib/components/CreateBucketForm.svelte';
 	import UsageTile from '#lib/components/UsageTile.svelte';
 	import { describeEvent } from '#lib/events.js';
 	import { bucketHref } from '#lib/links.js';
 	import { ago, bytes, count, dateTime, percent } from '#lib/format.js';
 	import { REGION } from '#lib/snippets.js';
 
-	let { data } = $props();
+	let { data, form } = $props();
 	const f = $derived(data.ws.features);
 	const u = $derived(data.usage);
 	const dl = $derived(u?.downloads);
+	const showCreate = $derived(form?.problem || (data.bucketCount === 0 && !data.moreBuckets));
 	let wasSettingUp = $state(false);
 
 	$effect(() => {
@@ -79,14 +81,17 @@
 			</p>
 		</div>
 		<div class="ph-act">
-			<Button href={resolve('/(app)/buckets?create')}>
-				<Plus aria-hidden="true" />Create bucket
-			</Button>
+			{#if !showCreate}
+				<Button href={resolve('/(app)/buckets?create')}>
+					<Plus aria-hidden="true" />Create bucket
+				</Button>
+			{/if}
 			<Button href={resolve('/(app)/keys/new')} variant="secondary">
 				<Plus aria-hidden="true" />Create access key
 			</Button>
 		</div>
 	</div>
+	{#if showCreate}<CreateBucketForm {form} firstBucket />{/if}
 
 	<ul class="tiles">
 		<UsageTile

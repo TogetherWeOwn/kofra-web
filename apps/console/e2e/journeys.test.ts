@@ -11,6 +11,47 @@ async function ready(page: Page) {
 	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
 }
 
+test.describe('first bucket on Overview', () => {
+	test.use({ javaScriptEnabled: false });
+
+	test('submits from an empty workspace, retains validation, and opens the bucket', async ({
+		page,
+		baseURL
+	}) => {
+		await page.context().addCookies([
+			{
+				name: 'kofra-demo',
+				value: Buffer.from(
+					JSON.stringify({
+						v: 1,
+						b: [],
+						xb: ['backups', 'family-photos', 'projects', 'media-archive', 'shared-docs'],
+						k: [],
+						xk: [],
+						o: [],
+						d: 0
+					})
+				).toString('base64url'),
+				url: baseURL!
+			}
+		]);
+		await page.goto('/');
+		const form = page.getByRole('form', { name: 'Create your first bucket' });
+		const name = form.getByLabel('Bucket name');
+		await name.fill('Bad_Name');
+		await form.getByRole('button', { name: 'Create bucket' }).click();
+		await expect(name).toHaveAttribute('aria-invalid', 'true');
+		await expect(name).toHaveValue('Bad_Name');
+		await name.fill('first-bucket');
+		await form.getByRole('button', { name: 'Create bucket' }).click();
+		await expect(page).toHaveURL(/\/buckets\/first-bucket\?created=1$/);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('first-bucket');
+		await page.goto('/');
+		await expect(form).toHaveCount(0);
+		await expect(page.getByRole('link', { name: 'Create bucket' })).toBeVisible();
+	});
+});
+
 test('create a bucket, refuse a wrong confirmation, then delete it', async ({ page }) => {
 	await page.goto('/buckets');
 	// Typing before the page is interactive could be undone by hydration on a slow link.
