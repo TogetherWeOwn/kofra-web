@@ -6,6 +6,7 @@ import {
 	AWS_CLI_SIZE_GUIDANCE,
 	ENDPOINT,
 	ENDPOINT_HOST,
+	LARGE_UPLOAD,
 	OBJECT_SIZE_SUMMARY,
 	PROFILE,
 	RCLONE_SIZE_GUIDANCE,
@@ -81,16 +82,18 @@ export const DOCS_BLOCKS: Block[] = [
 	{ type: 'h2', text: 'Recommended upload settings', id: 'recommended' },
 	{
 		type: 'p',
-		text: 'These settings were measured with aws-cli and rclone against Kofra.'
+		text: `${OBJECT_SIZE_SUMMARY} For large files, start with ${LARGE_UPLOAD.concurrency} concurrent requests. Follow the [aws-cli settings](/docs/aws-cli#large-files) or the [rclone command](/docs/rclone#large-files).`
 	},
+	{ type: 'h3', text: 'Batches of small files' },
 	{
 		type: 'ul',
 		items: [
-			`**Parts of ${PROFILE.partMiB} MiB, from ${PROFILE.partMiB} MiB.** Use multipart uploads for files of ${PROFILE.partMiB} MiB and above. ${OBJECT_SIZE_SUMMARY}`,
+			`**Parts of ${PROFILE.partMiB} MiB, from ${PROFILE.partMiB} MiB.** Use multipart uploads for files of ${PROFILE.partMiB} MiB and above when using the small-file batch profile.`,
 			`**About ${PROFILE.concurrency} requests at once.** Uploads through Kofra gain a lot from parallel requests: in our tests, 16 at once was 1.3 to 3.6 times as fast as 4 at once, most for many small files.`,
 			'**One connection per request (rclone).** By default rclone sends every request over one HTTP/2 connection, which limits its speed. Turn HTTP/2 off for the Kofra remote.'
 		]
 	},
+	{ type: 'h3', text: 'Stock client settings' },
 	{
 		type: 'p',
 		text: AWS_CLI_SIZE_GUIDANCE
@@ -157,13 +160,13 @@ export const DOCS_BLOCKS: Block[] = [
 	{ type: 'h2', text: 'Any S3 SDK', id: 'sdks' },
 	{
 		type: 'p',
-		text: `The AWS SDKs and other S3 libraries work when you set three options: the endpoint \`${ENDPOINT}\`, the region \`${REGION}\`, and path-style addressing (often called \`forcePathStyle\`, \`force_path_style\` or \`addressing_style: path\`). For large files, use the SDK's multipart upload helper with ${PROFILE.partMiB} MiB parts.`
+		text: `The AWS SDKs and other S3 libraries work when you set three options: the endpoint \`${ENDPOINT}\`, the region \`${REGION}\`, and path-style addressing (often called \`forcePathStyle\`, \`force_path_style\` or \`addressing_style: path\`). For files up to 1 TB, use the SDK's multipart upload helper with ${LARGE_UPLOAD.partMiB} MiB parts.`
 	},
 	{
 		type: 'code',
 		title: 'Python (boto3)',
 		lang: 'python',
-		code: `import boto3\nfrom boto3.s3.transfer import TransferConfig\nfrom botocore.config import Config\n\ns3 = boto3.client(\n    "s3",\n    endpoint_url="${ENDPOINT}",\n    region_name="${REGION}",\n    config=Config(s3={"addressing_style": "path"}),\n)  # reads AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY\nprint(s3.list_buckets()["Buckets"])\n\nMiB = 1024 * 1024\nparts = TransferConfig(multipart_threshold=${PROFILE.partMiB} * MiB, multipart_chunksize=${PROFILE.partMiB} * MiB, max_concurrency=${PROFILE.concurrency})\ns3.upload_file("video.mp4", "my-bucket", "videos/video.mp4", Config=parts)`
+		code: `import boto3\nfrom boto3.s3.transfer import TransferConfig\nfrom botocore.config import Config\n\ns3 = boto3.client(\n    "s3",\n    endpoint_url="${ENDPOINT}",\n    region_name="${REGION}",\n    config=Config(s3={"addressing_style": "path"}),\n)  # reads AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY\nprint(s3.list_buckets()["Buckets"])\n\nMiB = 1024 * 1024\nparts = TransferConfig(multipart_threshold=${LARGE_UPLOAD.partMiB} * MiB, multipart_chunksize=${LARGE_UPLOAD.partMiB} * MiB, max_concurrency=${LARGE_UPLOAD.concurrency})\ns3.upload_file("video.mp4", "my-bucket", "videos/video.mp4", Config=parts)`
 	},
 	{
 		type: 'code',
