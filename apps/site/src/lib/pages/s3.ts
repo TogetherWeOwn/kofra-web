@@ -11,6 +11,7 @@ import {
 	REGION
 } from '#lib/content.js';
 import { EARLY_NOTE } from '#lib/pages/docs.js';
+import { supportPath } from '../../../../../packages/billing-policy/seller.js';
 
 export const S3 = {
 	heading: 'S3 compatibility',
@@ -124,7 +125,7 @@ export const S3_BLOCKS: Block[] = [
 	{ type: 'h2', text: 'Error codes', id: 'errors' },
 	{
 		type: 'p',
-		text: 'Errors use the standard S3 XML error body with a `Code`, a `Message` and a `RequestId`. Quote the request ID when you contact support.'
+		text: `Errors use the standard S3 XML error body with a \`Code\`, a \`Message\` and a \`RequestId\`. See [S3 request reference](${supportPath}#s3-request-reference) for what to send to Kofra support.`
 	},
 	{
 		type: 'table',
