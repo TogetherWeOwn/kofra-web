@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { headingId, plain, type Block } from '#lib/blocks.js';
 	import Blocks from './Blocks.svelte';
 	import PageHead from './PageHead.svelte';
@@ -9,9 +10,10 @@
 		blocks: Block[];
 		/** Show an "On this page" list of the h2 sections beside the text (wide screens) or above it. */
 		toc?: boolean;
+		children?: Snippet;
 	};
 
-	let { heading, lead, blocks, toc = false }: Props = $props();
+	let { heading, lead, blocks, toc = false, children }: Props = $props();
 	const sections = $derived(
 		blocks.flatMap((b) => (b.type === 'h2' ? [{ id: headingId(b), text: plain(b.text) }] : []))
 	);
@@ -30,6 +32,7 @@
 	{/if}
 	<div class="prose">
 		<Blocks {blocks} />
+		{@render children?.()}
 	</div>
 </div>
 

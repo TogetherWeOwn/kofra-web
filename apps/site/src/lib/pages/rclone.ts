@@ -6,7 +6,8 @@ import {
 	OBJECT_SIZE_SUMMARY,
 	PROFILE,
 	RCLONE_SIZE_GUIDANCE,
-	REGION
+	REGION,
+	SWITCH_TO_KOFRA
 } from '#lib/content.js';
 import { EARLY_NOTE, KEY_ENV } from '#lib/pages/docs.js';
 
@@ -17,6 +18,10 @@ export const RCLONE = {
 };
 
 const M = `${PROFILE.partMiB}M`;
+
+export function kofraRcloneConfig(name: string, auth: string) {
+	return `[${name}]\ntype = s3\nprovider = Other\n${auth}\nendpoint = ${ENDPOINT}\nregion = ${REGION}\nforce_path_style = true\nupload_cutoff = ${M}\nchunk_size = ${M}\nupload_concurrency = 1\ndisable_http2 = true\nno_check_bucket = true`;
+}
 
 export const RCLONE_BLOCKS: Block[] = [
 	...EARLY_NOTE,
@@ -45,7 +50,7 @@ export const RCLONE_BLOCKS: Block[] = [
 		type: 'code',
 		title: 'rclone.conf',
 		lang: 'ini',
-		code: `[kofra]\ntype = s3\nprovider = Other\nenv_auth = true\nendpoint = ${ENDPOINT}\nregion = ${REGION}\nforce_path_style = true\nupload_cutoff = ${M}\nchunk_size = ${M}\nupload_concurrency = 1\ndisable_http2 = true\nno_check_bucket = true`
+		code: kofraRcloneConfig('kofra', 'env_auth = true')
 	},
 	{
 		type: 'ul',
@@ -96,7 +101,7 @@ export const RCLONE_BLOCKS: Block[] = [
 	{ type: 'h2', text: 'Move data from another cloud', id: 'migrate' },
 	{
 		type: 'p',
-		text: 'Use the [storage cost calculator](/calculator#migration) to generate migration commands for AWS S3, Wasabi or Backblaze B2.'
+		text: `[${SWITCH_TO_KOFRA.label}](${SWITCH_TO_KOFRA.href}) has provider guides and a command generator for AWS S3, Backblaze B2, Wasabi, Cloudflare R2 and Google Cloud Storage. The [storage cost calculator](/calculator#migration) also has migration commands for the providers it compares.`
 	},
 	{
 		type: 'p',

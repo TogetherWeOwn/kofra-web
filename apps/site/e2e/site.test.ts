@@ -21,13 +21,15 @@ for (const path of PAGES) {
 		expect((await page.title()).length).toBeGreaterThan(5);
 		const description = await page.locator('meta[name="description"]').getAttribute('content');
 		expect(description?.length ?? 0).toBeGreaterThan(50);
-		// The calculator adds a standalone module. Every page loads the theme switch.
+		// The calculator and migration hub each add one standalone module.
 		const scripts = await page
 			.locator('script[src]')
 			.evaluateAll((els) => els.map((e) => e.getAttribute('src')));
-		expect(scripts).toHaveLength(path === '/calculator' ? 2 : 1);
-		if (path === '/calculator') {
-			expect(scripts[1]).toMatch(/\/_app\/immutable\/assets\/calculator\.[\w-]+\.js$/);
+		const module =
+			path === '/calculator' ? 'calculator' : path === '/docs/migrate' ? 'migration' : null;
+		expect(scripts).toHaveLength(module ? 2 : 1);
+		if (module) {
+			expect(scripts[1]).toMatch(new RegExp(`/_app/immutable/assets/${module}\\.[\\w-]+\\.js$`));
 		}
 		expect(scripts[0]).toMatch(/\/_app\/immutable\/assets\/theme\.[\w-]+\.js$/);
 		// Inline scripts: only the JSON-LD data block, which browsers never execute.

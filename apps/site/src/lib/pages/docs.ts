@@ -9,7 +9,8 @@ import {
 	OBJECT_SIZE_SUMMARY,
 	PROFILE,
 	RCLONE_SIZE_GUIDANCE,
-	REGION
+	REGION,
+	SWITCH_TO_KOFRA
 } from '#lib/content.js';
 import { CONSOLE_ORIGIN, SIGNUP_OPEN } from '#lib/site.js';
 
@@ -107,6 +108,7 @@ export const DOCS_BLOCKS: Block[] = [
 	{
 		type: 'ul',
 		items: [
+			`[${SWITCH_TO_KOFRA.label}](${SWITCH_TO_KOFRA.href}): copy, verify and switch from another object storage service.`,
 			'[aws-cli](/docs/aws-cli): the AWS command line, with a Kofra profile.',
 			'[rclone](/docs/rclone): copy, sync and mount, and move data from other clouds.',
 			'[WebDAV](/docs/webdav): connect Kofra as a network drive (coming soon).',
