@@ -211,10 +211,10 @@ async function smoke() {
 			signal: AbortSignal.timeout(15000)
 		});
 	const signUp = /href="https:\/\/console\.kofra\.app\/signup[?"]/;
-	const pages = [['/', 'index.html']].map(([path, file]) => [
-		path,
-		readFileSync(join(bundle, 'client', file), 'utf8')
-	]);
+	const pages = [
+		['/', 'index.html'],
+		['/benchmarks', 'benchmarks.html']
+	].map(([path, file]) => [path, readFileSync(join(bundle, 'client', file), 'utf8')]);
 	assert.ok(
 		pages[0][1].includes('href="https://console.kofra.app/sign-in"'),
 		'Expected the console sign-in link'

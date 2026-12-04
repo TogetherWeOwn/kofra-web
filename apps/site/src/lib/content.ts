@@ -16,6 +16,7 @@ import ScrollText from '@lucide/svelte/icons/scroll-text';
 import ShieldCheck from '@lucide/svelte/icons/shield-check';
 import Smartphone from '@lucide/svelte/icons/smartphone';
 import Terminal from '@lucide/svelte/icons/terminal';
+import { BENCHMARKS } from '#lib/pages/benchmarks.js';
 import { SIGN_IN_URL, SIGN_UP_URL, SIGNUP_OPEN, STATUS_LIVE, STATUS_URL } from '#lib/site.js';
 import { supportPath } from '../../../../packages/billing-policy/seller.js';
 import {
@@ -94,6 +95,7 @@ export const FOOTER: FooterColumn[] = [
 			{ label: 'Overview', href: '/' },
 			{ label: 'Pricing', href: '/pricing' },
 			{ label: 'Storage cost calculator', href: '/calculator' },
+			{ label: BENCHMARKS.label, href: BENCHMARKS.path },
 			{ label: 'Security', href: '/security' }
 		]
 	},
