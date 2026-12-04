@@ -100,6 +100,14 @@ export async function handleLive(
 		to.hostname = 'localhost';
 		return finish(new Response(null, { status: 307, headers: { location: to.href } }));
 	}
+	// The site and older links say /sign-up; the page is /signup. The query (an invite) is kept.
+	if (pathname === '/sign-up')
+		return finish(
+			new Response(null, {
+				status: 308,
+				headers: { location: `/signup${url.search}`, 'cache-control': 'no-store' }
+			})
+		);
 
 	locals.mode = cfg.mode;
 	locals.billing = cfg.billing;
@@ -205,6 +213,7 @@ export async function handleLive(
 			if (me.needs === 'second_step') return redirect(`/two-factor?${params}`);
 			if (me.needs === 'verify_email')
 				return redirect(`/verify?${new URLSearchParams({ email: me.user.email })}`);
+			if (path === '/start' && locals.selfServe?.on) return redirect('/welcome?next=%2Fstart');
 			return redirect('/welcome');
 		}
 		if (!me && !publicRoute && event.route.id)
@@ -220,6 +229,7 @@ export async function handleLive(
 			locals.member?.state === 'setting_up' &&
 			event.route.id?.startsWith('/(app)/') &&
 			!accountPage &&
+			path !== '/workspace-status' &&
 			// /start waits for the new workspace itself, so the path to payment is not lost.
 			!(path === '/start' && locals.selfServe?.on)
 		)

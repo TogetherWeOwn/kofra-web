@@ -38,7 +38,17 @@ const userOf = (email: string) =>
 // Remove what this run made (it may run against a shared staging database): its own
 // addresses exactly, and only workspaces whose members are all its own, by ID.
 test.afterAll(() => {
-	const addresses = ['owner', 'wrong', 'someone-else', 'totp', 'tokens', 'reset', 'passkey']
+	const addresses = [
+		'owner',
+		'wrong',
+		'someone-else',
+		'legacy-invite',
+		'setup-status',
+		'totp',
+		'tokens',
+		'reset',
+		'passkey'
+	]
 		.map((local) => `'${addr(local).toLowerCase()}'`)
 		.join(', ');
 	const mine = `(SELECT id FROM account_users WHERE email_key IN (${addresses}))`;
@@ -65,13 +75,14 @@ test.afterAll(() => {
 	expect(sql(`SELECT count(*) AS n FROM account_users WHERE id IN ${mine}`)[0]?.n).toBe(0);
 });
 
-/** What the operator's invite script does: the hash in D1, the token to the person. */
-function invite(email: string): string {
+/** What the operator interface does for a customer invite: the hash in D1, the token to the person. */
+function invite(email: string, confirms = true): string {
 	const token = randomBytes(32).toString('base64url');
 	const hash = createHash('sha256').update(token).digest('hex');
 	const now = Date.now();
+	const id = (confirms ? 'inv_conf_' : 'inv_') + randomBytes(8).toString('hex');
 	sql(
-		`INSERT INTO account_invites (id, token_hash, email_key, created_at, expires_at) VALUES ('inv_${randomBytes(8).toString('hex')}', X'${hash}', '${email.toLowerCase()}', ${now}, ${now + 86_400_000})`
+		`INSERT INTO account_invites (id, token_hash, email_key, created_at, expires_at) VALUES ('${id}', X'${hash}', '${email.toLowerCase()}', ${now}, ${now + 86_400_000})`
 	);
 	return token;
 }
@@ -128,7 +139,7 @@ async function signOut(page: Page) {
 	await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 }
 
-/** Invite, sign-up, the verification link and the first workspace: a signed-in owner. */
+/** Invite, sign-up and the first workspace: a signed-in owner. */
 async function newOwner(page: Page, local: string, name = 'New Customer') {
 	const email = addr(local);
 	await page.goto(`/signup?invite=${invite(email)}`);
@@ -136,14 +147,7 @@ async function newOwner(page: Page, local: string, name = 'New Customer') {
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password').fill(PW);
 	await page.getByRole('button', { name: 'Create account' }).click();
-	await expect(page.getByRole('heading', { name: 'Check your inbox' })).toBeVisible();
-	await page.goto(`/verify?token=${await mailed(email)}`);
-	await page.getByLabel('Password', { exact: true }).fill(PW);
-	await page.getByRole('button', { name: 'Confirm email address' }).click();
-	await expect(
-		page.getByText('Your email address is confirmed. Sign in to continue.')
-	).toBeVisible();
-	await login(page, email);
+	// The invite for exactly this address confirms it: signed in at once, no mail.
 	await expect(page.getByLabel('Workspace name')).toHaveValue(`${name.split(' ')[0]}'s workspace`);
 	await page.getByRole('button', { name: 'Create workspace' }).click();
 	await expect(page.getByRole('heading', { name: 'Protect your account' })).toBeVisible();
@@ -152,7 +156,7 @@ async function newOwner(page: Page, local: string, name = 'New Customer') {
 	return email;
 }
 
-test('invite, verification, workspace on the real service', async ({ page }) => {
+test('invite, sign-up, workspace on the real service', async ({ page }) => {
 	// An invite for another address, or none, is refused by the service.
 	await page.goto(`/signup?invite=${invite(addr('someone-else'))}`);
 	await page.getByLabel('Name').fill('Wrong Person');
@@ -166,12 +170,67 @@ test('invite, verification, workspace on the real service', async ({ page }) => 
 	await axe(page);
 	const cookie = (await page.context().cookies()).find((c) => c.name === '__Host-kofra_session');
 	expect(cookie).toMatchObject({ secure: true, httpOnly: true, sameSite: 'Lax', path: '/' });
-	// The verification link never signed anyone in, and it is spent.
+	// The invite stood in for the confirmation link: none was issued.
 	expect(
 		sql(
-			`SELECT count(*) AS n FROM account_email_tokens WHERE used_at IS NULL AND purpose = 'verify' AND email = '${addr('owner')}'`
+			`SELECT count(*) AS n FROM account_email_tokens WHERE purpose = 'verify' AND email = '${addr('owner')}'`
 		)[0]?.n
 	).toBe(0);
+});
+
+test('a legacy invite keeps email confirmation available', async ({ page }) => {
+	const email = addr('legacy-invite');
+	await page.goto(`/signup?invite=${invite(email, false)}`);
+	await page.getByLabel('Name').fill('Legacy Customer');
+	await page.getByLabel('Email').fill(email);
+	await page.getByLabel('Password').fill(PW);
+	await page.getByRole('button', { name: 'Create account' }).click();
+	await expect(page.getByRole('heading', { name: 'Continue to Kofra' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Sign in', exact: true }).last()).toHaveAttribute(
+		'href',
+		'/sign-in'
+	);
+	await page.goto(`/verify?token=${await mailed(email)}`);
+	await page.getByLabel('Password').fill(PW);
+	await page.getByRole('button', { name: 'Confirm email address' }).click();
+	await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+});
+
+test('Overview retries workspace status without reloading or moving focus', async ({ page }) => {
+	test.skip(
+		Boolean(REMOTE_D1),
+		'This test controls provisioning state in the isolated local database.'
+	);
+	const email = await newOwner(page, 'setup-status');
+	const workspace = `(SELECT workspace_id FROM api_members WHERE user_id = ${userOf(email)})`;
+	sql(
+		`UPDATE api_workspaces SET state = 'setting_up' WHERE id = ${workspace};
+		 INSERT OR REPLACE INTO account_provisioning (workspace_id, tried_at)
+		 VALUES (${workspace}, ${Date.now()})`
+	);
+	let checks = 0;
+	const unavailable = page.waitForResponse('**/workspace-status');
+	await page.route('**/workspace-status', (route) =>
+		++checks === 1 ? route.fulfill({ status: 503 }) : route.continue()
+	);
+	await page.reload();
+	await expect(page.getByText('Your workspace is being set up.', { exact: false })).toBeVisible();
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	await axe(page);
+	const accountLink = page.getByRole('link', { name: 'Account', exact: true });
+	await accountLink.focus();
+
+	expect((await unavailable).status()).toBe(503);
+	await expect(accountLink).toBeFocused();
+
+	const pending = page.waitForResponse('**/workspace-status');
+	expect((await pending).status()).toBe(202);
+	sql(
+		`UPDATE api_workspaces SET state = 'active', tenant_id = 'tenant_setup_status' WHERE id = ${workspace}`
+	);
+	await expect(page.getByText('Your workspace is ready.')).toHaveCount(1);
+	await expect(page.getByRole('link', { name: 'Create bucket' })).toBeVisible();
+	await expect(accountLink).toBeFocused();
 });
 
 test('the authenticator app with real codes, then sign-in in two steps', async ({ page }) => {

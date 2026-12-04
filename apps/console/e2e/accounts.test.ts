@@ -31,7 +31,7 @@ async function token(page: Page, email: string) {
 	return encodeURIComponent(data.token);
 }
 
-test('invite, verification and workspace setup', async ({ page }) => {
+test('invite, sign-up and workspace setup', async ({ page }) => {
 	const signup = '/signup?invite=inv-e2e';
 	await page.goto(signup);
 	await axe(page);
@@ -58,21 +58,7 @@ test('invite, verification and workspace setup', async ({ page }) => {
 	await expect(page.getByText('The legal documents changed.')).toBeVisible();
 	await page.goto(signup);
 	await submit();
-	await expect(page.getByRole('heading', { name: 'Check your inbox' })).toBeVisible();
-	await axe(page);
-	const path = `/verify?token=${await token(page, 'new@example.com')}`;
-	await page.goto(path);
-	await expect(page.getByRole('heading', { name: 'Confirm your email address' })).toBeVisible();
-	await page.reload();
-	await page.getByLabel('Password', { exact: true }).fill(existingPassword);
-	await page.getByRole('button', { name: 'Confirm email address' }).click();
-	await expect(
-		page.getByText('Your email address is confirmed. Sign in to continue.')
-	).toBeVisible();
-	expect((await page.context().cookies()).some((c) => c.name === '__Host-kofra_session')).toBe(
-		false
-	);
-	await login(page, 'new@example.com');
+	// The invite for exactly this address confirms it: the new account is signed in at once.
 	await expect(page.getByLabel('Workspace name')).toHaveValue("New's workspace");
 	await axe(page);
 	const cookie = (await page.context().cookies()).find((c) => c.name === '__Host-kofra_session');
