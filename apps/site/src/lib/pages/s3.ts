@@ -5,6 +5,7 @@ import {
 	AWS_CLI_SIZE_GUIDANCE,
 	ENDPOINT,
 	ENDPOINT_HOST,
+	LARGE_UPLOAD,
 	PROFILE,
 	RCLONE_SIZE_GUIDANCE,
 	REGION
@@ -91,31 +92,21 @@ export const S3_BLOCKS: Block[] = [
 		head: ['Limit', 'Value', 'Notes'],
 		rows: [
 			[
-				'One request body (PutObject or UploadPart)',
+				'Single PUT (PutObject)',
 				`${PROFILE.maxRequestMiB} MiB`,
-				'Larger bodies are refused with `EntityTooLarge`, or with HTTP 413 above 100 MiB.'
+				'Use multipart upload for larger files.'
 			],
 			['Parts in one multipart upload', PROFILE.maxParts.toLocaleString('en-US'), ''],
 			[
-				'Part size',
+				'Decoded part size (UploadPart)',
 				`5 MiB to ${PROFILE.maxRequestMiB} MiB`,
-				`The last part may be smaller than 5 MiB. ${PROFILE.partMiB} MiB is recommended.`
+				'The last part may be smaller than 5 MiB.'
 			],
-			[`Object size with ${PROFILE.partMiB} MiB parts`, `${PROFILE.maxObjectGiB} GiB`, ''],
+			['Copied part size (UploadPartCopy)', `Up to ${LARGE_UPLOAD.maxCopyPartMiB} MiB`, ''],
 			[
-				`Object size with fixed ${PROFILE.awsCliDefaultPartMiB} MiB parts`,
-				`${PROFILE.maxObjectFixedAwsCliPartsGiB} GiB`,
-				''
-			],
-			[
-				`Object size with parts above ${PROFILE.partMiB} MiB`,
-				`About ${PROFILE.maxObjectLargePartsGiB} GiB or less`,
-				'The limit varies by part size.'
-			],
-			[
-				`Object size with fixed ${PROFILE.rcloneDefaultPartMiB} MiB parts`,
-				`About ${PROFILE.maxObjectFixedRclonePartsGiB} GiB`,
-				''
+				'Maximum object size',
+				'1 TB',
+				`${LARGE_UPLOAD.objectBytes.toLocaleString('en-US')} bytes. A file this size takes 9,935 parts at ${LARGE_UPLOAD.partMiB} MiB each, with a shorter final part.`
 			],
 			['Presigned URL lifetime', '7 days', '`X-Amz-Expires` up to 604800.'],
 			['Byte ranges per GET', '1', 'A request for several ranges returns `InvalidRequest`.']
@@ -172,7 +163,7 @@ export const S3_BLOCKS: Block[] = [
 			[
 				'EntityTooLarge',
 				'400',
-				`The body is over ${PROFILE.maxRequestMiB} MiB, or the object would exceed its limits. Use a multipart upload, with ${PROFILE.partMiB} MiB parts.`
+				`Check the single PUT, part size and object limits above. Use multipart for single PUTs over ${PROFILE.maxRequestMiB} MiB, use smaller parts for oversized parts, or split files above 1 TB into multiple objects.`
 			],
 			['EntityTooSmall', '400', 'A part other than the last is smaller than 5 MiB.'],
 			[

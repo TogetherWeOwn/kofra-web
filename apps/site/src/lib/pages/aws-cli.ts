@@ -1,12 +1,12 @@
 // aws-cli guide: a Kofra profile with the measured upload settings, everyday commands, large
 // files, presigned links and common errors.
 import type { Block } from '#lib/blocks.js';
-import { AWS_CLI_SIZE_GUIDANCE, ENDPOINT, PROFILE, REGION } from '#lib/content.js';
+import { AWS_CLI_SIZE_GUIDANCE, ENDPOINT, LARGE_UPLOAD, PROFILE, REGION } from '#lib/content.js';
 import { EARLY_NOTE } from '#lib/pages/docs.js';
 
 export const AWS_CLI = {
 	heading: 'Use Kofra with aws-cli',
-	description: `Use aws-cli with Kofra: a profile with endpoint ${ENDPOINT}, region ${REGION}, path-style requests and ${PROFILE.partMiB} MiB parts, commands and common errors.`,
+	description: `Use aws-cli with Kofra at ${ENDPOINT}. Upload files up to 1 TB with ${LARGE_UPLOAD.partMiB} MiB parts, and find commands for everyday transfers.`,
 	lead: 'Set up the AWS command line (version 2) for Kofra once, then use the usual aws s3 commands.'
 };
 
@@ -14,6 +14,10 @@ const P = '--profile kofra';
 
 export const AWS_CLI_BLOCKS: Block[] = [
 	...EARLY_NOTE,
+	{
+		type: 'p',
+		text: 'For a file up to 1 TB, use the [large-file settings](#large-files) after creating the profile.'
+	},
 	{ type: 'h2', text: 'Create the profile', id: 'profile' },
 	{
 		type: 'p',
@@ -27,7 +31,7 @@ export const AWS_CLI_BLOCKS: Block[] = [
 	},
 	{
 		type: 'code',
-		title: 'Set the endpoint and the upload settings',
+		title: 'Set the endpoint and the small-file batch settings',
 		lang: 'sh',
 		code: [
 			`aws configure set endpoint_url ${ENDPOINT} ${P}`,
@@ -52,7 +56,7 @@ export const AWS_CLI_BLOCKS: Block[] = [
 		type: 'ul',
 		items: [
 			`\`multipart_threshold\` and \`multipart_chunksize\`: switch to multipart at ${PROFILE.partMiB} MiB and start with ${PROFILE.partMiB} MiB parts (aws-cli’s \`MB\` means MiB). This sends fewer requests than smaller parts.`,
-			`\`max_concurrent_requests\`: ${PROFILE.concurrency} requests at once instead of 10. Uploads through Kofra gain a lot from parallel requests.`,
+			`\`max_concurrent_requests\`: allow up to ${PROFILE.concurrency} requests at once for batches of small files.`,
 			'`preferred_transfer_client = classic`: keeps the three settings above in force. On some computers aws-cli picks a different transfer client that ignores them.',
 			'`endpoint_url` in a profile needs aws-cli 2.13 or later. On an older version, add `--endpoint-url ' +
 				ENDPOINT +
@@ -81,27 +85,23 @@ export const AWS_CLI_BLOCKS: Block[] = [
 	{ type: 'h2', text: 'Large files', id: 'large-files' },
 	{
 		type: 'p',
-		text: AWS_CLI_SIZE_GUIDANCE
+		text: `Use the classic S3 transfer client with ${LARGE_UPLOAD.partMiB} MiB parts and ${LARGE_UPLOAD.concurrency} concurrent requests for a local file up to 1 TB. The multipart threshold is below Kofra’s ${PROFILE.maxRequestMiB} MiB single-PUT limit. Check your available storage quota before starting.`
 	},
 	{
-		type: 'table',
-		caption: 'Largest object by part size',
-		head: ['Part size', 'Largest object'],
-		rows: [
-			[`${PROFILE.partMiB} MiB (recommended)`, `${PROFILE.maxObjectGiB} GiB`],
-			[
-				`${PROFILE.awsCliDefaultPartMiB} MiB (fixed)`,
-				`${PROFILE.maxObjectFixedAwsCliPartsGiB} GiB`
-			],
-			[
-				`Above ${PROFILE.partMiB} MiB, up to ${PROFILE.maxRequestMiB} MiB`,
-				`About ${PROFILE.maxObjectLargePartsGiB} GiB or less, depending on part size`
-			]
-		]
+		type: 'code',
+		title: 'Set up 1 TB uploads',
+		lang: 'sh',
+		code: [
+			`aws configure set s3.preferred_transfer_client classic ${P}`,
+			`aws configure set s3.multipart_threshold ${LARGE_UPLOAD.partMiB}MB ${P}`,
+			`aws configure set s3.multipart_chunksize ${LARGE_UPLOAD.partMiB}MB ${P}`,
+			`aws configure set s3.max_concurrent_requests ${LARGE_UPLOAD.concurrency} ${P}`,
+			`aws s3 cp ./large-file s3://my-bucket/large-file ${P}`
+		].join('\n')
 	},
 	{
 		type: 'p',
-		text: `Use the ${PROFILE.partMiB} MiB profile above to reach the ${PROFILE.maxObjectGiB} GiB limit. For larger files, split the file into smaller objects before uploading.`
+		text: AWS_CLI_SIZE_GUIDANCE
 	},
 
 	{ type: 'h2', text: 'Share a file with a link', id: 'presign' },

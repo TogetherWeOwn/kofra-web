@@ -1,5 +1,5 @@
 // robots.txt, sitemap.xml, llms.txt and llms-full.txt, generated from the page registry.
-import { ENDPOINT, OBJECT_SIZE_SUMMARY, PROFILE, REGION } from '#lib/content.js';
+import { ENDPOINT, LARGE_UPLOAD, OBJECT_SIZE_SUMMARY, PROFILE, REGION } from '#lib/content.js';
 import {
 	PAGES,
 	canonical,
@@ -79,7 +79,7 @@ export function llmsTxt(pages: PageEntry[] = PAGES): string {
 				'- Signing: AWS Signature Version 4',
 				`- One request body: up to ${PROFILE.maxRequestMiB} MiB; use multipart uploads (up to ${PROFILE.maxParts.toLocaleString('en-US')} parts) above that`,
 				`- Object size limit: ${OBJECT_SIZE_SUMMARY}`,
-				`- Recommended: ${PROFILE.partMiB} MiB parts from ${PROFILE.partMiB} MiB, about ${PROFILE.concurrency} requests at once; rclone needs upload_cutoff=${PROFILE.partMiB}M, and should also set disable_http2=true for speed and no_check_bucket=true to skip creating the bucket (${SITE.origin}/docs#recommended)`,
+				`- For large files: use ${LARGE_UPLOAD.partMiB} MiB parts, a ${LARGE_UPLOAD.partMiB} MiB multipart threshold or upload cutoff, and ${LARGE_UPLOAD.concurrency} concurrent requests. Use the classic AWS CLI transfer client (${SITE.origin}/docs#recommended).`,
 				'- Buckets are created in the Kofra console, not through the S3 API',
 				'',
 				`Every page is also available as Markdown: add .md to its path (the home page is /index.md), or request it with \`Accept: text/markdown\`. The full text of all pages is at ${SITE.origin}/llms-full.txt.`

@@ -21,7 +21,6 @@ import { SIGN_IN_URL, SIGN_UP_URL, SIGNUP_OPEN, STATUS_LIVE, STATUS_URL } from '
 import { supportPath } from '../../../../packages/billing-policy/seller.js';
 import {
 	GiB,
-	MAX_MULTIPART_BYTES,
 	MiB,
 	MULTIPART_LIMITS,
 	S3_OBJECT_SIZE_LIMIT
@@ -40,26 +39,19 @@ const AWS_CLI_DEFAULT_PART_MIB = 8;
 const RCLONE_DEFAULT_PART_MIB = 5;
 
 /**
- * Measured client settings: parts of 16 MiB from 16 MiB, about 16 requests at once, and one
- * connection per request for rclone. The guides, the home page and the limits all use these.
+ * The small-file batch settings use 16 MiB parts and up to 16 concurrent requests.
  */
 export const PROFILE = {
-	partMiB: MULTIPART_LIMITS.partMiB,
+	partMiB: 16,
 	maxParts: MULTIPART_LIMITS.maxParts,
 	concurrency: 16,
 	/** Largest single upload request (PutObject or UploadPart). */
-	maxRequestMiB: 99,
-	/** Exact limit with the recommended part size. */
-	maxObjectGiB: MAX_MULTIPART_BYTES / GiB,
+	maxRequestMiB: MULTIPART_LIMITS.maxRequestMiB,
 	awsCliDefaultPartMiB: AWS_CLI_DEFAULT_PART_MIB,
 	rcloneDefaultPartMiB: RCLONE_DEFAULT_PART_MIB,
 	rcloneDefaultCutoffMiB: 200,
 	/** Exact limit when the part size stays at the AWS CLI default. */
 	maxObjectFixedAwsCliPartsGiB: (MULTIPART_LIMITS.maxParts * AWS_CLI_DEFAULT_PART_MIB * MiB) / GiB,
-	/** Rounded planning ceiling for larger parts, which can use partial slices. */
-	maxObjectLargePartsGiB: Math.floor(
-		(MULTIPART_LIMITS.maxParts * MULTIPART_LIMITS.largePartSliceMiB * MiB) / GiB
-	),
 	/** Rounded-down limit with the default rclone part size. */
 	maxObjectFixedRclonePartsGiB:
 		Math.floor((10 * MULTIPART_LIMITS.maxParts * RCLONE_DEFAULT_PART_MIB * MiB) / GiB) / 10,
@@ -67,11 +59,18 @@ export const PROFILE = {
 	webdavMaxUploadMiB: 99
 } as const;
 
-export const OBJECT_SIZE_SUMMARY = `${S3_OBJECT_SIZE_LIMIT} With fixed ${PROFILE.awsCliDefaultPartMiB} MiB parts, the limit is ${PROFILE.maxObjectFixedAwsCliPartsGiB} GiB.`;
+export const LARGE_UPLOAD = {
+	objectBytes: MULTIPART_LIMITS.maxObjectBytes,
+	partMiB: MULTIPART_LIMITS.recommendedPartMiB,
+	maxCopyPartMiB: MULTIPART_LIMITS.maxCopyPartMiB,
+	concurrency: 2
+} as const;
 
-export const AWS_CLI_SIZE_GUIDANCE = `With default settings, the classic AWS CLI transfer client starts with ${PROFILE.awsCliDefaultPartMiB} MiB parts. For a file of known size above ${PROFILE.maxObjectFixedAwsCliPartsGiB} GiB and up to ${PROFILE.maxObjectGiB} GiB, it grows the parts to ${PROFILE.partMiB} MiB. Streams of unknown size keep the ${PROFILE.awsCliDefaultPartMiB} MiB part size.`;
+export const OBJECT_SIZE_SUMMARY = S3_OBJECT_SIZE_LIMIT;
 
-export const RCLONE_SIZE_GUIDANCE = `rclone starts with ${PROFILE.rcloneDefaultPartMiB} MiB parts by default. It can grow the parts to ${PROFILE.partMiB} MiB for a file of known size, reaching ${PROFILE.maxObjectGiB} GiB. Streams of unknown size use fixed parts, for a limit of about ${PROFILE.maxObjectFixedRclonePartsGiB} GiB at the default part size. Lower rclone’s default ${PROFILE.rcloneDefaultCutoffMiB} MiB single-upload cutoff so files just over ${PROFILE.maxRequestMiB} MiB use multipart uploads.`;
+export const AWS_CLI_SIZE_GUIDANCE = `With stock classic AWS CLI settings, known-size files can reach 625 GiB. The client starts at ${PROFILE.awsCliDefaultPartMiB} MiB and doubles the part size as needed to stay within the part count limit. Above 625 GiB it chooses 128 MiB parts, which exceed Kofra’s ${PROFILE.maxRequestMiB} MiB request limit. Streams of unknown size keep the configured part size and reach ${PROFILE.maxObjectFixedAwsCliPartsGiB} GiB with the stock settings.`;
+
+export const RCLONE_SIZE_GUIDANCE = `With stock rclone settings, known-size multipart uploads can reach 1 TB because rclone grows its ${PROFILE.rcloneDefaultPartMiB} MiB parts as needed. Streams of unknown size keep that part size and reach about ${PROFILE.maxObjectFixedRclonePartsGiB} GiB. The stock ${PROFILE.rcloneDefaultCutoffMiB} MiB cutoff leaves a gap: files above ${PROFILE.maxRequestMiB} MiB and below ${PROFILE.rcloneDefaultCutoffMiB} MiB are sent as a single PUT and fail. Set the chunk size and cutoff to ${LARGE_UPLOAD.partMiB} MiB and start with ${LARGE_UPLOAD.concurrency} concurrent parts for large files.`;
 
 export const EARLY_ACCESS = '/early-access';
 

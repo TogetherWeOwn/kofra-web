@@ -2,7 +2,15 @@
 // The switches are compile-time constants; this suite checks the default (staging) build. The
 // switched-on build is checked in CI by scripts/check-launch.mjs.
 import { describe, expect, it } from 'vitest';
-import { EARLY_ACCESS, ENDPOINT, FOOTER, PRIMARY_CTA, PROFILE, TOOL_EXAMPLES } from './content';
+import {
+	EARLY_ACCESS,
+	ENDPOINT,
+	FOOTER,
+	LARGE_UPLOAD,
+	PRIMARY_CTA,
+	PROFILE,
+	TOOL_EXAMPLES
+} from './content';
 import { llmsTxt } from './discovery';
 import { PAGES } from './registry';
 import { AWS_CLI_BLOCKS } from './pages/aws-cli';
@@ -53,20 +61,19 @@ describe('documented client profile', () => {
 		for (const p of PAGES) expect(p.markdown(), p.path).not.toContain('s3.kofra.app');
 	});
 
-	it('matches the measured limits', () => {
-		// Exactly 10,000 full 16 MiB parts. Larger parts use 8 MiB slices,
-		// with a lower limit when their last slices are partial.
+	it('matches the small-file settings and live S3 limits', () => {
 		expect(PROFILE.partMiB).toBe(16);
 		expect(PROFILE.maxParts).toBe(10_000);
 		expect(PROFILE.concurrency).toBe(16);
 		expect(PROFILE.maxRequestMiB).toBe(99);
-		expect(PROFILE.maxObjectGiB).toBe(156.25);
 		expect(PROFILE.awsCliDefaultPartMiB).toBe(8);
 		expect(PROFILE.maxObjectFixedAwsCliPartsGiB).toBe(78.125);
 		expect(PROFILE.rcloneDefaultPartMiB).toBe(5);
 		expect(PROFILE.rcloneDefaultCutoffMiB).toBe(200);
 		expect(PROFILE.maxObjectFixedRclonePartsGiB).toBe(48.8);
-		expect(PROFILE.maxObjectLargePartsGiB).toBe(Math.floor((10_000 * 8) / 1024));
+		expect(LARGE_UPLOAD.objectBytes).toBe(1_000_000_000_000);
+		expect(LARGE_UPLOAD.maxCopyPartMiB).toBe(16);
+		expect(Math.ceil(LARGE_UPLOAD.objectBytes / (LARGE_UPLOAD.partMiB * 1024 ** 2))).toBe(9935);
 	});
 
 	it('sets the full aws-cli profile', () => {
@@ -99,21 +106,18 @@ describe('documented client profile', () => {
 	it('gives AI assistants the same limits and status as the pages', () => {
 		const t = llmsTxt();
 		expect(t).toContain('up to 99 MiB');
-		const tunedLimit = `Up to ${PROFILE.maxObjectGiB} GiB with ${PROFILE.partMiB} MiB parts.`;
-		const fixedParts = `With fixed ${PROFILE.awsCliDefaultPartMiB} MiB parts, the limit is ${PROFILE.maxObjectFixedAwsCliPartsGiB} GiB.`;
-		expect(t).toContain(`Object size limit: ${tunedLimit} ${fixedParts}`);
+		const tunedLimit = 'Up to 1 TB per object with 96 MiB parts.';
+		expect(t).toContain(`Object size limit: ${tunedLimit}`);
 		for (const path of ['/', '/faq', '/docs', '/docs/rclone']) {
 			const page = PAGES.find((p) => p.path === path)!;
-			expect(page.markdown(), path).toContain(`${tunedLimit} ${fixedParts}`);
+			expect(page.markdown(), path).toContain(tunedLimit);
 		}
 		for (const path of ['/docs/aws-cli', '/docs/s3-compatibility']) {
 			const page = PAGES.find((p) => p.path === path)!;
-			expect(page.markdown(), path).toContain(`${PROFILE.maxObjectGiB} GiB`);
-			expect(page.markdown(), path).toContain(
-				`About ${PROFILE.maxObjectLargePartsGiB} GiB or less`
-			);
+			expect(page.markdown(), path).toContain('1 TB');
+			expect(page.markdown(), path).toContain('96 MiB');
 		}
-		expect(t).toContain('upload_cutoff=16M');
+		expect(t).toContain('96 MiB multipart threshold or upload cutoff, and 2 concurrent requests');
 		expect(t).not.toMatch(/\b95\s?(MiB|M)\b/);
 		expect(t).toContain('It is in early access: not yet open for sign-ups');
 	});
@@ -122,26 +126,46 @@ describe('documented client profile', () => {
 		const markdown = (path: string) => PAGES.find((p) => p.path === path)!.markdown();
 		for (const path of ['/docs', '/docs/aws-cli', '/docs/s3-compatibility']) {
 			expect(markdown(path), path).toContain(
-				`For a file of known size above ${PROFILE.maxObjectFixedAwsCliPartsGiB} GiB and up to ${PROFILE.maxObjectGiB} GiB, it grows the parts to ${PROFILE.partMiB} MiB.`
+				'With stock classic AWS CLI settings, known-size files can reach 625 GiB.'
 			);
 			expect(markdown(path), path).toContain(
-				`Streams of unknown size keep the ${PROFILE.awsCliDefaultPartMiB} MiB part size.`
+				'Streams of unknown size keep the configured part size and reach 78.125 GiB'
 			);
 		}
 		for (const path of ['/docs', '/docs/rclone', '/docs/s3-compatibility']) {
 			expect(markdown(path), path).toContain(
-				`Streams of unknown size use fixed parts, for a limit of about ${PROFILE.maxObjectFixedRclonePartsGiB} GiB at the default part size.`
+				'With stock rclone settings, known-size multipart uploads can reach 1 TB'
 			);
 			expect(markdown(path), path).toContain(
-				`Lower rclone’s default ${PROFILE.rcloneDefaultCutoffMiB} MiB single-upload cutoff so files just over ${PROFILE.maxRequestMiB} MiB use multipart uploads.`
+				'Streams of unknown size keep that part size and reach about 48.8 GiB.'
 			);
+			expect(markdown(path), path).toContain('files above 99 MiB and below 200 MiB');
 		}
+	});
+
+	it('sets the 1 TB AWS CLI and rclone upload profiles', () => {
+		const aws = code(
+			AWS_CLI_BLOCKS.filter((b) => b.type === 'code' && b.title === 'Set up 1 TB uploads')
+		);
+		expect(aws).toContain('s3.preferred_transfer_client classic --profile kofra');
+		expect(aws).toContain('s3.multipart_threshold 96MB --profile kofra');
+		expect(aws).toContain('s3.multipart_chunksize 96MB --profile kofra');
+		expect(aws).toContain('s3.max_concurrent_requests 2 --profile kofra');
+		const rclone = code(RCLONE_BLOCKS);
+		expect(rclone).toContain('--s3-chunk-size 96M');
+		expect(rclone).toContain('--s3-upload-cutoff 96M');
+		expect(rclone).toContain('--s3-upload-concurrency 2');
 	});
 
 	it('directs production uploads to S3 clients', () => {
 		const faq = PAGES.find((p) => p.path === '/faq')!.markdown();
 		const compatibility = PAGES.find((p) => p.path === '/docs/s3-compatibility')!.markdown();
 		expect(faq).toContain('Upload with an S3 client such as aws-cli, rclone or boto3');
+		expect(compatibility).toContain('1,000,000,000,000 bytes');
+		expect(compatibility).toContain('9,935 parts');
+		expect(compatibility).toContain('Single PUT (PutObject) | 99 MiB');
+		expect(compatibility).toContain('Decoded part size (UploadPart) | 5 MiB to 99 MiB');
+		expect(compatibility).toContain('Copied part size (UploadPartCopy) | Up to 16 MiB');
 		expect(faq).not.toContain('The console uses');
 		expect(compatibility).not.toContain('The console uses');
 	});

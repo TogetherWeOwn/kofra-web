@@ -3,6 +3,7 @@
 import type { Block } from '#lib/blocks.js';
 import {
 	ENDPOINT,
+	LARGE_UPLOAD,
 	OBJECT_SIZE_SUMMARY,
 	PROFILE,
 	RCLONE_SIZE_GUIDANCE,
@@ -13,7 +14,7 @@ import { EARLY_NOTE, KEY_ENV } from '#lib/pages/docs.js';
 
 export const RCLONE = {
 	heading: 'Use Kofra with rclone',
-	description: `Use rclone with Kofra: a remote with endpoint ${ENDPOINT}, path-style requests and ${PROFILE.partMiB} MiB parts, then copy, sync, mount and move data from other clouds.`,
+	description: `Use rclone with Kofra at ${ENDPOINT}. Copy, sync and mount, and upload files up to 1 TB with ${LARGE_UPLOAD.partMiB} MiB parts.`,
 	lead: 'rclone copies, syncs and mounts, and moves data from other cloud services. Set up a Kofra remote once, with the settings below.'
 };
 
@@ -25,6 +26,10 @@ export function kofraRcloneConfig(name: string, auth: string) {
 
 export const RCLONE_BLOCKS: Block[] = [
 	...EARLY_NOTE,
+	{
+		type: 'p',
+		text: 'For a file up to 1 TB, use the [large-file command](#large-files) after creating the remote.'
+	},
 	{ type: 'h2', text: 'Create the remote', id: 'remote' },
 	{
 		type: 'p',
@@ -32,7 +37,7 @@ export const RCLONE_BLOCKS: Block[] = [
 	},
 	{
 		type: 'code',
-		title: 'Create the remote',
+		title: 'Create the remote with small-file batch settings',
 		lang: 'sh',
 		code: `rclone config create kofra s3 provider=Other env_auth=true \\\n  endpoint=${ENDPOINT} region=${REGION} force_path_style=true \\\n  upload_cutoff=${M} chunk_size=${M} upload_concurrency=1 \\\n  disable_http2=true no_check_bucket=true`
 	},
@@ -73,20 +78,22 @@ export const RCLONE_BLOCKS: Block[] = [
 		type: 'p',
 		text: '`rclone copy` only adds and updates files. `rclone sync` makes the bucket match the source, so it also **deletes** files in the bucket that are not in the source: run it with `--dry-run` first, as above, and remove that flag only when the list is right.'
 	},
+	{ type: 'h2', text: 'Large files', id: 'large-files' },
 	{
 		type: 'code',
 		title: 'One large file',
 		lang: 'sh',
-		code: `rclone copy ./video.mkv kofra:my-bucket/videos \\\n  --transfers 1 --s3-upload-concurrency ${PROFILE.concurrency} --progress`
+		code: `rclone copyto ./large-file kofra:my-bucket/large-file \\\n  --s3-chunk-size ${LARGE_UPLOAD.partMiB}M --s3-upload-cutoff ${LARGE_UPLOAD.partMiB}M \\\n  --s3-upload-concurrency ${LARGE_UPLOAD.concurrency} --progress`
 	},
 	{
 		type: 'p',
-		text: `For a single large file, send its parts in parallel instead of several files at once. ${OBJECT_SIZE_SUMMARY}`
+		text: `${OBJECT_SIZE_SUMMARY} For one local file, the command sets both the chunk size and upload cutoff to ${LARGE_UPLOAD.partMiB} MiB (rclone’s \`M\` means MiB) and starts with ${LARGE_UPLOAD.concurrency} concurrent parts. Check your available storage quota before starting.`
 	},
 	{
 		type: 'p',
 		text: RCLONE_SIZE_GUIDANCE
 	},
+	{ type: 'h2', text: 'Mount a bucket', id: 'mount' },
 	{
 		type: 'code',
 		title: 'Mount a bucket as a drive',
@@ -125,8 +132,8 @@ export const RCLONE_BLOCKS: Block[] = [
 		head: ['Problem', 'Fix'],
 		rows: [
 			[
-				`Files between ${PROFILE.maxRequestMiB} MiB and 200 MiB fail to upload (\`EntityTooLarge\` or HTTP 413)`,
-				`Set \`upload_cutoff = ${M}\` on the remote. rclone’s default sends files of up to 200 MiB in one request.`
+				`Files above ${PROFILE.maxRequestMiB} MiB and below ${PROFILE.rcloneDefaultCutoffMiB} MiB fail to upload (\`EntityTooLarge\` or HTTP 413)`,
+				`Lower the remote’s \`upload_cutoff\` below the single-PUT limit, or use the [large-file command](#large-files).`
 			],
 			[
 				'Uploads are slow whatever `--transfers` is',
