@@ -78,8 +78,9 @@ export function pricingMarkdown(): string {
 		PRICING.heading,
 		PRICING.lead,
 		[
-			`## ${FOUNDING_BLOCKS.heading}\n\n${FOUNDING_BLOCKS.lead} ${FOUNDING_BLOCKS.availability}`,
-			`## ${PRICING.how.heading}\n\n${PRICING.how.lines.map((line) => `- ${line}`).join('\n')}`,
+			`## ${PRICING.how.heading}\n\n${PRICING.how.plannedRate}\n\n${PRICING.how.lines.map((line) => `- ${line}`).join('\n')}`,
+			`## ${PRICING.prepaid.heading}\n\n${PRICING.prepaid.terms} ${PRICING.prepaid.discount}\n\n${PRICING.prepaid.availability}`,
+			`## ${FOUNDING_BLOCKS.heading}\n\n${FOUNDING_BLOCKS.lead}\n\n${FOUNDING_BLOCKS.availability}`,
 			`## ${PRICING.faqHeading}\n\n${faq(FAQ_PRICING)}`,
 			`[${CALCULATOR.label}](${O}/calculator)`,
 			`[${PRIMARY_CTA.label}](${link(PRIMARY_CTA.href)})`

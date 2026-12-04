@@ -89,20 +89,32 @@ for (const path of PAGES) {
 	});
 }
 
-test('Founding Storage Blocks withhold prices and purchases while the catalog is pending', async ({
+test('pricing shows the planned rate and terms while checkout is pending', async ({
 	page,
 	request
 }) => {
 	await page.goto('/pricing');
-	const blocks = page.getByRole('region', { name: 'Founding Storage Blocks', exact: true });
+	const payg = page.getByRole('region', { name: 'How pay-as-you-go billing works' });
 	await expect(
-		blocks.getByText(/Pricing will be announced|pricing will be announced/)
+		payg.getByText('Planned pay-as-you-go rate: $7.49 per TB per month', { exact: false })
 	).toBeVisible();
+	await expect(payg.getByText(/no threshold billing/)).toBeVisible();
+	await expect(payg.getByText(/no free tier/)).toBeVisible();
+	const prepaid = page.getByRole('region', { name: 'Prepaid capacity plans', exact: true });
+	await expect(
+		prepaid.getByText(/1-year, 2-year or 3-year term.*first-year discount/)
+	).toBeVisible();
+	await expect(prepaid.getByRole('link').or(prepaid.getByRole('button'))).toHaveCount(0);
+	expect(await prepaid.textContent()).not.toMatch(/[$]\d/);
+	const blocks = page.getByRole('region', { name: 'Founding Storage Blocks', exact: true });
+	await expect(blocks.getByText(/Founders plan.*limited number of spots/)).toBeVisible();
+	await expect(blocks.getByText(/pricing will be announced/)).toBeVisible();
 	await expect(blocks.getByRole('link').or(blocks.getByRole('button'))).toHaveCount(0);
 	expect(await blocks.textContent()).not.toMatch(/[$]\d/);
 	const md = await (await request.get('/pricing.md')).text();
 	expect(md).toContain('Founding Storage Blocks');
-	expect(md).not.toMatch(/[$]\d/);
+	expect(md).toContain('Prepaid capacity plans');
+	expect(md.match(/[$]\d+(?:\.\d+)?/g)).toEqual(['$7.49']);
 	const llms = await (await request.get('/llms.txt')).text();
 	expect(llms).toContain('Founding Storage Blocks');
 	expect(llms).not.toContain('Example prices');
