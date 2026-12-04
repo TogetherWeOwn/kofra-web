@@ -203,7 +203,9 @@ test('Overview retries workspace status without reloading or moving focus', asyn
 	);
 	const email = await newOwner(page, 'setup-status');
 	const create = page.getByRole('form', { name: 'Create your first bucket' });
-	const csrf = await create.locator('input[name="_csrf"]').inputValue();
+	const signOut = await page.request.get('/sign-out');
+	const csrf = /name="_csrf"\s+value="([A-Za-z0-9_-]+)"/.exec(await signOut.text())?.[1];
+	expect(csrf).toBeTruthy();
 	const workspace = `(SELECT workspace_id FROM api_members WHERE user_id = ${userOf(email)})`;
 	sql(
 		`UPDATE api_workspaces SET state = 'setting_up' WHERE id = ${workspace};
@@ -211,8 +213,8 @@ test('Overview retries workspace status without reloading or moving focus', asyn
 		 VALUES (${workspace}, ${Date.now()})`
 	);
 	const createWhileSettingUp = await page.request.post('/?/create', {
-		form: { name: 'first-bucket', _csrf: csrf },
-		headers: { Origin: new URL(page.url()).origin },
+		form: { name: 'first-bucket', _csrf: csrf! },
+		headers: { Accept: 'text/html', Origin: new URL(page.url()).origin },
 		maxRedirects: 0
 	});
 	expect(createWhileSettingUp.status()).toBe(303);
