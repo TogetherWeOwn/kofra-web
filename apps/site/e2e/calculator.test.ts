@@ -64,7 +64,8 @@ test('links each current provider to its prefilled migration guide', async ({ pa
 		await expect(
 			code.filter({ hasText: '[migration-source]' }).filter({ hasText: config })
 		).toBeVisible();
-		await expect(code.filter({ hasText: 'rclone copy ' })).toBeVisible();
+		await expect(code.filter({ hasText: /^rclone copy .* --progress$/ })).toBeVisible();
+		await expect(code.filter({ hasText: /^rclone copy .* --progress --dry-run$/ })).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'AWS CLI alternative' })).toHaveCount(
 			value === 'gcs' ? 0 : 1
 		);
