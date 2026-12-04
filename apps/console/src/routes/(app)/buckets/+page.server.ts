@@ -1,6 +1,5 @@
-import { redirect } from '@sveltejs/kit';
-import { resolve } from '$app/paths';
-import { actionFailed, loadFailed } from '#lib/server/api.js';
+import { loadFailed } from '#lib/server/api.js';
+import { createBucket } from '#lib/server/create-bucket.js';
 import type { Actions, PageServerLoad } from './$types';
 
 const goneName = (name: string | null, present: string[]) =>
@@ -36,16 +35,4 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	}
 };
 
-export const actions: Actions = {
-	create: async ({ locals, request }) => {
-		const form = await request.formData();
-		const name = String(form.get('name') ?? '').trim();
-		let created: string;
-		try {
-			created = (await locals.api.buckets.create({ body: { name } })).name;
-		} catch (err) {
-			return actionFailed(err, { name });
-		}
-		redirect(303, `${resolve('/(app)/buckets/[bucket]', { bucket: created })}?created=1`);
-	}
-};
+export const actions: Actions = { create: createBucket };
