@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import smokePages from '../release-smoke-pages.json' with { type: 'json' };
 
 const existingPassword = 'correct horse battery staple';
 const owner = 'owner@example.com';
@@ -30,7 +31,7 @@ async function token(page: Page, email: string) {
 	return encodeURIComponent(data.token);
 }
 
-test('invite, verification and workspace setup', async ({ page }) => {
+test('invite, sign-up and workspace setup', async ({ page }) => {
 	const signup = '/signup?invite=inv-e2e';
 	await page.goto(signup);
 	await axe(page);
@@ -57,27 +58,19 @@ test('invite, verification and workspace setup', async ({ page }) => {
 	await expect(page.getByText('The legal documents changed.')).toBeVisible();
 	await page.goto(signup);
 	await submit();
-	await expect(page.getByRole('heading', { name: 'Check your inbox' })).toBeVisible();
-	await axe(page);
-	const path = `/verify?token=${await token(page, 'new@example.com')}`;
-	await page.goto(path);
-	await expect(page.getByRole('heading', { name: 'Confirm your email address' })).toBeVisible();
-	await page.reload();
-	await page.getByLabel('Password', { exact: true }).fill(existingPassword);
-	await page.getByRole('button', { name: 'Confirm email address' }).click();
-	await expect(
-		page.getByText('Your email address is confirmed. Sign in to continue.')
-	).toBeVisible();
-	expect((await page.context().cookies()).some((c) => c.name === '__Host-kofra_session')).toBe(
-		false
-	);
-	await login(page, 'new@example.com');
+	// The invite for exactly this address confirms it: the new account is signed in at once.
 	await expect(page.getByLabel('Workspace name')).toHaveValue("New's workspace");
 	await axe(page);
 	const cookie = (await page.context().cookies()).find((c) => c.name === '__Host-kofra_session');
 	expect(cookie).toMatchObject({ secure: true, httpOnly: true, sameSite: 'Lax', path: '/' });
 	await page.getByRole('button', { name: 'Create workspace' }).click();
 	await expect(page.getByRole('heading', { name: 'Protect your account' })).toBeVisible();
+	// The release smoke signs in a new account at this same step and reads these pages.
+	for (const { path, marker } of smokePages) {
+		const response = await page.request.get(path, { maxRedirects: 0 });
+		expect(response.status(), path).toBe(200);
+		expect(await response.text(), path).toContain(marker);
+	}
 	await page.getByRole('link', { name: 'Not now' }).click();
 	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
 });

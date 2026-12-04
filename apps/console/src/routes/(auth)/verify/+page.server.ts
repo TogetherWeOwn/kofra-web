@@ -9,6 +9,8 @@ export const load: PageServerLoad = async (event) => {
 	// link scanners and prefetch must not spend a link.
 	return {
 		token,
+		invited: event.url.searchParams.get('invited') === '1',
+		signInToStart: event.locals.selfServe?.on === true,
 		changed: false,
 		signedIn: !!event.locals.me,
 		email: event.url.searchParams.get('email') ?? event.locals.me?.user.email ?? ''

@@ -287,3 +287,18 @@ describe('self-serve /start gate', () => {
 		expect(res.headers.get('location')).toBe('/sign-in?next=%2Fstart');
 	});
 });
+
+it('sends the /sign-up spelling to the sign-up page with its invite', async () => {
+	const handle = makeHandle(() => ({ ...readConfig({ CONSOLE_MODE: 'demo' }), mode: 'live' }));
+	for (const path of ['/sign-up', '/sign-up/']) {
+		const res = await handle({
+			event: { ...event(), url: new URL(`https://console.example${path}?invite=abc_-1`) },
+			resolve: async () => {
+				throw new Error('The redirect needs no route.');
+			}
+		});
+		expect(res.status).toBe(308);
+		expect(res.headers.get('location')).toBe('/signup?invite=abc_-1');
+		expect(res.headers.get('x-robots-tag')).toBe('noindex');
+	}
+});
