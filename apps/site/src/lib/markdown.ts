@@ -14,6 +14,7 @@ import {
 	TOOL_EXAMPLES,
 	TOOLS
 } from '#lib/content.js';
+import { BENCHMARKS } from '#lib/pages/benchmarks.js';
 import {
 	BUCKET_FORMAT,
 	CALCULATOR,
@@ -85,6 +86,7 @@ export function pricingMarkdown(): string {
 			`## ${PRICING.faqHeading}\n\n${faq(FAQ_PRICING)}`,
 			`[${CALCULATOR.label}](${O}/calculator)`,
 			`[${SWITCH_TO_KOFRA.label}](${link(SWITCH_TO_KOFRA.href)})`,
+			`[${BENCHMARKS.label}](${link(BENCHMARKS.path)})`,
 			`[${PRIMARY_CTA.label}](${link(PRIMARY_CTA.href)})`
 		].join('\n\n')
 	);

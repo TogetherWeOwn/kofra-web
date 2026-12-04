@@ -3,6 +3,7 @@
 	import { FAQ, Link, PricingTable } from '@kofra/ui';
 	import PageHead from '#lib/components/PageHead.svelte';
 	import { FAQ_PRICING, FOUNDING_BLOCKS, PRIMARY_CTA, SWITCH_TO_KOFRA } from '#lib/content.js';
+	import { BENCHMARKS } from '#lib/pages/benchmarks.js';
 	import { CALCULATOR } from '#lib/pages/calculator.js';
 	import { PRICING, livePricingFaq, planCards } from '#lib/pages/pricing.js';
 
@@ -46,6 +47,7 @@
 		</ul>
 		<p><Link href="/calculator">{CALCULATOR.label}</Link></p>
 		<p><Link href={SWITCH_TO_KOFRA.href}>{SWITCH_TO_KOFRA.label}</Link></p>
+		<p><Link href={BENCHMARKS.path}>{BENCHMARKS.label}</Link></p>
 		<p><Link href={PRIMARY_CTA.href}>{PRIMARY_CTA.label}</Link></p>
 	</div>
 </section>
