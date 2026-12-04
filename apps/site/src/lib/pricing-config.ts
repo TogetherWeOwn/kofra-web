@@ -3,6 +3,14 @@ import defaults from '../../../../packages/billing-policy/defaults.json';
 export const COMPARISON_PRICE_LABEL = `Public list prices as of ${defaults.COMPARISON_PRICES_CHECKED_ON}, from each provider's pricing page`;
 
 export const GB_PER_TB = 1000;
+export const PLANNED_PAYG_PER_TB = 7.49;
+
+export type PaygRates = {
+	perTB: number;
+	minimumMonthly: number;
+	downloadMultiple: number;
+	extraPerGB: number;
+};
 const GIB_PER_TIB = 1024;
 const DECIMAL_GB_PER_GIB = 2 ** 30 / 1e9;
 const DECIMAL_GB_PER_TIB = DECIMAL_GB_PER_GIB * GIB_PER_TIB;

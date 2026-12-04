@@ -1,14 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import { estimateMonthly, migrationCommands } from './calculator.js';
 import { MIGRATION_SOURCES } from './pages/calculator.js';
-import { ESTIMATE_RATES } from './pricing-config.js';
+import { ESTIMATE_RATES, PLANNED_PAYG_PER_TB } from './pricing-config.js';
 
 const estimate = (storage: number, downloads: number) =>
-	estimateMonthly(storage, downloads, ESTIMATE_RATES);
+	estimateMonthly(storage, downloads, ESTIMATE_RATES, PLANNED_PAYG_PER_TB, null);
 
 describe('monthly storage and download estimates', () => {
-	it('does not quote a pending Kofra price', () => {
-		expect(estimate(1, 3000)).not.toHaveProperty('kofra');
+	it('uses only the announced Kofra storage rate while the catalog is pending', () => {
+		expect(estimate(5, 0).kofra).toBe(3745);
+		expect(estimate(5, 3000).kofra).toBe(3745);
+	});
+
+	it('applies the published minimum to storage and the allowance to actual usage', () => {
+		const live = (storage: number, downloads: number) =>
+			estimateMonthly(storage, downloads, ESTIMATE_RATES, PLANNED_PAYG_PER_TB, {
+				perTB: 10,
+				minimumMonthly: 15,
+				downloadMultiple: 2,
+				extraPerGB: 0.02
+			}).kofra;
+		expect(live(1, 2000)).toBe(1500);
+		expect(live(1, 2100)).toBe(1700);
+		expect(live(2, 4000)).toBe(2000);
+		expect(live(0, 100)).toBe(1700);
 	});
 
 	it('models the AWS shared allowance and graduated download rates', () => {

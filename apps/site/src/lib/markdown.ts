@@ -20,10 +20,11 @@ import {
 	CALCULATOR,
 	DOWNLOAD_RANGE,
 	ESTIMATE_NOTES,
-	ESTIMATE_ROWS,
+	estimateRows,
 	MIGRATION_METHODS,
 	MIGRATION_NOTES,
 	MIGRATION_SOURCES,
+	PLANNED_ESTIMATE_NOTE,
 	STORAGE_RANGE,
 	USAGE
 } from '#lib/pages/calculator.js';
@@ -103,11 +104,12 @@ export function calculatorMarkdown(): string {
 Example usage: ${USAGE.storage.initial} TB stored and ${USAGE.downloads.initial.toLocaleString('en-US')} GB downloaded per month.`,
 			`- Average storage: ${STORAGE_RANGE}
 - Downloads: ${DOWNLOAD_RANGE}`,
-			'## Estimated monthly bill',
+			'## Estimated monthly costs',
 			table(
-				['Provider', 'Monthly bill'],
-				ESTIMATE_ROWS.map((row) => [row.name, row.cost])
+				['Provider', 'Monthly cost'],
+				estimateRows(null).map((row) => [row.name, row.cost])
 			),
+			PLANNED_ESTIMATE_NOTE,
 			`[${CALCULATOR.pricingLink.label}](${link(CALCULATOR.pricingLink.href)})`,
 			`[${SWITCH_TO_KOFRA.label}](${link(SWITCH_TO_KOFRA.href)})`,
 			'## How the estimates work',
