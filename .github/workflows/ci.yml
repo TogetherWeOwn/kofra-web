@@ -76,6 +76,8 @@ jobs:
         run: '"$RUNNER_TEMP/actionlint" -shellcheck= -pyflakes='
       - name: zizmor
         run: '"$RUNNER_TEMP/zizmor" --offline --no-config --no-ignores .github/workflows'
+      - name: Test the test-site sweep
+        run: python3 -m unittest discover -s .github/scripts -p test_test_site_sweep.py
 
   deps:
     name: dependency scan (osv-scanner)

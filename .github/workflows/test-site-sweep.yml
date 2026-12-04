@@ -1,0 +1,40 @@
+name: Sweep isolated test sites
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read # Check out the sweep script and its tests.
+  pull-requests: read # Look up the state of a preview's pull request.
+
+concurrency:
+  group: kofra-web-test-site-sweep
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    name: Sweep expired preview Workers
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: staging
+      deployment: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s .github/scripts -p test_test_site_sweep.py
+      - name: Check expired Workers.dev test sites
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            python3 .github/scripts/test_site_sweep.py --apply
+          else
+            python3 .github/scripts/test_site_sweep.py
+          fi
