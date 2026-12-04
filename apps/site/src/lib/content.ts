@@ -80,6 +80,8 @@ export const PRIMARY_CTA: NavItem = SIGNUP_OPEN
 	? { label: 'Create account', href: SIGN_UP_URL }
 	: { label: 'Get early access', href: EARLY_ACCESS };
 
+export const SWITCH_TO_KOFRA = { label: 'Switch to Kofra', href: '/docs/migrate' } as const;
+
 export const NAV: NavItem[] = [
 	{ label: 'Product', href: '/' },
 	{ label: 'Pricing', href: '/pricing' },
@@ -103,6 +105,7 @@ export const FOOTER: FooterColumn[] = [
 		heading: 'Developers',
 		links: [
 			{ label: 'Documentation', href: '/docs' },
+			SWITCH_TO_KOFRA,
 			{ label: 'aws-cli guide', href: '/docs/aws-cli' },
 			{ label: 'rclone guide', href: '/docs/rclone' },
 			{ label: 'WebDAV guide', href: '/docs/webdav' },

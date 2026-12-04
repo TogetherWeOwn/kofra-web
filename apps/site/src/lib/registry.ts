@@ -1,6 +1,6 @@
 // Every page of the site, once. Navigation metadata, <head> tags, structured data, the sitemap,
 // the Markdown twins and llms.txt are all generated from this list.
-import { FOUNDING_BLOCKS } from '#lib/content.js';
+import { FOUNDING_BLOCKS, SWITCH_TO_KOFRA } from '#lib/content.js';
 import {
 	calculatorMarkdown,
 	faqMarkdown,
@@ -17,6 +17,13 @@ import { CALCULATOR } from '#lib/pages/calculator.js';
 import { DOCS, DOCS_BLOCKS } from '#lib/pages/docs.js';
 import { HOME } from '#lib/pages/home.js';
 import { LEGAL_DOCUMENTS, legalDocument } from '#lib/pages/legal.js';
+import {
+	MIGRATION,
+	MIGRATION_BLOCKS,
+	MIGRATION_PROVIDERS,
+	migrationGuide,
+	migrationPath
+} from '#lib/pages/migrate.js';
 import type { LegalConfig } from '../../../../packages/billing-policy/legal-config.js';
 import {
 	EARLY,
@@ -74,7 +81,7 @@ export const PAGES: PageEntry[] = [
 		name: 'Pricing',
 		title: pageTitle(PRICING.heading),
 		description: PRICING.description,
-		updated: '2026-11-29',
+		updated: '2026-12-04',
 		kind: 'page',
 		llms: {
 			section: 'Product',
@@ -87,7 +94,7 @@ export const PAGES: PageEntry[] = [
 		name: CALCULATOR.label,
 		title: pageTitle(CALCULATOR.heading),
 		description: CALCULATOR.description,
-		updated: '2026-11-29',
+		updated: '2026-12-04',
 		kind: 'page',
 		parent: '/pricing',
 		llms: {
@@ -111,7 +118,7 @@ export const PAGES: PageEntry[] = [
 		name: 'Documentation',
 		title: pageTitle(DOCS.heading),
 		description: DOCS.description,
-		updated: '2026-11-21',
+		updated: '2026-12-04',
 		kind: 'docs',
 		llms: {
 			section: 'Docs',
@@ -119,6 +126,31 @@ export const PAGES: PageEntry[] = [
 		},
 		markdown: () => prose(DOCS.heading, DOCS.lead, DOCS_BLOCKS)
 	},
+	{
+		path: SWITCH_TO_KOFRA.href,
+		name: MIGRATION.heading,
+		title: pageTitle(MIGRATION.heading),
+		description: MIGRATION.description,
+		updated: '2026-12-04',
+		kind: 'docs',
+		parent: '/docs',
+		llms: { section: 'Docs', note: 'provider guides, rclone commands, verification and cutover' },
+		markdown: () => prose(MIGRATION.heading, MIGRATION.lead, MIGRATION_BLOCKS)
+	},
+	...MIGRATION_PROVIDERS.map((provider): PageEntry => {
+		const guide = migrationGuide(provider);
+		return {
+			path: migrationPath(provider.slug),
+			name: provider.name,
+			title: pageTitle(guide.heading),
+			description: guide.description,
+			updated: '2026-12-04',
+			kind: 'docs',
+			parent: SWITCH_TO_KOFRA.href,
+			llms: { section: 'Docs', note: `copy, verify and cut over from ${provider.name}` },
+			markdown: () => prose(guide.heading, guide.lead, guide.blocks)
+		};
+	}),
 	{
 		path: '/docs/api',
 		name: 'Management API',
@@ -152,7 +184,7 @@ export const PAGES: PageEntry[] = [
 		name: 'rclone',
 		title: pageTitle(RCLONE.heading),
 		description: RCLONE.description,
-		updated: '2026-11-29',
+		updated: '2026-12-04',
 		kind: 'docs',
 		parent: '/docs',
 		llms: {

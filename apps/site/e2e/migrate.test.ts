@@ -1,0 +1,68 @@
+import { expect, test } from '@playwright/test';
+
+test('calculator results and pricing lead to the migration hub', async ({ page }) => {
+	for (const path of ['/calculator', '/pricing']) {
+		await page.goto(path);
+		const main = page.getByRole('main');
+		await main.getByRole('link', { name: 'Switch to Kofra' }).click();
+		await expect(page).toHaveURL(/\/docs\/migrate$/);
+		await expect(main.getByRole('link', { name: 'Google Cloud Storage' })).toBeVisible();
+	}
+});
+
+test('generates and copies provider config and prefix-scoped commands', async ({
+	page,
+	context
+}) => {
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+	await page.goto('/docs/migrate');
+	const provider = page.getByLabel('Source provider');
+	const prefix = page.getByLabel('Object prefix');
+	const generate = page.getByRole('button', { name: 'Generate commands' });
+	const config = page.locator('#migration-config');
+	const commands = page.locator('#migration-script');
+
+	await page.getByLabel('Source bucket').fill('old.bucket');
+	await page.getByLabel('Kofra bucket').fill('new-bucket');
+	await prefix.fill('reports/../finance');
+	await generate.click();
+	await expect(commands).toBeHidden();
+	expect(await prefix.evaluate((field: HTMLInputElement) => field.validity.customError)).toBe(true);
+
+	await prefix.fill('reports/2025/');
+	for (const [slug, setting] of [
+		['aws-s3', 'provider = AWS'],
+		['backblaze-b2', '.backblazeb2.com'],
+		['wasabi', 'provider = Wasabi'],
+		['cloudflare-r2', 'provider = Cloudflare'],
+		['google-cloud-storage', 'type = google cloud storage']
+	]) {
+		await provider.selectOption(slug!);
+		await generate.click();
+		await expect(config).toContainText(setting!);
+		await expect(
+			page.getByRole('link', { name: 'source setup and verification guide' })
+		).toHaveAttribute('href', `/docs/migrate/${slug}`);
+	}
+	await expect(config).toContainText('[kofra-migration]');
+	await expect(commands).toContainText(
+		"rclone copy 'migration-source:old.bucket/reports/2025' 'kofra-migration:new-bucket/reports/2025' --checksum"
+	);
+	await expect(commands).toContainText('rclone check');
+	for (const [label, output] of [
+		['config', config],
+		['commands', commands]
+	] as const) {
+		await page.getByRole('button', { name: `Copy ${label}` }).click();
+		await expect(page.getByText('Copied to clipboard.')).toBeVisible();
+		expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+			await output.textContent()
+		);
+	}
+	await prefix.fill('');
+	await expect(commands).toBeHidden();
+	await generate.click();
+	await expect(commands).toContainText(
+		"rclone copy 'migration-source:old.bucket' 'kofra-migration:new-bucket'"
+	);
+});

@@ -10,6 +10,7 @@ import {
 	FOUNDING_BLOCKS,
 	PRIMARY_CTA,
 	SECURITY,
+	SWITCH_TO_KOFRA,
 	TOOL_EXAMPLES,
 	TOOLS
 } from '#lib/content.js';
@@ -83,6 +84,7 @@ export function pricingMarkdown(): string {
 			`## ${FOUNDING_BLOCKS.heading}\n\n${FOUNDING_BLOCKS.lead}\n\n${FOUNDING_BLOCKS.availability}`,
 			`## ${PRICING.faqHeading}\n\n${faq(FAQ_PRICING)}`,
 			`[${CALCULATOR.label}](${O}/calculator)`,
+			`[${SWITCH_TO_KOFRA.label}](${link(SWITCH_TO_KOFRA.href)})`,
 			`[${PRIMARY_CTA.label}](${link(PRIMARY_CTA.href)})`
 		].join('\n\n')
 	);
@@ -104,6 +106,7 @@ Example usage: ${USAGE.storage.initial} TB stored and ${USAGE.downloads.initial.
 				['Provider', 'Monthly bill'],
 				ESTIMATE_ROWS.map((row) => [row.name, row.cost])
 			),
+			`[${SWITCH_TO_KOFRA.label}](${link(SWITCH_TO_KOFRA.href)})`,
 			'## How the estimates work',
 			toMarkdown(ESTIMATE_NOTES, O),
 			`## ${CALCULATOR.migrationHeading}

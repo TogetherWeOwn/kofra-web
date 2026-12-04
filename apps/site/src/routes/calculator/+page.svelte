@@ -5,7 +5,7 @@
 	import Blocks from '#lib/components/Blocks.svelte';
 	import Inline from '#lib/components/Inline.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
-	import { PRIMARY_CTA, PROFILE } from '#lib/content.js';
+	import { PRIMARY_CTA, PROFILE, SWITCH_TO_KOFRA } from '#lib/content.js';
 	import {
 		BUCKET_FORMAT,
 		CALCULATOR,
@@ -98,6 +98,7 @@
 						{/each}
 					</tbody>
 				</table>
+				<p><Button href={SWITCH_TO_KOFRA.href}>{SWITCH_TO_KOFRA.label}</Button></p>
 			</div>
 		</div>
 		<details class="assumptions">
