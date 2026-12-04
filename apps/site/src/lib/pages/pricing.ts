@@ -5,21 +5,25 @@ import type { PriceList, PublicPlan } from '#lib/server/plans.js';
 
 export const PRICING = {
 	heading: 'Pricing',
-	description:
-		'Kofra pricing for usage-based storage and planned fixed-term backup vaults paid up front.',
-	lead: 'Pay for the storage you use or reserve capacity with a fixed-term backup vault. Plan prices will be announced before purchasing opens.',
-	/** The lead once the live price list is shown. */
-	liveLead: 'Pay for the storage you use or reserve capacity with a fixed-term backup vault.',
+	description: 'Kofra pricing for month-end pay-as-you-go storage and prepaid capacity plans.',
+	lead: 'Pay for the storage you use or reserve capacity with a prepaid plan.',
 	plansHeading: 'Plans',
+	prepaid: {
+		heading: 'Prepaid capacity plans',
+		terms: 'Choose a 1-year, 2-year or 3-year term and pay up front for a fixed amount of storage.',
+		discount: 'A first-year discount may be offered on eligible plans.',
+		availability: 'Prices for unlisted prepaid plans will be announced before purchase opens.'
+	},
 	/** Under the plan cards. Tax is worked out by Checkout, before anything is paid. */
 	taxNote: 'Prices are in US dollars. Any sales tax or VAT is shown at checkout before you pay.',
 	how: {
 		heading: 'How pay-as-you-go billing works',
+		plannedRate: 'Planned pay-as-you-go rate: $7.49 per TB per month (1 TB = 1,000 GB).',
 		lines: [
-			'We record how much you store each day and bill the monthly average.',
-			'A paid plan or initial payment is required before uploading.',
-			'API requests are never charged.',
-			'Storage and Team are billed monthly. You can cancel any time.'
+			'We record how much you store each day and bill the monthly average at the end of your billing month.',
+			'There is no threshold billing. Reaching a usage or spending threshold does not trigger an early charge.',
+			'There is no free tier. A paid plan or initial payment is required before uploading.',
+			'API requests are never charged.'
 		]
 	},
 	faqHeading: 'Pricing questions'

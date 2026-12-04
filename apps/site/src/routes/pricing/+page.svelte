@@ -23,7 +23,7 @@
 	);
 </script>
 
-<PageHead heading={PRICING.heading} lead={cards ? PRICING.liveLead : PRICING.lead} />
+<PageHead heading={PRICING.heading} lead={PRICING.lead} />
 
 {#if cards}
 	<section class="sec sec-tight" aria-labelledby="plans-h">
@@ -33,25 +33,37 @@
 			<p class="muted">{PRICING.taxNote}</p>
 		</div>
 	</section>
-{:else}
-	<section class="sec sec-tight" aria-labelledby="blocks-h">
-		<div class="wrap">
-			<h2 id="blocks-h" class="h2-sm">{FOUNDING_BLOCKS.heading}</h2>
-			<p>{FOUNDING_BLOCKS.lead} {FOUNDING_BLOCKS.availability}</p>
-		</div>
-	</section>
 {/if}
 
 <section class="sec sec-tight" aria-labelledby="how-h">
 	<div class="wrap">
 		<h2 class="h2-sm" id="how-h">{PRICING.how.heading}</h2>
+		{#if !cards}<p>{PRICING.how.plannedRate}</p>{/if}
 		<ul class="checks" aria-labelledby="how-h">
 			{#each PRICING.how.lines as line (line)}
-				<li><Check size={17} strokeWidth={1.75} />{line}</li>
+				<li><Check size={17} strokeWidth={1.75} aria-hidden="true" />{line}</li>
 			{/each}
 		</ul>
 		<p><Link href="/calculator">{CALCULATOR.label}</Link></p>
 		<p><Link href={PRIMARY_CTA.href}>{PRIMARY_CTA.label}</Link></p>
+	</div>
+</section>
+
+<section class="sec sec-tight" aria-labelledby="prepaid-h">
+	<div class="wrap">
+		<h2 id="prepaid-h" class="h2-sm">{PRICING.prepaid.heading}</h2>
+		<p>{PRICING.prepaid.terms} {PRICING.prepaid.discount}</p>
+		<p>{PRICING.prepaid.availability}</p>
+	</div>
+</section>
+
+<section class="sec sec-tight" aria-labelledby="blocks-h">
+	<div class="wrap">
+		<h2 id="blocks-h" class="h2-sm">{FOUNDING_BLOCKS.heading}</h2>
+		<p>{FOUNDING_BLOCKS.lead}</p>
+		{#if !data.prices?.plans.some((plan) => plan.founders_spots_left !== null)}
+			<p>{FOUNDING_BLOCKS.availability}</p>
+		{/if}
 	</div>
 </section>
 

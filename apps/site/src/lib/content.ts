@@ -134,8 +134,8 @@ export const FOOTER: FooterColumn[] = [
 
 export const FOUNDING_BLOCKS = {
 	heading: 'Founding Storage Blocks',
-	lead: 'Fixed-capacity backup vaults paid up front.',
-	availability: 'Capacity and pricing will be announced before purchase opens.'
+	lead: 'The Founders plan is a prepaid storage block with a limited number of spots.',
+	availability: 'Founders capacity and pricing will be announced before purchase opens.'
 };
 
 /* ---------------- Features, security, tools ---------------- */
@@ -286,7 +286,7 @@ export const FAQ_GENERAL: FaqItem[] = [
 export const FAQ_PRICING: FaqItem[] = [
 	{
 		q: 'How is storage billed?',
-		a: `Metered usage is billed monthly in arrears. Fixed-capacity blocks are paid up front.`
+		a: 'Pay-as-you-go usage is billed at the end of each billing month. Prepaid capacity plans are paid up front.'
 	},
 	{
 		q: 'Do downloads or API requests cost extra?',
