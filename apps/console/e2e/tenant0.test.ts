@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { rcloneFirstUpload } from '../src/lib/snippets.js';
 import { THEMES, VIEWPORTS } from './pages';
 
 // tenant0 mode against the local fake of the storage service (e2e/fake-storage.ts). Every
@@ -380,8 +381,10 @@ test('open a bucket read-only, then allow changes', async ({ page }) => {
 });
 
 test('create an access key with per-bucket access, see the secret once, then revoke it', async ({
-	page
+	page,
+	context
 }) => {
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 	await page.goto('/keys');
 	const m = main(page);
 	await expect(
@@ -400,6 +403,19 @@ test('create an access key with per-bucket access, see the secret once, then rev
 	const id = (await page.getByRole('heading', { level: 2, name: /^Key AKVL/ }).innerText()).match(
 		/AKVL[A-Z0-9]+/
 	)![0];
+	const title = 'Upload a test file with rclone';
+	const command = page.getByLabel(title, { exact: true });
+	const expected = rcloneFirstUpload({
+		id,
+		endpoint: await page.locator('#key-endpoint').innerText(),
+		bucket: 'scratch'
+	});
+	await expect(command).toBeVisible();
+	const rendered = await command.textContent();
+	expect(rendered?.includes(await secret.innerText())).toBe(false);
+	expect(rendered).toBe(expected);
+	await page.getByRole('button', { name: `Copy ${title}`, exact: true }).click();
+	await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(expected);
 	await page.goto('/keys');
 	const row = m.getByRole('row', { name: new RegExp(id) });
 	await expect(row).toContainText('Read and write: scratch');
@@ -413,6 +429,23 @@ test('create an access key with per-bucket access, see the secret once, then rev
 	await expect(page).toHaveURL(new RegExp(`/keys\\?revoked=${id}$`));
 	await expect(m.getByRole('row', { name: new RegExp(id) })).toHaveCount(0);
 });
+
+for (const [label, access] of [
+	['read-only access', 'read'],
+	['write access to multiple buckets', 'read_write']
+] as const) {
+	test(`the key reveal omits the first-upload command for ${label}`, async ({ page }) => {
+		await page.goto('/keys/new');
+		await ready(page);
+		await page.getByLabel('files').selectOption(access);
+		await page.getByLabel('scratch').selectOption(access);
+		await page.getByRole('button', { name: 'Create access key' }).click();
+		await expect(page.locator('#key-secret')).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Upload a test file with rclone' })).toHaveCount(
+			0
+		);
+	});
+}
 
 test("the console's own key cannot be revoked, not even by a crafted request", async ({
 	page,
