@@ -2,13 +2,14 @@ import { expect, it, vi } from 'vitest';
 import { actions, load } from './+page.server.js';
 
 it.each([
-	['', false, '/welcome'],
-	['/start', true, '/start'],
-	['/start', false, '/welcome'],
-	['//example.net/start', true, '/welcome']
+	['', false, false, '/welcome'],
+	['', false, true, '/'],
+	['/start', true, false, '/start'],
+	['/start', false, false, '/welcome'],
+	['//example.net/start', true, false, '/welcome']
 ])(
-	'preserves the workspace creation response unless resuming self-serve (%s, %s)',
-	async (next, on, location) => {
+	'preserves the workspace creation response (%s, self-serve %s, authenticator %s)',
+	async (next, on, totp, location) => {
 		const url = new URL('https://console.example/welcome?' + new URLSearchParams({ next }));
 		const createWorkspace = vi.fn(async () => {});
 		const action = actions.default!;
@@ -19,7 +20,7 @@ it.each([
 					method: 'POST',
 					body: new URLSearchParams({ name: 'Example workspace' })
 				}),
-				locals: { account: { createWorkspace }, selfServe: { on } },
+				locals: { account: { createWorkspace }, me: { user: { totp } }, selfServe: { on } },
 				cookies: { get: () => undefined }
 			} as unknown as Parameters<typeof action>[0])
 		).rejects.toMatchObject({ status: 303, location });
