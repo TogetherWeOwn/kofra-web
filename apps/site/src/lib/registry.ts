@@ -12,6 +12,7 @@ import {
 } from '#lib/markdown.js';
 import { API_DOCS, API_DOCS_BLOCKS } from '#lib/pages/api.js';
 import { AWS_CLI, AWS_CLI_BLOCKS } from '#lib/pages/aws-cli.js';
+import { BENCHMARKS, BENCHMARKS_BLOCKS } from '#lib/pages/benchmarks.js';
 import { CALCULATOR } from '#lib/pages/calculator.js';
 import { DOCS, DOCS_BLOCKS } from '#lib/pages/docs.js';
 import { HOME } from '#lib/pages/home.js';
@@ -94,6 +95,16 @@ export const PAGES: PageEntry[] = [
 			note: 'monthly storage and download estimates, plus migration commands'
 		},
 		markdown: calculatorMarkdown
+	},
+	{
+		path: BENCHMARKS.path,
+		name: BENCHMARKS.label,
+		title: pageTitle('Storage benchmarks'),
+		description: BENCHMARKS.description,
+		updated: '2026-12-04',
+		kind: 'page',
+		llms: { section: 'Product', note: 'measured S3 performance, recovery and Riaklo Mail' },
+		markdown: () => prose(BENCHMARKS.heading, BENCHMARKS.lead, BENCHMARKS_BLOCKS)
 	},
 	{
 		path: '/docs',

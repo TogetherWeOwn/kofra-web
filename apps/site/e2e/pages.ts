@@ -3,6 +3,7 @@ export const PAGES = [
 	'/',
 	'/pricing',
 	'/calculator',
+	'/benchmarks',
 	'/docs',
 	'/docs/api',
 	'/docs/aws-cli',

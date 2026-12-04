@@ -25,6 +25,15 @@ test('the site footer links to the operator and support contact', async ({ page 
 	);
 });
 
+test('the site footer links to the Built on Kofra benchmarks', async ({ page }) => {
+	await page.goto('/');
+	const link = page.getByRole('contentinfo').getByRole('link', { name: 'Benchmarks' });
+	await expect(link).toHaveAttribute('href', '/benchmarks');
+	await link.click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Built on Kofra');
+	await expect(page.getByRole('heading', { name: 'Riaklo Mail' })).toBeVisible();
+});
+
 test('static assets are not indexable', async ({ page, request }) => {
 	await page.goto('/');
 	const src = await page
