@@ -24,7 +24,18 @@
 	import { ESTIMATE_RATES, PLANNED_PAYG_PER_TB } from '#lib/pricing-config.js';
 
 	let { data } = $props();
-	const rows = $derived(estimateRows(data.payg));
+	const rows = $derived(
+		estimateRows(data.payg).filter(
+			(row) => row.provider !== 'kofra' || data.payg || !data.cataloguePublished
+		)
+	);
+	const kofraNote = $derived(
+		data.payg
+			? LIVE_ESTIMATE_NOTE
+			: data.cataloguePublished
+				? 'A monthly Kofra pay-as-you-go estimate is unavailable. See Pricing for available plans.'
+				: PLANNED_ESTIMATE_NOTE
+	);
 </script>
 
 <svelte:head>
@@ -106,7 +117,7 @@
 					</tbody>
 				</table>
 				<p class="hint" id="kofra-estimate-note">
-					{data.payg ? LIVE_ESTIMATE_NOTE : PLANNED_ESTIMATE_NOTE}
+					{kofraNote}
 				</p>
 				<p>
 					<Button href={CALCULATOR.pricingLink.href}>{CALCULATOR.pricingLink.label}</Button>

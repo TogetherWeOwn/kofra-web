@@ -6,5 +6,6 @@ export const prerender = false;
 
 export const load: PageServerLoad = async ({ setHeaders, url }) => {
 	setHeaders({ 'cache-control': 'no-cache' });
-	return { payg: paygRates(await publicPrices(url)) };
+	const prices = await publicPrices(url);
+	return { payg: paygRates(prices), cataloguePublished: prices !== null };
 };
