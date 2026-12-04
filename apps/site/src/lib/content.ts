@@ -128,7 +128,7 @@ export const FOOTER: FooterColumn[] = [
 		heading: 'Legal',
 		links: [
 			{ label: 'Terms of service', href: '/legal/terms' },
-			{ label: 'Privacy policy', href: '/legal/privacy' },
+			{ label: 'Privacy', href: '/legal/privacy' },
 			{ label: 'Data processing agreement', href: '/legal/dpa' },
 			{ label: 'Licences', href: '/licences' }
 		]
