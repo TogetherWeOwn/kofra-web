@@ -9,7 +9,7 @@ import { checkCsrf } from './account/csrf.js';
 import { clearSession, loopback, nextPath, SESSION_COOKIE } from './account/session.js';
 import type { ConsoleConfig } from './config.js';
 import { demoCookieName, demoSetCookie, openDemo } from './demo.js';
-import { demoFiles, unavailableFiles } from './files.js';
+import { demoFiles, liveFiles, unavailableFiles } from './files.js';
 import { applyHeaders } from './headers.js';
 import { sdkErrorResponse } from './support-reference.js';
 import { withTurnstile } from './turnstile-csp.js';
@@ -239,10 +239,10 @@ export async function handleLive(
 	if (cfg.mode === 'live') {
 		const me = locals.me;
 		const workspace = locals.member;
-		locals.files = unavailableFiles();
 		locals.workspace = liveWorkspace(
 			workspace?.name ?? 'Your workspace',
-			cfg.liveBilling === true && workspace?.state === 'active' && workspace.role === 'owner'
+			cfg.liveBilling === true && workspace?.state === 'active' && workspace.role === 'owner',
+			cfg.liveDownloads === true
 		);
 		const transport = async (input: RequestInfo | URL, init?: RequestInit) => {
 			if (!workspace || workspace.state !== 'active' || !me)
@@ -265,6 +265,9 @@ export async function handleLive(
 			fetch: async (input, init) => sdkErrorResponse(await transport(input, init))
 		});
 		locals.apiFetch = (apiPath, init) => transport(new URL(apiPath, 'https://api.kofra.app'), init);
+		locals.files = locals.workspace.features.browseFiles
+			? liveFiles(locals.apiFetch)
+			: unavailableFiles();
 	} else {
 		// live-fake: the sign-in pages on the fake, the workspace pages on sample data.
 		const { demo, api } = openDemo(url, cookies.get(demoCookieName(url)));

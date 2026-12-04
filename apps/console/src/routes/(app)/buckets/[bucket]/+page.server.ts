@@ -20,11 +20,11 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	} catch (err) {
 		loadFailed(err);
 	}
-	// A customer workspace has no file browser yet: files are reached with an access key.
-	const filesUnavailable = locals.mode === 'live';
+	const features = locals.workspace.features;
+	const filesUnavailable = !features.browseFiles;
+	const live = locals.mode === 'live';
 	let listing: FileListing, access: ConsoleAccess | null, countsComplete: boolean;
 	try {
-		// File listing is not part of the management API yet: it comes from the file store.
 		[listing, access, countsComplete] = filesUnavailable
 			? [{ folders: [], files: [], next: null }, 'read', await locals.countsComplete()]
 			: await Promise.all([
@@ -36,7 +36,6 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		if (err instanceof FileError) error(err.status, { message: err.message, hint: err.hint });
 		throw err;
 	}
-	const features = locals.workspace.features;
 	return {
 		bucket,
 		prefix,
@@ -44,12 +43,14 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		cursor: cursor ?? null,
 		access,
 		canWrite: access === 'read_write',
+		canDeleteBucket:
+			(access === 'read_write' || features.sample || live) &&
+			!locals.workspace.protectedBuckets.includes(bucket.name),
 		canDelete: features.deleteFiles && access === 'read_write',
 		maxDelete: MAX_DELETE,
-		isProtected: locals.workspace.protectedBuckets.includes(bucket.name),
 		sample: features.sample,
 		filesUnavailable,
-		uploadHint: filesUnavailable ? `and an S3 client to upload files. ${S3_OBJECT_SIZE_LIMIT}` : '',
+		uploadHint: live ? `and an S3 client to upload files. ${S3_OBJECT_SIZE_LIMIT}` : '',
 		connect: features.connect,
 		countsComplete,
 		folders: folderCrumbs(prefix),

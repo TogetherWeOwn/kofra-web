@@ -17,6 +17,8 @@ export interface WorkspaceInfo {
 		keyLimit: boolean;
 		/** Deleting the whole workspace from Settings. */
 		workspaceDeletion: boolean;
+		/** Browsing files and downloading them from the bucket page. */
+		browseFiles: boolean;
 		/** Deleting files from the file browser (behind a confirmation). */
 		deleteFiles: boolean;
 		/** Buckets the console cannot open yet, which can be connected. */
@@ -42,6 +44,7 @@ export const DEMO_WORKSPACE: WorkspaceInfo = {
 		keyNames: true,
 		keyLimit: true,
 		workspaceDeletion: true,
+		browseFiles: true,
 		deleteFiles: false,
 		connect: false,
 		billing: true,
@@ -66,6 +69,7 @@ export function tenant0Workspace(
 			keyNames: false,
 			keyLimit: false,
 			workspaceDeletion: false,
+			browseFiles: true,
 			deleteFiles: true,
 			connect: true,
 			billing: false,
@@ -77,10 +81,9 @@ export function tenant0Workspace(
 }
 
 /**
- * A customer workspace in live mode. What the storage plane cannot serve per tenant yet
- * (traffic, events, the file browser) stays hidden rather than showing zeros.
+ * A customer workspace in live mode. Unsupported features stay hidden.
  */
-export function liveWorkspace(name: string, billing = false): WorkspaceInfo {
+export function liveWorkspace(name: string, billing = false, browseFiles = false): WorkspaceInfo {
 	return {
 		name,
 		kind: 'live',
@@ -91,6 +94,7 @@ export function liveWorkspace(name: string, billing = false): WorkspaceInfo {
 			keyNames: true,
 			keyLimit: true,
 			workspaceDeletion: true,
+			browseFiles,
 			deleteFiles: false,
 			connect: false,
 			billing,

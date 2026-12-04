@@ -15,6 +15,7 @@
 	import Notice from '#lib/components/Notice.svelte';
 	import Uploader from '#lib/components/Uploader.svelte';
 	import { bytes, count, date, dateTime } from '#lib/format.js';
+	import { validKey } from '#lib/paths.js';
 
 	let { data } = $props();
 	const b = $derived(data.bucket);
@@ -44,7 +45,7 @@
 				: ' so far (still being counted)'}. Created {date(b.created_at)}.
 		</p>
 	</div>
-	{#if (data.canWrite || data.sample || data.filesUnavailable) && !data.isProtected}
+	{#if data.canDeleteBucket}
 		<div class="ph-act">
 			<a class="btn-plain link-danger" href={bucketDeleteHref(b.name)}>Delete bucket</a>
 		</div>
@@ -54,7 +55,7 @@
 {#if data.created}
 	<Notice tone="success" title="Bucket created" live>
 		<p>
-			{data.filesUnavailable
+			{data.uploadHint
 				? 'Connect a tool with an'
 				: 'Upload files below, or point an S3 tool at it with an'}
 			<a href={resolve('/(app)/keys/new')}>access key</a>.
@@ -160,14 +161,16 @@
 							<td class="hs mono">{f.type || '–'}</td>
 							<td class="hs">{f.modified ? dateTime(f.modified) : '–'}</td>
 							<td class="act">
-								<a
-									class="btn-plain btn-sm"
-									href={downloadHref(b.name, f.key)}
-									aria-label="Download {f.name}"
-									data-sveltekit-reload
-								>
-									<Download class="icon" aria-hidden="true" />Download
-								</a>
+								{#if validKey(f.key)}
+									<a
+										class="btn-plain btn-sm"
+										href={downloadHref(b.name, f.key)}
+										aria-label="Download {f.name}"
+										data-sveltekit-reload
+									>
+										<Download class="icon" aria-hidden="true" />Download
+									</a>
+								{/if}
 							</td>
 						</tr>
 					{/each}
