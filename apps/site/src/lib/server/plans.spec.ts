@@ -139,6 +139,31 @@ describe('loadPriceList', () => {
 		);
 	});
 
+	it('returns validated prices while the shared cache write is still pending', async () => {
+		const { cache, edge, store } = edgeCache();
+		const started = Promise.withResolvers<void>();
+		const write = Promise.withResolvers<void>();
+		cache.put.mockImplementationOnce(async (key, response) => {
+			started.resolve();
+			await write.promise;
+			store.set(key, response);
+		});
+		const waitUntil = vi.fn();
+		const loading = loadPriceList(service(list), { now: 0, edge, waitUntil, coldWaitMs: 10_000 });
+		await started.promise;
+		try {
+			const pending = new Promise((resolve) => setImmediate(() => resolve('pending')));
+			expect(await Promise.race([loading, pending])).toEqual(list);
+			expect(store.has(edge.key)).toBe(false);
+			expect(waitUntil).toHaveBeenCalledOnce();
+		} finally {
+			write.resolve();
+			await loading;
+		}
+		await waitUntil.mock.calls[0]![0];
+		expect(store.has(edge.key)).toBe(true);
+	});
+
 	it('waits at most the cold budget, then finishes the refresh in the background', async () => {
 		let release!: () => void;
 		const slow = {

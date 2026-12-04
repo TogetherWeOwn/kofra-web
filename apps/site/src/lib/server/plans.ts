@@ -218,18 +218,23 @@ async function refresh(service: PlansService, o: LoadOptions, now: number): Prom
 		const list = await parseResponse(response);
 		if (list) {
 			cached = { at: now, list };
-			await o.edge?.cache
-				.put(
-					o.edge.key,
-					new Response(JSON.stringify(list), {
-						headers: {
-							'content-type': 'application/json',
-							'cache-control': 'max-age=300',
-							[FETCHED_AT]: String(now)
-						}
-					})
-				)
-				.catch(() => {});
+			if (o.edge) {
+				const write = o.edge.cache
+					.put(
+						o.edge.key,
+						new Response(JSON.stringify(list), {
+							headers: {
+								'content-type': 'application/json',
+								'cache-control': 'max-age=300',
+								[FETCHED_AT]: String(now)
+							}
+						})
+					)
+					.catch(() => {});
+				// The validated list can render while this copy warms other isolates.
+				if (o.waitUntil) o.waitUntil(write);
+				else await write;
+			}
 		}
 		return list;
 	} catch {
