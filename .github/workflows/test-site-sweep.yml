@@ -6,8 +6,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
-  pull-requests: read
+  contents: read # Check out the sweep script and its tests.
+  pull-requests: read # Look up the state of a preview's pull request.
 
 concurrency:
   group: kofra-web-test-site-sweep
@@ -15,6 +15,7 @@ concurrency:
 
 jobs:
   sweep:
+    name: Sweep expired preview Workers
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
