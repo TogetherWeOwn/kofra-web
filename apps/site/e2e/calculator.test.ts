@@ -44,7 +44,7 @@ test('compares monthly bills and refreshes estimates as usage changes', async ({
 
 test('links each current provider to its prefilled migration guide', async ({ page }) => {
 	const provider = page.getByLabel('Current provider');
-	const guide = page.getByRole('link', { name: /Migration guide for/ });
+	const guide = page.getByRole('link', { name: 'View migration guide' });
 	for (const [value, name, slug, config] of [
 		['aws', 'AWS S3', 'aws-s3', 'provider = AWS'],
 		['b2', 'Backblaze B2', 'backblaze-b2', '.backblazeb2.com'],
@@ -53,11 +53,11 @@ test('links each current provider to its prefilled migration guide', async ({ pa
 		['gcs', 'Google Cloud Storage', 'google-cloud-storage', 'type = google cloud storage']
 	] as const) {
 		await page.goto('/calculator');
-		await provider.selectOption(value);
+		await provider.selectOption({ value, label: name });
 		await expect(page.locator('#savings-status')).toContainText(
-			'when a Kofra pay-as-you-go estimate is available'
+			'Savings require live Kofra pricing'
 		);
-		await expect(guide).toHaveText(`Migration guide for ${name}`);
+		await expect(guide).toHaveAttribute('href', `/docs/migrate/${slug}`);
 		await guide.click();
 		await expect(page).toHaveURL(`/docs/migrate/${slug}`);
 		const code = page.getByRole('main').locator('code');
@@ -69,6 +69,35 @@ test('links each current provider to its prefilled migration guide', async ({ pa
 			value === 'gcs' ? 0 : 1
 		);
 	}
+});
+
+test('updates monthly savings from the PAYG rates supplied to the browser', async ({ page }) => {
+	// Substitute the calculator's server-rendered price data with a synthetic monthly plan.
+	const payg = { perTB: 10, minimumMonthly: 15, downloadMultiple: 2, extraPerGB: 0.02 };
+	await page.route('**/calculator', async (route) => {
+		const response = await route.fetch();
+		const html = await response.text();
+		expect(html).toContain('data-payg="null"');
+		await route.fulfill({
+			response,
+			body: html.replace('data-payg="null"', `data-payg='${JSON.stringify(payg)}'`)
+		});
+	});
+
+	await page.goto('/calculator');
+	const summary = page.locator('#savings-status');
+	const provider = page.getByLabel('Current provider');
+	await expect(summary).toContainText('$131.92 less per month than AWS S3');
+	await provider.selectOption('b2');
+	await expect(summary).toContainText('$15.32 more per month than Backblaze B2');
+
+	await page.getByLabel('Average storage (TB)').fill('1');
+	await page.getByLabel('Downloads (GB)').fill('2100');
+	await expect(summary).toContainText('$10.12 more per month than Backblaze B2');
+	await provider.selectOption('wasabi');
+	await expect(summary).toContainText('No monthly estimate for Wasabi at this usage');
+	await page.getByLabel('Average storage (TB)').fill('');
+	await expect(summary).toContainText('Enter storage and downloads within the ranges shown.');
 });
 
 test('generates and copies commands for the selected source and buckets', async ({

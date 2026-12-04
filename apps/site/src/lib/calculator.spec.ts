@@ -27,14 +27,14 @@ describe('monthly storage and download estimates', () => {
 	});
 
 	it('models the AWS shared allowance and graduated download rates', () => {
-		const gib = ESTIMATE_RATES.aws.decimalGBPerBillingGB;
+		const gib = ESTIMATE_RATES.gbPerGiB;
 		expect(estimate(0, 100 * gib).aws).toBe(0);
 		expect(estimate(0, (100 + 10 * 1024 + 1024) * gib).aws).toBe(100_864);
 		expect(estimate(0, 501 * 1024 * gib).aws).toBeNull();
 	});
 
 	it('uses the next AWS storage rate only on storage above the first tier', () => {
-		const tibInTb = (ESTIMATE_RATES.aws.decimalGBPerBillingGB * 1024) / 1000;
+		const tibInTb = (ESTIMATE_RATES.gbPerGiB * 1024) / 1000;
 		expect(estimate(51 * tibInTb, 0).aws).toBe(120_013);
 	});
 
@@ -55,7 +55,7 @@ describe('monthly storage and download estimates', () => {
 	});
 
 	it('uses GiB and graduated internet download rates for Google Cloud Storage', () => {
-		const gib = ESTIMATE_RATES.gcs.decimalGBPerBillingGB;
+		const gib = ESTIMATE_RATES.gbPerGiB;
 		expect(estimate((5 * gib) / 1000, 100 * gib).gcs).toBe(0);
 		expect(estimate(5, 1000).gcs).toBe(19_279);
 		expect(estimate(0, (100 + 11 * 1024) * gib).gcs).toBe(134_144);
@@ -68,12 +68,16 @@ describe('monthly storage and download estimates', () => {
 			downloadMultiple: 2,
 			extraPerGB: 0.02
 		});
-		expect(savingsSummary(live.kofra, live.aws)).toContain('$171.44 per month');
-		expect(savingsSummary(live.kofra, live.b2)).toContain('$10.12 more per month');
-		expect(savingsSummary(live.kofra, live.kofra)).toContain('same estimated monthly cost');
-		expect(savingsSummary(live.kofra, live.wasabi)).toContain('unavailable for this provider');
-		expect(savingsSummary(null, live.aws)).toContain(
-			'when a Kofra pay-as-you-go estimate is available'
+		expect(savingsSummary(live.kofra, live.aws, 'AWS S3')).toContain(
+			'$171.44 less per month than AWS S3'
+		);
+		expect(savingsSummary(live.kofra, live.b2, 'Backblaze B2')).toContain('$10.12 more per month');
+		expect(savingsSummary(live.kofra, live.kofra, 'AWS S3')).toContain('would cost the same');
+		expect(savingsSummary(live.kofra, live.wasabi, 'Wasabi')).toContain(
+			'No monthly estimate for Wasabi at this usage'
+		);
+		expect(savingsSummary(null, live.aws, 'AWS S3')).toContain(
+			'Savings require live Kofra pricing'
 		);
 	});
 });

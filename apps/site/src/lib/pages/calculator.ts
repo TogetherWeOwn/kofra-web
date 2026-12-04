@@ -106,8 +106,8 @@ export const ESTIMATE_NOTES: Block[] = [
 			`AWS S3 Standard (US region) uses US East (N. Virginia) storage rates and internet download tiers. The estimate assumes all ${aws.freeDownloadGB} GB of the shared monthly download allowance are available. AWS quotes downloads above 500 TB separately. [Pricing source](${aws.source}).`,
 			`Wasabi pay-as-you-go has a ${wasabi.minimumBillingTB} TB monthly minimum and a ${wasabi.minimumStorageDays}-day minimum storage duration. Downloads above active storage fall outside its free download policy. The comparison uses average storage as an estimate of active storage. [Pricing source](${wasabi.source}).`,
 			`Backblaze B2 includes the first ${b2.freeStorageGB} GB of storage and downloads up to ${b2.downloadMultiple}× average storage. [Pricing source](${b2.source}).`,
-			`Cloudflare R2 Standard has free direct internet downloads. The estimate assumes all ${r2.freeStorageGB} GB-months of free storage are available and uses average storage as a proxy for the average of daily peaks. [Pricing source](${r2.source}), checked 2026-12-04.`,
-			`Google Cloud Storage uses Standard rates in Iowa and public internet downloads to North America. The estimate assumes all ${gcs.freeStorageGB} GiB-months of free storage and ${gcs.freeDownloadGB} GiB of free downloads are available. [Pricing source](${gcs.source}), checked 2026-12-04.`
+			`Cloudflare R2 Standard has free direct internet downloads. The estimate assumes all ${r2.freeStorageGB} GB-months of free storage are available and uses average storage as a proxy for the average of daily peaks. [Pricing source](${r2.source}).`,
+			`Google Cloud Storage uses Standard rates in Iowa and public internet downloads to North America. The estimate assumes all ${gcs.freeStorageGB} GiB-months of free storage and ${gcs.freeDownloadGB} GiB of free downloads are available. [Pricing source](${gcs.source}).`
 		]
 	}
 ];

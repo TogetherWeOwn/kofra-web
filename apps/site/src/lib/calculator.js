@@ -4,6 +4,7 @@
 /** @typedef {typeof import('./pricing-config.js').ESTIMATE_RATES} Rates */
 /** @typedef {import('./pricing-config.js').PaygRates} PaygRates */
 /** @typedef {{ upTo?: number, rate: number }} Tier */
+/** @typedef {keyof ReturnType<typeof estimateMonthly>} Provider */
 
 /** @param {number} units @param {readonly Tier[]} tiers */
 function tieredCost(units, tiers) {
@@ -25,20 +26,21 @@ const cents = (amount) => Math.round((amount + Number.EPSILON) * 100);
  * @param {number} plannedPerTB @param {PaygRates | null} payg
  */
 export function estimateMonthly(storedTB, downloadsGB, rates, plannedPerTB, payg) {
-	const { aws, wasabi, b2, r2, gcs, gbPerTB } = rates;
+	const { aws, wasabi, b2, r2, gcs, gbPerTB, gbPerGiB } = rates;
 	const storedGB = storedTB * gbPerTB;
-	const awsDownloads = downloadsGB / aws.decimalGBPerBillingGB;
+	const storedGiB = storedGB / gbPerGiB;
+	const downloadsGiB = downloadsGB / gbPerGiB;
 	return {
 		kofra: payg
 			? cents(Math.max(payg.minimumMonthly, storedTB * payg.perTB)) +
 				cents(Math.max(0, downloadsGB - storedGB * payg.downloadMultiple) * payg.extraPerGB)
 			: cents(storedTB * plannedPerTB),
 		aws:
-			awsDownloads > aws.maxDownloadGB
+			downloadsGiB > aws.maxDownloadGB
 				? null
 				: cents(
-						tieredCost(storedGB / aws.decimalGBPerBillingGB, aws.storageTiers) +
-							tieredCost(Math.max(0, awsDownloads - aws.freeDownloadGB), aws.downloadTiers)
+						tieredCost(storedGiB, aws.storageTiers) +
+							tieredCost(Math.max(0, downloadsGiB - aws.freeDownloadGB), aws.downloadTiers)
 					),
 		wasabi:
 			downloadsGB > storedGB * wasabi.downloadMultiple
@@ -51,14 +53,10 @@ export function estimateMonthly(storedTB, downloadsGB, rates, plannedPerTB, payg
 			(Math.max(0, storedGB - b2.freeStorageGB) / gbPerTB) * b2.perTB +
 				Math.max(0, downloadsGB - storedGB * b2.downloadMultiple) * b2.extraPerGB
 		),
-		// The calculator takes storage in whole GB. Round off TB conversion noise.
 		r2: cents(Math.max(0, Math.round(storedGB) - r2.freeStorageGB) * r2.perGB),
 		gcs: cents(
-			Math.max(0, storedGB / gcs.decimalGBPerBillingGB - gcs.freeStorageGB) * gcs.perBillingGB +
-				tieredCost(
-					Math.max(0, downloadsGB / gcs.decimalGBPerBillingGB - gcs.freeDownloadGB),
-					gcs.downloadTiers
-				)
+			Math.max(0, storedGiB - gcs.freeStorageGB) * gcs.perBillingGB +
+				tieredCost(Math.max(0, downloadsGiB - gcs.freeDownloadGB), gcs.downloadTiers)
 		)
 	};
 }
@@ -68,16 +66,16 @@ const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'U
 /** @param {number} amount in cents */
 export const formatCost = (amount) => dollars.format(amount / 100);
 
-/** @param {number | null} kofra Live monthly PAYG cost in cents
- *  @param {number | null} current Current provider’s monthly cost in cents
+/** @param {number | null} kofra @param {number | null} current Costs in cents
+ *  @param {string} name
  */
-export function savingsSummary(kofra, current) {
-	if (kofra === null) return 'Savings will show when a Kofra pay-as-you-go estimate is available.';
-	if (current === null) return 'Savings are unavailable for this provider at the usage shown.';
-	const savings = current - kofra;
-	if (savings > 0) return `Save an estimated ${formatCost(savings)} per month with Kofra.`;
-	if (savings < 0) return `Kofra would cost about ${formatCost(-savings)} more per month.`;
-	return 'Kofra and your current provider have the same estimated monthly cost.';
+export function savingsSummary(kofra, current, name) {
+	if (kofra === null) return 'Savings require live Kofra pricing.';
+	if (current === null) return `No monthly estimate for ${name} at this usage.`;
+	if (current === kofra) return `Kofra and ${name} would cost the same.`;
+	const amount = formatCost(Math.abs(current - kofra));
+	const difference = current > kofra ? 'less' : 'more';
+	return `Kofra would cost about ${amount} ${difference} per month than ${name}.`;
 }
 
 export const SOURCE_BUCKET_PATTERN = '[A-Za-z0-9][A-Za-z0-9._\\-]{1,61}[A-Za-z0-9]';
@@ -115,27 +113,20 @@ if (typeof document !== 'undefined') {
 	const plannedPerTB = Number(usage.dataset.plannedPerTb);
 	const payg = /** @type {PaygRates | null} */ (JSON.parse(usage.dataset.payg ?? 'null'));
 	const rows = document.querySelectorAll('[data-estimate-provider]');
-	const usageStatus = /** @type {HTMLElement} */ (document.getElementById('usage-status'));
-	const currentProvider = /** @type {HTMLSelectElement} */ (usage.querySelector('select'));
+	const currentProvider = document.getElementById('current-provider');
 	const savingsStatus = /** @type {HTMLElement} */ (document.getElementById('savings-status'));
-	const migrationGuide = /** @type {HTMLAnchorElement} */ (
-		document.getElementById('calculator-migration-guide')
-	);
+	const guide = document.getElementById('calculator-migration-guide');
 
 	const updateEstimate = () => {
 		for (const input of [storage, downloads]) {
 			input.setAttribute('aria-invalid', String(!input.validity.valid));
 		}
-		const valid = storage.validity.valid && downloads.validity.valid;
-		const message = valid ? '' : 'Enter storage and downloads within the ranges shown.';
-		if (usageStatus.textContent !== message) usageStatus.textContent = message;
-		const estimate = valid
-			? estimateMonthly(storage.valueAsNumber, downloads.valueAsNumber, rates, plannedPerTB, payg)
-			: null;
+		const estimate =
+			storage.validity.valid && downloads.validity.valid
+				? estimateMonthly(storage.valueAsNumber, downloads.valueAsNumber, rates, plannedPerTB, payg)
+				: null;
 		for (const row of rows) {
-			const provider = /** @type {keyof ReturnType<typeof estimateMonthly>} */ (
-				row.getAttribute('data-estimate-provider')
-			);
+			const provider = /** @type {Provider} */ (row.getAttribute('data-estimate-provider'));
 			const amount = estimate?.[provider] ?? null;
 			const cost = row.querySelector('[data-cost]');
 			if (!cost) continue;
@@ -144,25 +135,19 @@ if (typeof document !== 'undefined') {
 					? formatCost(amount)
 					: (estimate && row.getAttribute('data-unavailable')) || '—';
 		}
-		const provider = /** @type {keyof ReturnType<typeof estimateMonthly>} */ (
-			currentProvider.value
-		);
+		const option =
+			currentProvider instanceof HTMLSelectElement && currentProvider.selectedOptions[0];
+		if (!option) return;
+		const provider = /** @type {Provider} */ (option.value);
 		const summary = estimate
-			? savingsSummary(payg ? estimate.kofra : null, estimate[provider])
-			: '';
+			? savingsSummary(payg ? estimate.kofra : null, estimate[provider], option.label)
+			: 'Enter storage and downloads within the ranges shown.';
 		if (savingsStatus.textContent !== summary) savingsStatus.textContent = summary;
-	};
-	const updateGuide = () => {
-		const option = currentProvider.selectedOptions[0];
-		if (!option?.dataset.guide) return;
-		migrationGuide.href = option.dataset.guide;
-		migrationGuide.textContent = `Migration guide for ${option.textContent?.trim()}`;
+		if (option.dataset.guide) guide?.setAttribute('href', option.dataset.guide);
 	};
 	usage.addEventListener('input', updateEstimate);
-	currentProvider.addEventListener('change', updateGuide);
 	usage.disabled = false;
 	updateEstimate();
-	updateGuide();
 
 	const migration = /** @type {HTMLFieldSetElement} */ (
 		document.getElementById('migration-inputs')

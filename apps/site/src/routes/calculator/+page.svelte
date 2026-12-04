@@ -40,7 +40,8 @@
 		savingsSummary(
 			data.payg ? (rows.find((row) => row.provider === 'kofra')?.amount ?? null) : null,
 			rows.find((row) => row.provider === COMPARISON_PROVIDERS[defaultProvider.slug])?.amount ??
-				null
+				null,
+			defaultProvider.name
 		)
 	);
 	const kofraNote = $derived(
@@ -121,11 +122,10 @@
 						</p>
 					</div>
 				</fieldset>
-				<p class="hint status" id="usage-status" role="status"></p>
 				<p id="savings-status" role="status">{initialSavings}</p>
 				<p>
 					<Link id="calculator-migration-guide" href={migrationPath(defaultProvider.slug)}>
-						Migration guide for {defaultProvider.name}
+						View migration guide
 					</Link>
 				</p>
 				<noscript>

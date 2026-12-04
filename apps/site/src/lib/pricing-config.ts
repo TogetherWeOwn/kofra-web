@@ -20,7 +20,6 @@ type Tier = { upTo?: number; rate: number };
 type AwsPricing = {
 	name: string;
 	source: string;
-	decimalGBPerBillingGB: number;
 	freeDownloadGB: number;
 	maxDownloadGB: number;
 	storageTiers: readonly Tier[];
@@ -31,7 +30,6 @@ export const COMPETITOR_PRICES = {
 	aws: {
 		name: 'AWS S3 Standard (US region)',
 		source: 'https://aws.amazon.com/s3/pricing/',
-		decimalGBPerBillingGB: DECIMAL_GB_PER_GIB,
 		freeDownloadGB: 100,
 		maxDownloadGB: 500 * GIB_PER_TIB,
 		storageTiers: [
@@ -63,6 +61,7 @@ export const COMPETITOR_PRICES = {
 		downloadMultiple: 3,
 		extraPerGB: 0.01
 	},
+	// R2 bills whole GB-months. The calculator accepts storage in whole GB.
 	r2: {
 		name: 'Cloudflare R2 Standard',
 		source: 'https://developers.cloudflare.com/r2/pricing/',
@@ -72,7 +71,6 @@ export const COMPETITOR_PRICES = {
 	gcs: {
 		name: 'Google Cloud Storage Standard (Iowa)',
 		source: 'https://cloud.google.com/storage/pricing',
-		decimalGBPerBillingGB: DECIMAL_GB_PER_GIB,
 		perBillingGB: 0.02,
 		freeStorageGB: 5,
 		freeDownloadGB: 100,
@@ -84,4 +82,8 @@ export const COMPETITOR_PRICES = {
 	}
 } as const;
 
-export const ESTIMATE_RATES = { ...COMPETITOR_PRICES, gbPerTB: GB_PER_TB };
+export const ESTIMATE_RATES = {
+	...COMPETITOR_PRICES,
+	gbPerTB: GB_PER_TB,
+	gbPerGiB: DECIMAL_GB_PER_GIB
+};
