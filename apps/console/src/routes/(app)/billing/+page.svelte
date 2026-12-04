@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import Csrf from '#lib/components/account/Csrf.svelte';
 	import CheckoutForm from '#lib/components/CheckoutForm.svelte';
+	import CheckoutReturn from '#lib/components/CheckoutReturn.svelte';
 	import CreditCard from '@lucide/svelte/icons/credit-card';
 	import Notice from '#lib/components/Notice.svelte';
 	import ProblemNotice from '#lib/components/ProblemNotice.svelte';
@@ -25,6 +26,9 @@
 </div>
 
 {#if form?.problem}<ProblemNotice problem={form.problem} />{/if}
+{#if data.checkoutReturn}
+	<CheckoutReturn status={data.checkoutReturn} route="/(app)/billing" />
+{/if}
 {#if live && data.usageLabels}
 	{#if form?.received}
 		<Notice
@@ -37,12 +41,8 @@
 			<p>Refresh Billing to check the subscription status.</p>
 		</Notice>
 	{/if}
-	{#if data.checkout === 'done' && live.status !== 'active'}
-		<Notice tone="info" title="Checkout returned" live>
-			<p>Stripe is confirming your subscription. Refresh this page to check its status.</p>
-		</Notice>
-	{:else if data.checkout === 'cancelled'}
-		<Notice tone="info" title="Checkout cancelled" live><p>Nothing was charged.</p></Notice>
+	{#if data.checkout === 'cancelled'}
+		<Notice tone="info" title="Checkout cancelled" live />
 	{/if}
 	<div class="two">
 		<section class="card pad" aria-labelledby="live-plan-h">
@@ -54,7 +54,7 @@
 			{:else if live.plan && live.capacity_status === 'paused'}
 				<p>Paid storage capacity is paused.</p>
 			{/if}
-			{#if live.checkout && live.options.length}
+			{#if live.checkout && live.options.length && data.checkoutReturn !== 'pending'}
 				<CheckoutForm
 					{live}
 					extraDownloadPrice={data.extraDownloadPrice}
@@ -106,12 +106,10 @@
 		</dl>
 	</section>
 {:else if l && data.billing}
-	{#if data.checkout === 'done'}
-		<Notice tone="success" title="Checkout finished" live>
-			<p>This was a test-mode payment: nothing was charged, and the demo plan stays as it is.</p>
-		</Notice>
-	{:else if data.checkout === 'cancelled'}
-		<Notice tone="info" title="Checkout cancelled" live><p>Nothing was charged.</p></Notice>
+	{#if data.checkout === 'done' && data.billing.enabled}
+		<Notice tone="info" title="Returned from test checkout" live />
+	{:else if data.checkout === 'cancelled' && data.billing.enabled}
+		<Notice tone="info" title="Checkout cancelled" live />
 	{/if}
 	{#if data.billing.enabled}
 		<Notice tone="warning" title="Test mode">

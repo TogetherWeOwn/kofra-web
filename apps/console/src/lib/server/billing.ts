@@ -72,7 +72,8 @@ async function call<T>(fetch: ApiFetch, operation: string, init?: RequestInit): 
 	}
 }
 
-export const getBilling = (fetch: ApiFetch) => call<BillingState>(fetch, 'state');
+export const getBilling = (fetch: ApiFetch, signal?: AbortSignal) =>
+	call<BillingState>(fetch, 'state', signal ? { signal } : undefined);
 
 export async function openBilling(
 	fetch: ApiFetch,

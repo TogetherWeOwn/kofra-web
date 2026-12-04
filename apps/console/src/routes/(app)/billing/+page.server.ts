@@ -1,6 +1,12 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { BillingError, getBilling, requestBillingAction } from '#lib/server/billing.js';
-import { dollars, labelPlan, liveAction, readCheckout } from '#lib/server/checkout.js';
+import {
+	checkoutReturnState,
+	dollars,
+	labelPlan,
+	liveAction,
+	readCheckout
+} from '#lib/server/checkout.js';
 import { chosenPlan, startMarked } from '#lib/server/self-serve.js';
 import { loadFailed } from '#lib/server/api.js';
 import { bytes, count, date } from '#lib/format.js';
@@ -12,7 +18,7 @@ const noBilling = (locals: App.Locals) => {
 		error(404, { message: 'There is no billing for this workspace.' });
 };
 
-export const load: PageServerLoad = async ({ locals, url, cookies }) => {
+export const load: PageServerLoad = async ({ locals, url, cookies, depends }) => {
 	noBilling(locals);
 	const b = locals.billing;
 	const checkout = url.searchParams.get('checkout');
@@ -25,8 +31,13 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 		redirect(303, `/start?${new URLSearchParams({ checkout })}`);
 	const crumbs = [{ label: 'Billing' }];
 	if (locals.mode === 'live') {
+		const returned = checkout === 'done';
+		if (returned) depends('console:billing');
 		try {
-			const live = await getBilling(locals.apiFetch!);
+			const live = await getBilling(
+				locals.apiFetch!,
+				returned ? AbortSignal.timeout(5000) : undefined
+			);
 			const { stored_bytes, stored_gb_month, requests } = live.usage;
 			return {
 				live: { ...live, options: live.options.map(labelPlan) },
@@ -40,10 +51,12 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 				},
 				extraDownloadPrice: dollars.format(live.pricing.extra_per_gb),
 				checkout,
+				checkoutReturn: returned ? checkoutReturnState(live) : null,
 				crumbs
-			};
+			} as const;
 		} catch (err) {
 			if (!(err instanceof BillingError)) throw err;
+			if (returned && err.status !== 404) return { checkoutReturn: 'unavailable' as const, crumbs };
 			error(err.status === 404 ? 404 : 503, {
 				message: 'Billing is temporarily unavailable.',
 				requestId: err.requestId
