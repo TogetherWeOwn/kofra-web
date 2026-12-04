@@ -11,6 +11,7 @@ import {
 export const CALCULATOR = {
 	heading: 'S3 storage cost calculator',
 	label: 'Storage cost calculator',
+	pricingLink: { label: 'Pricing', href: '/pricing' },
 	description:
 		'Estimate monthly storage and download bills for AWS S3, Wasabi and Backblaze B2, then get migration commands.',
 	lead: 'Compare monthly storage and download costs, then get commands to copy your files to Kofra.',

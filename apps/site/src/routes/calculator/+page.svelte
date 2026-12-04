@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Callout, CodeBlock } from '@kofra/ui';
+	import { Button, Callout, CodeBlock, Link } from '@kofra/ui';
 	import calculatorScript from '#lib/calculator.js?url';
 	import { DESTINATION_BUCKET_PATTERN, SOURCE_BUCKET_PATTERN } from '#lib/calculator.js';
 	import Blocks from '#lib/components/Blocks.svelte';
@@ -98,7 +98,10 @@
 						{/each}
 					</tbody>
 				</table>
-				<p><Button href={SWITCH_TO_KOFRA.href}>{SWITCH_TO_KOFRA.label}</Button></p>
+				<p>
+					<Button href={CALCULATOR.pricingLink.href}>{CALCULATOR.pricingLink.label}</Button>
+				</p>
+				<p><Link href={SWITCH_TO_KOFRA.href}>{SWITCH_TO_KOFRA.label}</Link></p>
 			</div>
 		</div>
 		<details class="assumptions">

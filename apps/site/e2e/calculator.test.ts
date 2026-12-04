@@ -26,6 +26,10 @@ test('compares monthly bills and refreshes estimates as usage changes', async ({
 		page.getByText('Enter storage and downloads within the ranges shown.')
 	).toBeVisible();
 	await expect(b2).toContainText('—');
+
+	await page.getByRole('main').getByRole('link', { name: 'Pricing', exact: true }).click();
+	await expect(page).toHaveURL(/\/pricing$/);
+	await expect(page.getByRole('heading', { name: 'Pricing', exact: true })).toBeVisible();
 });
 
 test('generates and copies commands for the selected source and buckets', async ({
