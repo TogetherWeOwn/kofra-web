@@ -135,6 +135,13 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 		return url;
 	}
 
+	function fetchWithTimeout(request: Request): Promise<Response> {
+		const { upstream } = cfg;
+		// Deployed bindings create the signal after RPC. Loopback tests send HTTP directly.
+		if (upstream.fetchWithTimeout) return upstream.fetchWithTimeout(request, CALL_TIMEOUT_MS);
+		return upstream.fetch(new Request(request, { signal: AbortSignal.timeout(CALL_TIMEOUT_MS) }));
+	}
+
 	async function s3(args: {
 		method: string;
 		bucket?: string;
@@ -163,8 +170,8 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 			init.body = body;
 			if (body instanceof ReadableStream) init.duplex = 'half';
 		}
-		if (!args.stream) init.signal = AbortSignal.timeout(CALL_TIMEOUT_MS);
-		return cfg.upstream.fetch(new Request(url, init));
+		const request = new Request(url, init);
+		return args.stream ? cfg.upstream.fetch(request) : fetchWithTimeout(request);
 	}
 
 	async function ok(res: Response): Promise<Response> {
@@ -188,9 +195,7 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 			headers['content-type'] = 'application/json';
 		}
 		const url = checkedUrl(base, `/_admin${path}`, query);
-		const res = await cfg.upstream.fetch(
-			new Request(url, { method, headers, body, signal: AbortSignal.timeout(CALL_TIMEOUT_MS) })
-		);
+		const res = await fetchWithTimeout(new Request(url, { method, headers, body }));
 		if (!res.ok) throw await failure(res);
 		return res.status === 204 ? null : ((await res.json()) as T);
 	}
@@ -464,11 +469,10 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 		/** S3 DeleteBucket, which the service accepts only with the admin token. */
 		async deleteBucket(name: string) {
 			const path = target(name);
-			const res = await cfg.upstream.fetch(
+			const res = await fetchWithTimeout(
 				new Request(checkedUrl(base, path, []), {
 					method: 'DELETE',
-					headers: { authorization: `Bearer ${cfg.adminToken}`, host: cfg.host },
-					signal: AbortSignal.timeout(CALL_TIMEOUT_MS)
+					headers: { authorization: `Bearer ${cfg.adminToken}`, host: cfg.host }
 				})
 			);
 			if (!res.ok) throw await failure(res);
