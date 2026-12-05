@@ -22,17 +22,31 @@ on:
 permissions:
   contents: read
 
-# Drafts already run CI. Marking a PR ready leaves those checks in place.
-# Include the run ID so repeated events on the same head cannot displace
-# one another, even while pending.
+# Supersede older commits of each PR. Preserve every exact main run for release.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event_name }}-${{ github.event.pull_request.head.sha || github.sha }}-${{ github.run_id }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   WRANGLER_SEND_METRICS: 'false'
 
 jobs:
+  gitleaks:
+    name: ${{ github.event_name == 'pull_request' && 'gitleaks' || 'gitleaks (PR only)' }}
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history: a secret added then removed on the same branch is
+          # still a leak, and a shallow clone hides it.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Scan the full Git history
+        run: bash .github/scripts/scan-git-history.sh
+
   changes:
     name: Detect PR changes
     if: github.event_name == 'pull_request'
@@ -43,7 +57,7 @@ jobs:
       app: ${{ steps.scope.outputs.app }}
       site: ${{ steps.scope.outputs.site }}
       console: ${{ steps.scope.outputs.console }}
-      lighthouse: ${{ steps.scope.outputs.lighthouse }}
+      workflow: ${{ steps.scope.outputs.workflow }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         id: checkout
@@ -61,7 +75,7 @@ jobs:
           paths="$RUNNER_TEMP/changed-paths"
           site=false
           console=false
-          lighthouse=false
+          workflow=false
           full=false
           # Compare the tested merge commit to its base. Count both sides of
           # renames and keep filenames NUL-delimited. Unknown paths run all jobs.
@@ -69,24 +83,24 @@ jobs:
             git diff --name-only --no-renames -z "$BASE_SHA" HEAD -- > "$paths"; then
             while IFS= read -r -d '' path; do
               case "$path" in
-                .github/*|packages/*|migrations/*|*/migrations/*|*/package.json|*/pnpm-lock.yaml|*/pnpm-workspace.yaml|*/tsconfig*.json)
+                .github/*) workflow=true; full=true ;;
+                packages/*|migrations/*|*/migrations/*|*/package.json|*/pnpm-lock.yaml|*/pnpm-workspace.yaml|*/tsconfig*.json)
                   full=true
-                  break
                   ;;
                 # Both Playwright configurations use this fixture.
                 apps/site/e2e/legal-config.json) site=true; console=true ;;
                 apps/site/e2e/*) site=true ;;
-                apps/site/*) site=true; lighthouse=true ;;
+                apps/site/*) site=true ;;
                 apps/console/*) console=true ;;
                 docs/*|*.md) ;;
                 *)
                   full=true
-                  break
                   ;;
               esac
             done < "$paths"
           else
             echo "::warning::Could not determine PR paths; running the full suite."
+            workflow=true
             full=true
           fi
 
@@ -95,7 +109,6 @@ jobs:
           if [[ "$full" == true ]]; then
             site=true
             console=true
-            lighthouse=true
           elif [[ "$site" == true && "$console" == false ]]; then
             app=apps/site
           elif [[ "$console" == true && "$site" == false ]]; then
@@ -103,8 +116,8 @@ jobs:
           elif [[ "$site" == false && "$console" == false ]]; then
             code=false
           fi
-          printf 'code=%s\napp=%s\nsite=%s\nconsole=%s\nlighthouse=%s\n' \
-            "$code" "$app" "$site" "$console" "$lighthouse" >> "$GITHUB_OUTPUT"
+          printf 'code=%s\napp=%s\nsite=%s\nconsole=%s\nworkflow=%s\n' \
+            "$code" "$app" "$site" "$console" "$workflow" >> "$GITHUB_OUTPUT"
 
   public-pr-security:
     if: github.event_name == 'pull_request' && github.event.repository.private == false
@@ -118,6 +131,10 @@ jobs:
     uses: TogetherWeOwn/.github/.github/workflows/public-pr-security.yml@13256cfbe1ce67607c28e5c5bb7b1133f2b16a71 # v0.14.1
 
   workflow-lint:
+    needs: [changes]
+    if: >-
+      !cancelled() &&
+      (github.event_name != 'pull_request' || needs.changes.outputs.workflow == 'true')
     name: workflow lint (actionlint, zizmor)
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -152,7 +169,10 @@ jobs:
       - name: Test the test-site sweep
         run: python3 -m unittest discover -s .github/scripts -p test_test_site_sweep.py
 
+  # The central PR security workflow scans for newly introduced advisories.
+  # Main and the weekly run still scan all dependencies for known advisories.
   deps:
+    if: github.event_name != 'pull_request'
     name: dependency scan (osv-scanner)
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -175,22 +195,8 @@ jobs:
           chmod 0755 "$bin"
           "$bin" scan source --lockfile pnpm-lock.yaml
 
-  copy-guard:
-    name: copy guard (forbidden words)
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-      - run: node scripts/forbidden-words.mjs --self-test
-      - run: node scripts/forbidden-words.mjs
-
   lint:
-    name: lint (prettier, eslint)
+    name: lint (prettier, eslint, forbidden words)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -201,15 +207,39 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
+          package-manager-cache: false
+      - &pnpm-store
+        name: Find pnpm store
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - &pnpm-restore
+        name: Restore pnpm store
+        id: pnpm-restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: node-cache-Linux-x64-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm install --frozen-lockfile
+      - name: Save pnpm store from main
+        if: github.ref == 'refs/heads/main' && steps.pnpm-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: ${{ steps.pnpm-restore.outputs.cache-primary-key }}
+      - run: node scripts/forbidden-words.mjs --self-test
+      - run: node scripts/forbidden-words.mjs
       - run: pnpm run lint
       - run: node --test scripts/release-health.test.mjs
 
-  typecheck:
-    name: typecheck (svelte-check, tsc)
-    needs: [changes]
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+  build:
+    name: app checks (types, unit, build, budgets)
+    needs: [changes, gitleaks, workflow-lint, lint]
+    if: >-
+      !cancelled() && needs.lint.result == 'success' &&
+      (github.event_name != 'pull_request' ||
+        (needs.changes.result == 'success' && needs.gitleaks.result == 'success' && needs.changes.outputs.code == 'true')) &&
+      needs.workflow-lint.result ==
+        ((github.event_name != 'pull_request' || needs.changes.outputs.workflow == 'true') && 'success' || 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -220,48 +250,16 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
+          package-manager-cache: false
+      - *pnpm-store
+      - *pnpm-restore
       - run: pnpm install --frozen-lockfile
       - run: pnpm ${APP:+--filter "./$APP"} run check
         env:
           APP: ${{ needs.changes.outputs.app }}
-
-  unit:
-    name: unit (vitest)
-    needs: [changes]
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
       - run: pnpm ${APP:+--filter "./$APP"} run test:unit
         env:
           APP: ${{ needs.changes.outputs.app }}
-
-  build:
-    name: build (vite, adapter-cloudflare)
-    needs: [changes]
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
       - run: pnpm ${APP:+--filter "./$APP"} run build
         env:
           APP: ${{ needs.changes.outputs.app }}
@@ -286,7 +284,8 @@ jobs:
           fi
       # The adapter output plus the pointer wrangler uses to find it; the
       # e2e job serves exactly this build.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: worker-builds
           path: |
@@ -299,7 +298,7 @@ jobs:
       # The production flip (KOFRA_INDEXABLE=true) must remove every noindex and open
       # robots.txt. Built after the upload, so the artifact stays the staging build.
       - name: Indexable build check (site)
-        if: needs.changes.outputs.site != 'false'
+        if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         working-directory: apps/site
         env:
           KOFRA_INDEXABLE: 'true'
@@ -310,7 +309,7 @@ jobs:
       # The launch flip (KOFRA_SIGNUP_OPEN, KOFRA_STATUS_LIVE) must link the console sign-up and
       # the status page from every page and drop the early-access wording.
       - name: Launch build check (site)
-        if: needs.changes.outputs.site != 'false'
+        if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         working-directory: apps/site
         env:
           KOFRA_SIGNUP_OPEN: 'true'
@@ -322,8 +321,8 @@ jobs:
 
   e2e:
     name: e2e smoke (playwright)
-    needs: [changes, build]
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    needs: [build]
+    if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -334,7 +333,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
+          package-manager-cache: false
+      - *pnpm-store
+      - *pnpm-restore
       - run: pnpm install --frozen-lockfile
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -344,15 +345,14 @@ jobs:
       - run: pnpm --filter @kofra/site exec playwright install --with-deps chromium
       # Each app's build is served by the local Workers runtime (wrangler
       # dev); no Cloudflare credentials are used.
-      - run: pnpm ${APP:+--filter "./$APP"} run test:e2e
+      - run: pnpm run test:e2e
         env:
-          APP: ${{ needs.changes.outputs.app }}
           KOFRA_E2E_PREBUILT: '1'
 
   lighthouse:
     name: lighthouse (site)
-    needs: [changes, build]
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.changes.outputs.lighthouse != 'false' }}
+    needs: [build]
+    if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -363,7 +363,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
+          package-manager-cache: false
+      - *pnpm-store
+      - *pnpm-restore
       - run: pnpm install --frozen-lockfile
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -403,19 +405,7 @@ jobs:
   ci-ok:
     name: ci-ok
     needs:
-      [
-        changes,
-        public-pr-security,
-        workflow-lint,
-        deps,
-        copy-guard,
-        lint,
-        typecheck,
-        unit,
-        build,
-        e2e,
-        lighthouse
-      ]
+      [changes, gitleaks, public-pr-security, workflow-lint, deps, lint, build, e2e, lighthouse]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -425,15 +415,15 @@ jobs:
           if ! jq -e --arg event "$CI_EVENT_NAME" '
             . as $n |
             ($event == "pull_request") as $pr |
-            (if $pr then "success" else "skipped" end) as $pr_only |
-            $n.changes.result == $pr_only and
-            $n["public-pr-security"].result == $pr_only and
-            ($n | del(.changes, .["public-pr-security"]) | to_entries | all(.[];
-              .value.result == (if $pr and (
-                (.key == "lighthouse" and $n.changes.outputs.lighthouse == "false") or
-                ((.key | IN("typecheck", "unit", "build", "e2e")) and $n.changes.outputs.code == "false")
-              ) then "skipped" else "success" end)
-            ))
+            ($event | IN("push", "schedule", "workflow_dispatch")) as $runtime |
+            all(["changes", "gitleaks", "public-pr-security"][]; . as $job |
+              $n[$job].result == (if $pr then "success" else "skipped" end)) and
+            $n["workflow-lint"].result == (if $pr and $n.changes.outputs.workflow == "false" then "skipped" else "success" end) and
+            $n.deps.result == (if $pr then "skipped" else "success" end) and
+            $n.lint.result == "success" and
+            $n.build.result == (if $pr and $n.changes.outputs.code == "false" then "skipped" else "success" end) and
+            all(["e2e", "lighthouse"][]; . as $job |
+              $n[$job].result == (if $runtime then "success" else "skipped" end))
           ' <<< "$NEEDS_JSON" > /dev/null; then
             echo "ci-ok: a required job did not succeed"
             exit 1
