@@ -286,7 +286,8 @@ export async function decryptEmail(
 export async function join(
 	rawEmail: unknown,
 	confirmBase: string,
-	deps: Deps
+	deps: Deps,
+	requestId?: string
 ): Promise<JoinResult> {
 	const email = normaliseEmail(rawEmail);
 	if (!email) return 'invalid';
@@ -305,7 +306,7 @@ export async function join(
 	if (!claimed) {
 		// Fixed text, no address: the operator must be able to see that sign-ups are being dropped.
 		if ((await deps.store.sentSince(now - TOKEN_TTL_S)) >= deps.dailySendCap)
-			console.warn('waitlist: daily send cap reached; sign-ups are not stored until it clears');
+			console.warn({ event: 'waitlist_daily_send_cap', requestId });
 		return 'sent';
 	}
 	const url = new URL(confirmBase);

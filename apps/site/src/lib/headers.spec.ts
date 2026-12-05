@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs';
 import type { RequestEvent } from '@sveltejs/kit';
 import { describe, expect, it, vi } from 'vitest';
-import { observeSiteRequest } from '../../../../packages/worker-observability/request.js';
+import {
+	observeSiteRequest,
+	requestId,
+	withRequestId
+} from '../../../../packages/worker-observability/request.js';
 import { handleError } from '../hooks.server';
 import { catchAllHeaders, headersHook, siteHeaderList } from './headers';
 import {
@@ -96,13 +100,19 @@ it('records the final status without secrets from the request URL or Referer', a
 	try {
 		const response = new Response('Not found', { status: 404 });
 		const routes = new Set(['/early-access/confirm']);
-		expect(await observeSiteRequest(request, { writeDataPoint }, routes, () => response)).toBe(
-			response
+		const answer = await observeSiteRequest(
+			request,
+			{ writeDataPoint },
+			routes,
+			{},
+			() => response
 		);
+		expect(answer.headers.get('Kofra-Request-Id')).toBe('0123456789abcdef-AMS');
 		expect(response.bodyUsed).toBe(false);
 		expect(log).toHaveBeenCalledExactlyOnceWith({
 			msg: 'request',
 			cfRay: '0123456789abcdef',
+			requestId: '0123456789abcdef-AMS',
 			route: '/early-access/confirm',
 			status: 404,
 			durationMs: expect.any(Number)
@@ -116,19 +126,61 @@ it('records the final status without secrets from the request URL or Referer', a
 	}
 });
 
+it('uses an opaque upstream ID and preserves the immutable redirect', async () => {
+	const id = 'db411438-826e-4e98-b6a9-84d266972c06';
+	const request = new Request('https://example.test/', {
+		headers: { 'x-request-id': id }
+	});
+	const redirected = await withRequestId(request, {}, '/', () =>
+		Response.redirect('https://example.test/next', 308)
+	);
+	expect(redirected.status).toBe(308);
+	expect(redirected.headers.get('location')).toBe('https://example.test/next');
+	expect(redirected.headers.get('Kofra-Request-Id')).toBe(id);
+});
+
+it('replaces arbitrary ID and span inputs before forwarding the request', async () => {
+	const request = new Request('https://example.test/synthetic-path?token=synthetic-token', {
+		method: 'SYNTHETIC',
+		headers: { 'x-request-id': 'synthetic-private-value' }
+	});
+	const setAttributes = vi.fn();
+	const answer = await withRequestId(
+		request,
+		{ tracing: { getActiveSpan: () => ({ setAttributes }) } },
+		'unmatched',
+		(forwarded) => new Response(requestId(forwarded))
+	);
+	const id = await answer.text();
+	expect(id).toMatch(/^[a-f0-9-]{36}$/);
+	expect(answer.headers.get('Kofra-Request-Id')).toBe(id);
+	expect(setAttributes).toHaveBeenCalledExactlyOnceWith(
+		expect.objectContaining({
+			'kofra.request_id': id,
+			'http.request.method': 'OTHER',
+			'http.route': 'unmatched',
+			'url.path': '/redacted',
+			'url.query': ''
+		})
+	);
+	expect(JSON.stringify(setAttributes.mock.calls)).not.toContain('synthetic');
+});
+
 it('counts a thrown site request as a sanitized 500 without logging the unknown path', async () => {
 	const request = new Request('https://example.test/synthetic-invite');
 	const writeDataPoint = vi.fn();
 	const log = vi.spyOn(console, 'log').mockImplementation(() => {});
 	try {
-		await expect(
-			observeSiteRequest(request, { writeDataPoint }, new Set(['/']), () => {
-				throw new Error('https://storage.example.test/object?X-Amz-Signature=synthetic-signature');
-			})
-		).rejects.toThrow('Site request failed');
+		const answer = await observeSiteRequest(request, { writeDataPoint }, new Set(['/']), {}, () => {
+			throw new Error('https://storage.example.test/object?X-Amz-Signature=synthetic-signature');
+		});
+		expect(answer.status).toBe(500);
+		expect(await answer.text()).toBe('Internal error');
+		expect(answer.headers.get('Kofra-Request-Id')).toMatch(/^[a-f0-9-]{36}$/);
 		expect(log).toHaveBeenCalledExactlyOnceWith({
 			msg: 'request',
 			cfRay: null,
+			requestId: answer.headers.get('Kofra-Request-Id'),
 			route: 'unmatched',
 			status: 500,
 			durationMs: expect.any(Number)
@@ -155,6 +207,7 @@ it('logs the route and status when the request and its error carry synthetic cre
 		});
 		expect(log).toHaveBeenCalledExactlyOnceWith({
 			event: 'request_failed',
+			requestId: expect.any(String),
 			route: '/early-access/confirm',
 			status: 500
 		});

@@ -1,3 +1,4 @@
+import { requestId } from '../../../../../../packages/worker-observability/request.js';
 // POST /early-access/join: the waitlist form. 404 unless the waitlist is fully configured.
 // SvelteKit rejects cross-origin form posts before this runs (CSRF origin check).
 import { error, redirect } from '@sveltejs/kit';
@@ -33,11 +34,12 @@ export async function POST({ request, url }) {
 	// how long it takes: the work runs after the redirect has been sent.
 	const email = normaliseEmail(form.get('email'));
 	if (!email) redirect(303, '/early-access/try-again');
+	const id = requestId(request);
 	waitUntil(
-		join(email, `${url.origin}/early-access/confirm`, rt.deps).then(
+		join(email, `${url.origin}/early-access/confirm`, rt.deps, id).then(
 			() => undefined,
 			// No error detail: a provider message could contain the address.
-			() => console.error('waitlist: sign-up could not be stored or sent')
+			() => console.error({ event: 'waitlist_signup_failed', requestId: id })
 		)
 	);
 	redirect(303, '/early-access/sent');

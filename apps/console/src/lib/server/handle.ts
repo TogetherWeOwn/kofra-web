@@ -79,20 +79,32 @@ export function makeHandle(getConfig: () => ConsoleConfig, options: HandleOption
 			return applyHeaders(response);
 		}
 		if (cfg.mode !== 'tenant0' || !cfg.tenant0) {
-			console.log(JSON.stringify({ event: 'console-unconfigured', setting: cfg.problem }));
+			console.log(
+				JSON.stringify({
+					event: 'console-unconfigured',
+					requestId: event.locals.requestId,
+					setting: cfg.problem
+				})
+			);
 			return unavailable();
 		}
 		const t = cfg.tenant0;
 		const gate = await checkRequest(event.request, t, (options.verifier ?? verifierFor)(t));
 		if (!gate.ok) {
 			// The reason only: never the token or a claim.
-			console.log(JSON.stringify({ event: 'access-denied', reason: gate.reason }));
+			console.log(
+				JSON.stringify({
+					event: 'access-denied',
+					requestId: event.locals.requestId,
+					reason: gate.reason
+				})
+			);
 			return applyHeaders(forbidden());
 		}
 		if (!sameOrigin(event.request, event.url)) return applyHeaders(forbidden());
 		const now = options.now ?? Date.now;
 		const storage = createStorageClient(t.storage, now);
-		const tenant = new Tenant0Api(t, storage, { now });
+		const tenant = new Tenant0Api(t, storage, { now, requestId: event.locals.requestId });
 		event.locals.api = new Kofra({
 			token: LOCAL_TOKEN,
 			baseUrl: 'https://api.kofra.app',

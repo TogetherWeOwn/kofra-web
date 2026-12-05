@@ -82,7 +82,7 @@ writeFileSync(
 		`}\n` +
 		`export default {\n` +
 		`  fetch(request, env, ctx) {\n` +
-		`    return observeSiteRequest(request, env.WORKER_ERRORS, routes, (url) => respond(request, env, ctx, url));\n` +
+		`    return observeSiteRequest(request, env.WORKER_ERRORS, routes, ctx, (url, forwarded) => respond(forwarded, env, ctx, url));\n` +
 		`  },\n` +
 		`  scheduled: purgeScheduled\n` +
 		`};\n`

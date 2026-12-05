@@ -55,9 +55,12 @@ it('logs the status without the storage provider error text', async () => {
 	const log = vi.spyOn(console, 'log').mockImplementation(() => {});
 	try {
 		expect(await code(api.buckets.list())).toBe('internal_error');
-		expect(log).toHaveBeenCalledExactlyOnceWith(
-			JSON.stringify({ event: 'tenant0-error', status: 500 })
-		);
+		expect(log).toHaveBeenCalledTimes(1);
+		expect(JSON.parse(log.mock.calls[0][0])).toEqual({
+			event: 'tenant0-error',
+			requestId: expect.stringMatching(/^req_t0[0-9a-f]{20}$/),
+			status: 500
+		});
 	} finally {
 		log.mockRestore();
 	}
