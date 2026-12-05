@@ -23,7 +23,7 @@ test('migration guides lead to account access and a scoped destination key', asy
 		['/docs/migrate', 'Prepare your Kofra destination'],
 		['/docs/migrate/aws-s3', 'Create a Kofra access key'],
 		['/docs/migrate/google-cloud-storage', 'Create a Kofra access key']
-	]) {
+	] as const) {
 		await page.goto(path);
 		const main = page.getByRole('main');
 		await expect(main.getByRole('heading', { name: heading, level: 2 })).toBeVisible();
