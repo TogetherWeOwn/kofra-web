@@ -8,12 +8,13 @@ import {
 	ENDPOINT_HOST,
 	LARGE_UPLOAD,
 	OBJECT_SIZE_SUMMARY,
+	PRIMARY_CTA,
 	PROFILE,
 	RCLONE_SIZE_GUIDANCE,
 	REGION,
 	SWITCH_TO_KOFRA
 } from '#lib/content.js';
-import { CONSOLE_ORIGIN, SIGNUP_OPEN } from '#lib/site.js';
+import { SIGN_IN_URL, SIGNUP_OPEN } from '#lib/site.js';
 
 export const DOCS = {
 	heading: 'Documentation',
@@ -40,12 +41,20 @@ export const DOCS_BLOCKS: Block[] = [
 	...EARLY_NOTE,
 	{ type: 'h2', text: 'Before you start', id: 'start' },
 	{
+		type: 'p',
+		text: `New to Kofra? [${PRIMARY_CTA.label}](${PRIMARY_CTA.href}).`
+	},
+	{
 		type: 'ol',
 		items: [
-			`Sign in to the [Kofra console](${CONSOLE_ORIGIN}).`,
+			`[Sign in](${SIGN_IN_URL}) to the Kofra console.`,
 			'Create a bucket. The examples use a bucket named `my-bucket` (and `my-backups` for restic).',
 			'Create an access key under **Access keys**. Copy the secret key when it is shown: it is shown only once.'
 		]
+	},
+	{
+		type: 'p',
+		text: 'A paid plan or initial payment is required before uploading. [View pricing](/pricing).'
 	},
 
 	{ type: 'h2', text: 'Connection settings', id: 'settings' },

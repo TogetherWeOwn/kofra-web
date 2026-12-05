@@ -58,6 +58,35 @@ test('benchmarks and pricing link to each other in page content and Markdown', a
 	expect(await pricing.text()).toContain('[Benchmarks](https://kofra.app/benchmarks)');
 });
 
+test('the first bucket instructions link to account access and pricing', async ({
+	page,
+	request
+}) => {
+	await page.goto('/docs#start');
+	const main = page.getByRole('main');
+	await expect(main.getByRole('link', { name: 'Sign in', exact: true })).toHaveAttribute(
+		'href',
+		'https://console.kofra.app/sign-in'
+	);
+	await expect(main.getByRole('link', { name: 'View pricing' })).toHaveAttribute(
+		'href',
+		'/pricing'
+	);
+	await expect(
+		main.getByText('A paid plan or initial payment is required before uploading.', { exact: false })
+	).toBeVisible();
+	await main.getByRole('link', { name: 'Get early access' }).click();
+	await expect(page).toHaveURL('/early-access');
+
+	const docs = await request.get('/docs.md');
+	await expect(docs).toBeOK();
+	const markdown = await docs.text();
+	const setup = markdown.split('## Before you start\n')[1]?.split('\n## ')[0];
+	expect(setup).toContain('[Get early access](https://kofra.app/early-access)');
+	expect(setup).toContain('[Sign in](https://console.kofra.app/sign-in)');
+	expect(setup).toContain('[View pricing](https://kofra.app/pricing)');
+});
+
 test('static assets are not indexable', async ({ page, request }) => {
 	await page.goto('/');
 	const src = await page
