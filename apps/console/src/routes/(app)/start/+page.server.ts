@@ -4,6 +4,7 @@ import { hasFreshStep, requireFreshStep } from '#lib/server/account/actions.js';
 import { actionFailed } from '#lib/server/api.js';
 import { BillingError, firstPutStored, getBilling } from '#lib/server/billing.js';
 import {
+	checkoutRetry,
 	checkoutReturnState,
 	dollars,
 	labelPlan,
@@ -55,6 +56,7 @@ export const load: PageServerLoad = async ({
 	const checkout = url.searchParams.get('checkout');
 	const returned = checkout === 'done';
 	if (returned) depends('console:billing');
+	const retry = checkoutRetry(cookies, locals);
 	let live;
 	try {
 		live = await getBilling(locals.apiFetch!, returned ? AbortSignal.timeout(5000) : undefined);
@@ -64,7 +66,8 @@ export const load: PageServerLoad = async ({
 			return { stage: 'checkout_return' as const, checkoutReturn: 'unavailable' as const, crumbs };
 		error(err.status === 404 ? 404 : 503, {
 			message: 'Billing is temporarily unavailable.',
-			requestId: err.requestId
+			requestId: err.requestId,
+			checkoutRecovery: err.status !== 404 && retry ? 'start' : undefined
 		});
 	}
 	const country =
@@ -92,8 +95,8 @@ export const load: PageServerLoad = async ({
 		checkoutReturn: returned ? checkoutReturnState(live) : null,
 		live: { ...live, options: live.options.map(labelPlan) },
 		extraDownloadPrice: dollars.format(live.pricing.extra_per_gb),
-		preferredPlan: asked ?? chosenPlan(cookies) ?? live.preferred_plan,
-		region: taxRegion(country),
+		preferredPlan: asked ?? retry?.plan ?? chosenPlan(cookies) ?? live.preferred_plan,
+		region: retry?.region ?? taxRegion(country),
 		bucket: kept && BUCKET_NAME.test(kept) ? kept : await firstBucketName(locals.member.id),
 		// Server-side text keeps it out of the client bundle. When creating the key will ask for
 		// the password again, the help says so before the click.
@@ -113,14 +116,13 @@ export const actions: Actions = {
 		const selection = readCheckout(await request.formData());
 		if (!selection)
 			return fail(400, {
-				checkoutRetry: undefined,
 				problem: { message: 'Choose a plan and confirm renewal before continuing.' }
 			});
 		// Stripe returns to /billing; these bring the person back to /start.
 		markStart(cookies);
 		const plan = planId(selection.plan);
 		if (plan) setPlan(cookies, plan);
-		return liveAction(locals, 'checkout', selection);
+		return liveAction(locals, 'checkout', selection, cookies);
 	},
 	provision: async ({ locals, request }) => {
 		open(locals);

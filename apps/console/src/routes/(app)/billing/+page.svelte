@@ -13,7 +13,6 @@
 	const l = $derived(data.limits);
 	const live = $derived(data.live);
 	const paymentOverdue = $derived(live?.status === 'past_due' || live?.status === 'unpaid');
-	const checkoutRetry = $derived(form && 'checkoutRetry' in form ? form.checkoutRetry : null);
 </script>
 
 <svelte:head>
@@ -61,8 +60,8 @@
 				<CheckoutForm
 					{live}
 					extraDownloadPrice={data.extraDownloadPrice}
-					preferredPlan={checkoutRetry?.plan ?? live.preferred_plan}
-					initialRegion={checkoutRetry?.region}
+					preferredPlan={data.preferredPlan}
+					initialRegion={data.region}
 					labelledBy="live-plan-h"
 				/>
 			{:else if live.checkout_unavailable && !live.plan}
