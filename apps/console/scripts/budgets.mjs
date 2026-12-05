@@ -15,7 +15,11 @@ const APP = fileURLToPath(new URL('..', import.meta.url));
 // all client JS 82.5 KB) plus headroom. Raise them only with a reason in the PR.
 // 2026-12-02: total 120 -> 128 KB for the self-serve pages (/start, open sign-up: about 4.5 KB
 // together); every route stays far under its own 80 KB.
-export const BUDGET = { routeJs: 80 * 1024, totalJs: 128 * 1024, routeCss: 12 * 1024 };
+// 2026-12-05: total 128 -> 140 KB. Measured at 127.9 KB after dropping Svelte's version
+// marker: 65.2 KB of shared runtime and chunks, 62.7 KB across 34 page and layout files, no
+// server code in the client. The total counts every page, so it grows with each page (and lazy
+// loading cannot lower it); the largest route, /account, loads 64.9 KB, under its own 80 KB.
+export const BUDGET = { routeJs: 80 * 1024, totalJs: 140 * 1024, routeCss: 12 * 1024 };
 
 const dir = process.argv[2]
 	? path.resolve(process.argv[2])

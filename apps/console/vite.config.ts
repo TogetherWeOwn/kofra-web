@@ -11,6 +11,8 @@ export default defineConfig({
 	plugins: [
 		sveltekit({
 			compilerOptions: {
+				// Leave out the window.__svelte version marker: browsers have no use for it.
+				discloseVersion: false,
 				// Runes mode for project files; libraries keep their own mode.
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
