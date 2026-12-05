@@ -32,7 +32,7 @@ import {
 } from '#lib/pages/calculator.js';
 import { HOME } from '#lib/pages/home.js';
 import { FAQ_PAGE, LICENCES, SECURITY_BLOCKS, SECURITY_PAGE } from '#lib/pages/misc.js';
-import { PRICING } from '#lib/pages/pricing.js';
+import { PAYG_START, PAYG_START_BLOCKS, PRICING } from '#lib/pages/pricing.js';
 import { SITE } from '#lib/site.js';
 
 const O = SITE.origin;
@@ -84,13 +84,13 @@ export function pricingMarkdown(): string {
 		PRICING.lead,
 		[
 			`## ${PRICING.how.heading}\n\n${PRICING.how.plannedRate}\n\n${PRICING.how.lines.map((line) => `- ${line}`).join('\n')}`,
+			`## ${PAYG_START.heading}\n\n${toMarkdown(PAYG_START_BLOCKS, O)}`,
 			`## ${PRICING.prepaid.heading}\n\n${PRICING.prepaid.terms} ${PRICING.prepaid.discount}\n\n${PRICING.prepaid.availability}`,
 			`## ${FOUNDING_BLOCKS.heading}\n\n${FOUNDING_BLOCKS.lead}\n\n${FOUNDING_BLOCKS.availability}`,
 			`## ${PRICING.faqHeading}\n\n${faq(FAQ_PRICING)}`,
 			`[${CALCULATOR.label}](${O}/calculator)`,
 			`[${SWITCH_TO_KOFRA.label}](${link(SWITCH_TO_KOFRA.href)})`,
-			`[${BENCHMARKS.label}](${link(BENCHMARKS.path)})`,
-			`[${PRIMARY_CTA.label}](${link(PRIMARY_CTA.href)})`
+			`[${BENCHMARKS.label}](${link(BENCHMARKS.path)})`
 		].join('\n\n')
 	);
 }

@@ -1,8 +1,10 @@
 // Copy for the pricing page. The page template and its Markdown twin both read from here.
 import type { FaqItem, NavItem, Plan } from '@kofra/ui';
-import { FAQ_PRICING } from '#lib/content.js';
+import type { Block } from '#lib/blocks.js';
+import { FAQ_PRICING, PRIMARY_CTA } from '#lib/content.js';
 import { PLANNED_PAYG_PER_TB } from '#lib/pricing-config.js';
 import type { PriceList, PublicPlan } from '#lib/server/plans.js';
+import { SIGN_IN_URL, SIGNUP_OPEN } from '#lib/site.js';
 
 export const PRICING = {
 	heading: 'Pricing',
@@ -29,6 +31,32 @@ export const PRICING = {
 	},
 	faqHeading: 'Pricing questions'
 };
+
+export const PAYG_START = {
+	id: 'start-payg',
+	heading: 'Start with pay-as-you-go'
+};
+
+export const PAYG_START_BLOCKS: Block[] = [
+	{
+		type: 'p',
+		text: SIGNUP_OPEN
+			? `[${PRIMARY_CTA.label}](${PRIMARY_CTA.href}) and confirm your email. Already have a workspace? [Sign in](${SIGN_IN_URL}).`
+			: `[${PRIMARY_CTA.label}](${PRIMARY_CTA.href}) if you’re new to Kofra. Already have a workspace? [Sign in](${SIGN_IN_URL}).`
+	},
+	{
+		type: 'p',
+		text: 'You can start once checkout is available in your workspace.'
+	},
+	{
+		type: 'ol',
+		items: [
+			'Choose a pay-as-you-go plan during setup or under **Billing** in your workspace.',
+			'Review the monthly minimum in Kofra and the total due today in Stripe Checkout before you pay.',
+			'Return to Kofra and wait for payment confirmation before uploading.'
+		]
+	}
+];
 
 /** Whole dollars without cents; otherwise at least cents and as many digits as the catalogue has. */
 export const usd = (amount: number) =>
