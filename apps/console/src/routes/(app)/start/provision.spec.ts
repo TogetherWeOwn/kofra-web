@@ -69,6 +69,19 @@ function event(
 	};
 }
 
+it('keeps the typed bucket name through the identity check for a stale sign-in step', async () => {
+	const { create, event: e } = event({ bucket: 'team-photos' });
+	(e.locals as { me: unknown }).me = {
+		user: { totp: false, passkeys: 0 },
+		session: { step_at: new Date(Date.now() - 11 * 60_000).toISOString(), level: 1 }
+	};
+	await expect(provision(e)).rejects.toMatchObject({
+		status: 303,
+		location: '/confirm-identity?next=%2Fstart%3Fbucket%3Dteam-photos'
+	});
+	expect(create).not.toHaveBeenCalled();
+});
+
 type Result = {
 	status?: number;
 	created?: Record<string, unknown>;
