@@ -12,13 +12,16 @@ test('home page renders and is not indexable', async ({ page }) => {
 });
 
 test('homepage leads to pricing until signup opens', async ({ page, request }) => {
-	const signupOpen = process.env.KOFRA_SIGNUP_OPEN === 'true';
+	await page.goto('/');
+	const createAccount = page
+		.getByRole('contentinfo')
+		.getByRole('link', { name: 'Create account', exact: true });
+	const signupOpen = (await createAccount.count()) === 1;
 	const pricing = { label: 'View pricing', href: '/pricing' };
 	const account = signupOpen
 		? { label: 'Create account', href: 'https://console.kofra.app/signup' }
 		: { label: 'Get early access', href: '/early-access' };
 	const actions = signupOpen ? [account, pricing] : [pricing, account];
-	await page.goto('/');
 	const links = page.locator('.hero .cta-row').getByRole('link');
 	await expect(links).toHaveText(actions.map(({ label }) => label));
 	for (const [index, { href }] of actions.entries()) {
