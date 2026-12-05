@@ -8,9 +8,10 @@ test('confirming identity for a write key returns to the chosen bucket', async (
 		method: 'POST',
 		body: new URLSearchParams({ 'access:first-upload': 'read_write' })
 	});
+	const action = actions.default!;
 
 	await expect(
-		actions.default({
+		action({
 			url,
 			request,
 			locals: {
@@ -24,7 +25,7 @@ test('confirming identity for a write key returns to the chosen bucket', async (
 					session: { step_at: '2000-01-01T00:00:00.000Z', level: 1 }
 				}
 			}
-		} as Parameters<typeof actions.default>[0])
+		} as unknown as Parameters<typeof action>[0])
 	).rejects.toMatchObject({
 		status: 303,
 		location: '/confirm-identity?next=%2Fkeys%2Fnew%3Fbucket%3Dfirst-upload'
