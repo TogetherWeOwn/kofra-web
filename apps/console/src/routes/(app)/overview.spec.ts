@@ -42,9 +42,9 @@ function overview(extra: object = {}) {
 describe('Overview for a self-serve workspace that has not stored a file', () => {
 	it('points to Get started before the generic bucket form', () => {
 		const html = overview();
-		expect(html).toContain('Finish setting up');
+		expect(html).toContain('No files stored yet');
 		expect(html).toContain('href="/start"');
-		expect(html.indexOf('Finish setting up')).toBeLessThan(
+		expect(html.indexOf('No files stored yet')).toBeLessThan(
 			html.indexOf('Create your first bucket')
 		);
 	});
@@ -60,6 +60,6 @@ describe('Overview for a self-serve workspace that has not stored a file', () =>
 		['setup is not available to this member', { canResumeSetup: false }],
 		['the workspace is still being set up', { settingUp: true }]
 	])('does not point to Get started when %s', (_, extra) => {
-		expect(overview(extra)).not.toContain('Finish setting up');
+		expect(overview(extra)).not.toContain('No files stored yet');
 	});
 });
