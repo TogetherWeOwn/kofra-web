@@ -358,7 +358,12 @@ jobs:
   e2e:
     name: e2e smoke (playwright)
     needs: [build]
-    if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    # build's PR-only ancestors (changes, gitleaks) are skipped on push, and a
+    # skipped ancestor skips this job unless the condition opts out of the
+    # implicit success() check.
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_HEAVY_RUNNER == 'boat' && 'boat' || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
@@ -394,7 +399,12 @@ jobs:
   lighthouse:
     name: lighthouse (site)
     needs: [build]
-    if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    # build's PR-only ancestors (changes, gitleaks) are skipped on push, and a
+    # skipped ancestor skips this job unless the condition opts out of the
+    # implicit success() check.
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_HEAVY_RUNNER == 'boat' && 'boat' || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
