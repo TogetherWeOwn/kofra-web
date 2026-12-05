@@ -6,6 +6,7 @@
 	import ProblemNotice from '#lib/components/ProblemNotice.svelte';
 
 	let { data, form } = $props();
+	let challengePending = $state(false);
 	const TURNSTILE_SCRIPT = 'https://challenges.cloudflare.com/turnstile/v0/api.js';
 </script>
 
@@ -55,15 +56,29 @@
 {:else if data.open}
 	{#if data.plan}<p>Next, you choose how to pay. Nothing is charged before Stripe Checkout.</p>{/if}
 	<!-- A full page post: the security check gives one answer per page load. -->
-	<form method="POST" class="form">
+	<form
+		method="POST"
+		class="form"
+		onsubmit={(event) => {
+			// An early POST would reload the form before Turnstile can supply its response.
+			challengePending = !new FormData(event.currentTarget).get('cf-turnstile-response');
+			if (challengePending) event.preventDefault();
+		}}
+	>
 		<Csrf />
 		{#if form?.problem && !('field' in form && form.field)}<ProblemNotice
 				problem={form.problem}
 			/>{/if}
 		{@render fields()}
-		{#if data.turnstileSiteKey}
-			<div class="cf-turnstile" data-sitekey={data.turnstileSiteKey} data-action="signup"></div>
-		{/if}
+		<div>
+			{#if data.turnstileSiteKey}
+				<div class="cf-turnstile" data-sitekey={data.turnstileSiteKey} data-action="signup"></div>
+			{/if}
+			<noscript><p class="help">Enable JavaScript to complete the security check.</p></noscript>
+			<div role="status">
+				{#if challengePending}<p class="help">Complete the security check and try again.</p>{/if}
+			</div>
+		</div>
 		<div class="actions"><Button type="submit">Create account</Button></div>
 	</form>
 {:else}
