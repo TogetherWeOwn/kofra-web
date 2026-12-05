@@ -114,6 +114,25 @@ describe('/start provision', () => {
 		expect(result.created).toMatchObject({ secret: 'EXAMPLEsecret', bucket: 'files-ab12cd' });
 	});
 
+	it('lowercases a capitalized bucket name instead of refusing it', async () => {
+		const { create, event: e } = event({ bucket: ' Files-AB12cd ' });
+		const result = (await provision(e)) as Result;
+		expect(e.locals.api!.buckets.create).toHaveBeenCalledExactlyOnceWith({
+			body: { name: 'files-ab12cd' }
+		});
+		expect(create).toHaveBeenCalledExactlyOnceWith(body, {
+			idempotencyKey: 'first-upload:ws_1:files-ab12cd'
+		});
+		expect(result.created).toMatchObject({ bucket: 'files-ab12cd' });
+	});
+
+	it('still refuses a name that is invalid in any case', async () => {
+		const { create, event: e } = event({ bucket: 'My_Files' });
+		const result = (await provision(e)) as Result;
+		expect(result).toMatchObject({ status: 400, data: { bucket: 'my_files', invalid: 'bucket' } });
+		expect(create).not.toHaveBeenCalled();
+	});
+
 	it('shows a replayed key by ID and revokes nothing on its own', async () => {
 		const { revoke, event: e } = event({ bucket: 'files-ab12cd' }, { secret: null });
 		const result = (await provision(e)) as Result;
