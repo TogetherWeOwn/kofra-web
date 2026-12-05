@@ -87,6 +87,20 @@ def test_push():
         run("git", "restore", "README.md", cwd=linked)
         assert "pre-push: passed" in run(*push, cwd=linked)
 
+        # Main moved after the branch was cut, as when one PR made a layout
+        # field required and an older PR then merged a fixture without it.
+        # Each passed its own checks; the hook must refuse the stale branch.
+        run("git", "config", "user.name", "Pre-push test", cwd=remote)
+        run("git", "config", "user.email", "prepush@example.com", cwd=remote)
+        moved = run("git", "commit-tree", f"{base}^{{tree}}", "-p", base, "-m", "main moved",
+                    cwd=remote).strip()
+        run("git", "update-ref", "refs/heads/main", moved, cwd=remote)
+        (linked / "README.md").write_text("a fixture typed against the old main\n")
+        run("git", "commit", "-qam", "stale change", cwd=linked)
+        assert "origin/main has commits this branch lacks" in run(*push, cwd=linked, succeeds=False)
+        run("git", "rebase", "-q", "origin/main", cwd=linked)
+        assert "pre-push: passed" in run(*push, "--force", cwd=linked)
+
         # An invalid workflow must preserve an existing remote ref. Stub
         # actionlint so this assertion can run without downloaded binaries.
         previous = run("git", "rev-parse", "candidate", cwd=remote).strip()
