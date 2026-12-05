@@ -184,13 +184,15 @@ type Refreshed = PriceList | 'off' | null;
 async function refresh(service: PlansService, o: LoadOptions, now: number): Promise<Refreshed> {
 	try {
 		const hit = await o.edge?.cache.match(o.edge.key).catch(() => undefined);
-		// The shared copy keeps the time its list was fetched, so reusing it never makes the
-		// list look newer than it is (unknown: treated as no longer fresh).
+		// A late write can outlive an off marker. Use the fetch time so that an old list
+		// cannot become fresh again when its shared entry is written.
 		const fetchedAt = Number(hit?.headers.get(FETCHED_AT) ?? NaN);
-		const fromEdge = hit ? await parseResponse(hit) : null;
-		if (fromEdge) {
-			cached = { at: Number.isFinite(fetchedAt) ? fetchedAt : now - FRESH_MS, list: fromEdge };
-			return fromEdge;
+		if (hit && Number.isFinite(fetchedAt) && now - fetchedAt < FRESH_MS) {
+			const fromEdge = await parseResponse(hit);
+			if (fromEdge) {
+				cached = { at: fetchedAt, list: fromEdge };
+				return fromEdge;
+			}
 		}
 		const response = await service.fetch(
 			new Request(PLANS_URL, {
@@ -218,18 +220,23 @@ async function refresh(service: PlansService, o: LoadOptions, now: number): Prom
 		const list = await parseResponse(response);
 		if (list) {
 			cached = { at: now, list };
-			await o.edge?.cache
-				.put(
-					o.edge.key,
-					new Response(JSON.stringify(list), {
-						headers: {
-							'content-type': 'application/json',
-							'cache-control': 'max-age=300',
-							[FETCHED_AT]: String(now)
-						}
-					})
-				)
-				.catch(() => {});
+			if (o.edge) {
+				const write = o.edge.cache
+					.put(
+						o.edge.key,
+						new Response(JSON.stringify(list), {
+							headers: {
+								'content-type': 'application/json',
+								'cache-control': 'max-age=300',
+								[FETCHED_AT]: String(now)
+							}
+						})
+					)
+					.catch(() => {});
+				// The validated list can render while this copy warms other isolates.
+				if (o.waitUntil) o.waitUntil(write);
+				else await write;
+			}
 		}
 		return list;
 	} catch {
