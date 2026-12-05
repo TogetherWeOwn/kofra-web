@@ -79,6 +79,11 @@ export const PRIMARY_CTA: NavItem = SIGNUP_OPEN
 	? { label: 'Create account', href: SIGN_UP_URL }
 	: { label: 'Get early access', href: EARLY_ACCESS };
 
+export const PRICING_CTA = { label: 'View pricing', href: '/pricing' };
+export const HOME_HERO_ACTIONS = SIGNUP_OPEN
+	? ([PRIMARY_CTA, PRICING_CTA] as const)
+	: ([PRICING_CTA, PRIMARY_CTA] as const);
+
 export const SWITCH_TO_KOFRA = { label: 'Switch to Kofra', href: '/docs/migrate' } as const;
 
 export const NAV: NavItem[] = [
