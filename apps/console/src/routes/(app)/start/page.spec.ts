@@ -113,3 +113,48 @@ describe('/start held plan', () => {
 		expect(html).not.toContain('http-equiv="refresh"');
 	});
 });
+
+describe('/start waiting stages', () => {
+	const waiting = (stage: string, extra: object) => {
+		const { head, body } = render(Start, {
+			props: { data: { stage, ...extra } as unknown as PageProps['data'], form: null }
+		});
+		return { head, body, html: head + body };
+	};
+
+	it.each([
+		['setting_up', 'Setting up your workspace', '3;url=/start?waited=3'],
+		['waiting', 'Checkout opens in a moment', '10;url=/start?waited=10']
+	])('keeps reloading while the %s stage is within its minute', (stage, title, refresh) => {
+		const { html } = waiting(stage, { refresh, stalled: false });
+		expect(html).toContain(title);
+		expect(html).toContain(`<meta http-equiv="refresh" content="${refresh}"`);
+		expect(html).not.toContain('stopped reloading');
+		expect(html).not.toContain('href="/billing"');
+	});
+
+	it.each([
+		['setting_up', 'Setting up your workspace is taking longer than expected'],
+		['waiting', 'Checkout is taking longer than expected']
+	])('stops reloading and explains after the minute at the %s stage', (stage, title) => {
+		const { html } = waiting(stage, { refresh: null, stalled: true });
+		expect(html).toContain(title);
+		expect(html).toContain('This page stopped reloading itself.');
+		expect(html).not.toContain('http-equiv="refresh"');
+		expect(html).not.toContain('The page continues on its own');
+		expect(html).toContain('href="/billing"');
+		expect(html).toContain('href="https://kofra.app/support"');
+		expect(html).toContain('href="/start"');
+		expect(html).toContain('Check again');
+	});
+
+	it('does not reload a started upload even if a wait is pending', () => {
+		const { head } = render(Start, {
+			props: {
+				data: { ...data, refresh: '3;url=/start?waited=3' } as unknown as PageProps['data'],
+				form: { replay }
+			}
+		});
+		expect(head).not.toContain('http-equiv="refresh"');
+	});
+});

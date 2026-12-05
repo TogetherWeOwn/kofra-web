@@ -4,6 +4,7 @@ import { hasFreshStep, requireFreshStep } from '#lib/server/account/actions.js';
 import { actionFailed } from '#lib/server/api.js';
 import { BillingError, firstPutStored, getBilling } from '#lib/server/billing.js';
 import { planHold } from '#lib/server/plan-hold.js';
+import { startWait } from '#lib/server/start-wait.js';
 import {
 	checkoutRetry,
 	checkoutReturnState,
@@ -50,7 +51,8 @@ export const load: PageServerLoad = async ({
 	open(locals);
 	const crumbs = [{ label: 'Get started' }];
 	// A new workspace gets its storage within seconds; the page waits for it here.
-	if (locals.member?.state !== 'active') return { stage: 'setting_up' as const, crumbs };
+	if (locals.member?.state !== 'active')
+		return { stage: 'setting_up' as const, crumbs, ...startWait(url, 'setting_up') };
 	if (!locals.workspace.features.billing) redirect(303, '/');
 	// ?plan only preselects for this page; the sign-up and checkout posts keep the choice.
 	const asked = planId(url.searchParams.get('plan'));
@@ -102,6 +104,7 @@ export const load: PageServerLoad = async ({
 	const bucket = kept ?? started ?? (await firstBucketName(locals.member.id));
 	return {
 		stage,
+		...startWait(url, stage),
 		hold: stage === 'billing' ? planHold(live) : null,
 		firstStored,
 		crumbs,
