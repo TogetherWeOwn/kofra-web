@@ -60,7 +60,8 @@
 				<CheckoutForm
 					{live}
 					extraDownloadPrice={data.extraDownloadPrice}
-					preferredPlan={live.preferred_plan}
+					preferredPlan={data.preferredPlan}
+					initialRegion={data.region}
 					labelledBy="live-plan-h"
 				/>
 			{:else if live.checkout_unavailable && !live.plan}

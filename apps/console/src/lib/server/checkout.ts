@@ -1,6 +1,6 @@
 // Plan labels, the checkout form's fields and the hosted Checkout redirect, shared by Billing
 // and the self-serve /start page so both send exactly the same selection to the API.
-import { fail, redirect } from '@sveltejs/kit';
+import { fail, redirect, type Cookies } from '@sveltejs/kit';
 import { count } from '#lib/format.js';
 import { BillingError, type BillingState, type CheckoutSelection, openBilling } from './billing.js';
 
@@ -20,6 +20,37 @@ export function checkoutReturnState({
 	if (capacity_status === 'paid') return 'paid';
 	if (['past_due', 'unpaid', 'canceled', 'suspended'].includes(status)) return 'failed';
 	return 'pending';
+}
+
+const retryCookie = '__Host-kofra_checkout_retry';
+const retryCookieOptions = {
+	path: '/',
+	httpOnly: true,
+	secure: true,
+	sameSite: 'lax',
+	maxAge: 30 * 60
+} as const;
+
+type CheckoutScope = Pick<App.Locals, 'me' | 'member'>;
+
+function retryScope({ me, member }: CheckoutScope) {
+	return me && member ? JSON.stringify([me.session.id, member.id]) : null;
+}
+
+function validRegion(region: unknown): region is CheckoutSelection['tax_region'] {
+	return region === 'EU' || region === 'UK' || region === 'other';
+}
+
+/** Recovery survives a failed page load, scoped to this sign-in and workspace. */
+export function checkoutRetry(cookies: Cookies, locals: CheckoutScope) {
+	const scope = retryScope(locals);
+	if (!scope) return null;
+	const saved = new URLSearchParams(cookies.get(retryCookie));
+	const plan = saved.get('plan');
+	const region = saved.get('region');
+	return saved.get('scope') === scope && plan && plan.length <= 40 && validRegion(region)
+		? { plan, region }
+		: null;
 }
 
 export function labelPlan(plan: BillingState['options'][number]) {
@@ -55,8 +86,7 @@ export function readCheckout(fields: FormData): CheckoutSelection | null {
 		plan.length > 40 ||
 		typeof revision !== 'string' ||
 		!/^[0-9a-f]{64}$/.test(revision) ||
-		typeof region !== 'string' ||
-		!['EU', 'UK', 'other'].includes(region) ||
+		!validRegion(region) ||
 		fields.get('renewal') !== 'yes'
 	)
 		return null;
@@ -71,26 +101,41 @@ export function readCheckout(fields: FormData): CheckoutSelection | null {
 
 /** Opens hosted Checkout or the Customer Portal and redirects there; a failure is shown. */
 export async function liveAction(
-	locals: Pick<App.Locals, 'apiFetch'>,
+	locals: Pick<App.Locals, 'apiFetch'> & CheckoutScope,
 	operation: 'checkout' | 'portal',
-	selection?: CheckoutSelection
+	selection?: CheckoutSelection,
+	cookies?: Cookies
 ) {
+	const scope = selection && cookies ? retryScope(locals) : null;
 	let target: string;
 	try {
 		target = await openBilling(locals.apiFetch!, operation, selection);
 	} catch (err) {
 		if (!(err instanceof BillingError)) throw err;
+		if (selection && cookies && scope) {
+			// The billing state may also be down when the failed POST reloads the page.
+			const retry = new URLSearchParams({
+				scope,
+				plan: selection.plan,
+				region: selection.tax_region
+			});
+			cookies.set(retryCookie, retry.toString(), retryCookieOptions);
+		}
 		return fail(err.status === 409 ? 409 : 503, {
 			problem: {
 				message:
 					err.status === 409
 						? 'A plan or checkout is already in progress for this workspace.'
 						: 'The payment page could not be opened.',
-				hint: 'Check your billing status and try again.',
+				hint:
+					selection && err.status !== 409
+						? 'Review your choices and confirm renewal to try again.'
+						: 'Check your billing status and try again.',
 				requestId: err.requestId
 			}
 		});
 	}
+	if (scope) cookies?.delete(retryCookie, { path: retryCookieOptions.path });
 	const origin =
 		operation === 'checkout' ? 'https://checkout.stripe.com' : 'https://billing.stripe.com';
 	redirect(303, target, { external: [origin] });

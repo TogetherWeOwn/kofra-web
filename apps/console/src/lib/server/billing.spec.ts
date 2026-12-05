@@ -28,7 +28,7 @@ describe('live billing transport', () => {
 			auto_renew_consent: true,
 			terms_revision: 'a'.repeat(64),
 			start_now: false,
-			tax_region: 'UK'
+			tax_region: 'UK' as const
 		};
 		expect(await openBilling(fetch, 'checkout', selection)).toBe(
 			'https://checkout.stripe.com/test'

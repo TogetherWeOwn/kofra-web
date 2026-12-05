@@ -13,6 +13,7 @@ const ok = {
 	tax_region: 'EU',
 	renewal: 'yes'
 };
+const signedOut = { member: null, me: null };
 
 describe('readCheckout', () => {
 	it('reads the selection the API expects', () => {
@@ -43,10 +44,41 @@ describe('hosted billing redirects', () => {
 		['portal', 'https://billing.stripe.com/test']
 	] as const)('redirects to Stripe-hosted %s', async (operation, url) => {
 		const apiFetch = async () => Response.json({ url });
-		await expect(liveAction({ apiFetch }, operation)).rejects.toMatchObject({
+		await expect(liveAction({ ...signedOut, apiFetch }, operation)).rejects.toMatchObject({
 			status: 303,
 			location: url
 		});
+	});
+
+	it('prompts customers to review their choices after a failed handoff', async () => {
+		const apiFetch = async () => new Response(null, { status: 503 });
+		const selection = readCheckout(form({ ...ok, start_now: 'yes' }));
+
+		const failure = await liveAction({ ...signedOut, apiFetch }, 'checkout', selection!);
+		expect(failure).toMatchObject({
+			status: 503,
+			data: {
+				problem: { hint: 'Review your choices and confirm renewal to try again.' }
+			}
+		});
+	});
+
+	it('leaves the billing status guidance for conflicts and portal failures', async () => {
+		const apiFetch = async () => new Response(null, { status: 409 });
+		const selection = readCheckout(form(ok));
+		const conflict = await liveAction({ ...signedOut, apiFetch }, 'checkout', selection!);
+		expect(conflict).toMatchObject({
+			status: 409,
+			data: {
+				problem: { hint: 'Check your billing status and try again.' }
+			}
+		});
+		const portalFailure = await liveAction(
+			{ ...signedOut, apiFetch: async () => new Response(null, { status: 503 }) },
+			'portal'
+		);
+		expect(portalFailure.status).toBe(503);
+		expect(portalFailure.data.problem.hint).toBe('Check your billing status and try again.');
 	});
 });
 

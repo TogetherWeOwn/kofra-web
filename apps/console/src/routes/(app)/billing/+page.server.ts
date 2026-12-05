@@ -1,6 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { BillingError, getBilling, requestBillingAction } from '#lib/server/billing.js';
 import {
+	checkoutRetry,
 	checkoutReturnState,
 	dollars,
 	labelPlan,
@@ -33,6 +34,7 @@ export const load: PageServerLoad = async ({ locals, url, cookies, depends }) =>
 	if (locals.mode === 'live') {
 		const returned = checkout === 'done';
 		if (returned) depends('console:billing');
+		const retry = checkoutRetry(cookies, locals);
 		try {
 			const live = await getBilling(
 				locals.apiFetch!,
@@ -50,6 +52,8 @@ export const load: PageServerLoad = async ({ locals, url, cookies, depends }) =>
 					requests: requests === null ? 'Unavailable' : count(requests)
 				},
 				extraDownloadPrice: dollars.format(live.pricing.extra_per_gb),
+				preferredPlan: retry?.plan ?? live.preferred_plan,
+				region: retry?.region,
 				checkout,
 				checkoutReturn: returned ? checkoutReturnState(live) : null,
 				crumbs
@@ -59,7 +63,8 @@ export const load: PageServerLoad = async ({ locals, url, cookies, depends }) =>
 			if (returned && err.status !== 404) return { checkoutReturn: 'unavailable' as const, crumbs };
 			error(err.status === 404 ? 404 : 503, {
 				message: 'Billing is temporarily unavailable.',
-				requestId: err.requestId
+				requestId: err.requestId,
+				checkoutRecovery: err.status !== 404 && retry ? 'billing' : undefined
 			});
 		}
 	}
@@ -110,7 +115,7 @@ async function customerAction(locals: App.Locals, action: 'cancel' | 'withdraw')
 export const actions: Actions = {
 	cancel: ({ locals }) => customerAction(locals, 'cancel'),
 	withdraw: ({ locals }) => customerAction(locals, 'withdraw'),
-	checkout: async ({ locals, url, request }) => {
+	checkout: async ({ locals, url, request, cookies }) => {
 		noBilling(locals);
 		if (locals.mode === 'live') {
 			const selection = readCheckout(await request.formData());
@@ -118,7 +123,7 @@ export const actions: Actions = {
 				return fail(400, {
 					problem: { message: 'Choose a plan and confirm renewal before continuing.' }
 				});
-			return liveAction(locals, 'checkout', selection);
+			return liveAction(locals, 'checkout', selection, cookies);
 		}
 		const b = locals.billing;
 		if (!b.enabled || !b.secretKey || !b.priceId)

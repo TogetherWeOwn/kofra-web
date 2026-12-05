@@ -47,6 +47,7 @@ declare global {
 			message: string;
 			hint?: string;
 			requestId?: string;
+			checkoutRecovery?: 'billing' | 'start';
 		}
 	}
 }
