@@ -13,7 +13,7 @@ export interface FooterColumn {
 	links: NavItem[];
 }
 
-export interface Plan {
+export type Plan = {
 	id: string;
 	name: string;
 	/** Price as shown, for example "$6". */
@@ -21,11 +21,10 @@ export interface Plan {
 	/** Unit next to the price, for example "per TB a month". */
 	unit: string;
 	blurb: string;
-	cta: NavItem;
 	features: string[];
 	/** Draws the plan with the accent border and a primary button. At most one plan should set it. */
 	featured?: boolean;
-}
+} & ({ cta: NavItem; availability?: never } | { cta?: never; availability: string });
 
 /** One comparison row: a label and one value per plan. `true` / `false` render as an icon plus hidden text. */
 export interface CompareRow {

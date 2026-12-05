@@ -45,6 +45,7 @@ const period = (p: PublicPlan) =>
 /** Plan cards for the live price list. `cta` builds each plan's call to action. */
 export function planCards(list: PriceList, cta: (plan: PublicPlan) => NavItem): Plan[] {
 	return list.plans.map((p) => {
+		const soldOut = p.founders_spots_left === 0;
 		const features: string[] = [];
 		if (p.minimum_monthly !== null) features.push(`Minimum ${usd(p.minimum_monthly)} a month`);
 		if (p.first_term_amount !== null)
@@ -56,11 +57,9 @@ export function planCards(list: PriceList, cta: (plan: PublicPlan) => NavItem): 
 			`Then ${usd(list.extra_per_gb)} per extra GB downloaded`,
 			'API requests are never charged'
 		);
-		if (p.founders_spots_left !== null)
+		if (p.founders_spots_left !== null && p.founders_spots_left > 0)
 			features.push(
-				p.founders_spots_left === 0
-					? 'Founders spots sold out'
-					: `${p.founders_spots_left} Founders ${p.founders_spots_left === 1 ? 'spot' : 'spots'} left`
+				`${p.founders_spots_left} Founders ${p.founders_spots_left === 1 ? 'spot' : 'spots'} left`
 			);
 		return {
 			id: p.id,
@@ -71,7 +70,7 @@ export function planCards(list: PriceList, cta: (plan: PublicPlan) => NavItem): 
 				p.capacity_tb === null
 					? 'Pay for what you store, billed on the monthly average.'
 					: `${p.capacity_tb} TB of reserved capacity.`,
-			cta: cta(p),
+			...(soldOut ? { availability: 'Founders spots sold out' } : { cta: cta(p) }),
 			features
 		};
 	});
