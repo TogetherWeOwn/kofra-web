@@ -6,9 +6,10 @@ const page = vi.hoisted(() => ({
 	data: { mode: 'live', ws: { features: { billing: true } } },
 	route: { id: '/(app)/keys/new' }
 }));
+const resolve = vi.hoisted(() => vi.fn(() => '/billing'));
 
 vi.mock('$app/state', () => ({ page }));
-vi.mock('$app/paths', () => ({ resolve: () => '/billing' }));
+vi.mock('$app/paths', () => ({ resolve }));
 
 test.each([
 	['live', true, '/(app)/keys/new', 'account_read_only', true],
@@ -20,6 +21,7 @@ test.each([
 	page.data.mode = mode;
 	page.data.ws.features.billing = billing;
 	page.route.id = route;
+	resolve.mockClear();
 
 	const { body } = render(ProblemNotice, {
 		props: {
@@ -36,9 +38,11 @@ test.each([
 	expect(body).toContain('The request was refused.');
 	expect(body).toContain('ref-test-123');
 	if (showLink) {
+		expect(resolve).toHaveBeenCalledWith('/(app)/billing');
 		expect(body).toContain('<a href="/billing">Billing</a>');
 		expect(body).toContain('check your plan and payment status');
 	} else {
+		expect(resolve).not.toHaveBeenCalled();
 		expect(body).not.toContain('href="/billing"');
 		expect(body).toContain('Contact support if it continues.');
 	}
