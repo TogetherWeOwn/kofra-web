@@ -34,9 +34,15 @@ jobs:
   gitleaks:
     name: ${{ github.event_name == 'pull_request' && 'gitleaks' || 'gitleaks (PR only)' }}
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_HEAVY_RUNNER == 'boat' && 'boat' || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
+      # Boat runners are clean Ubuntu images: install what GitHub's image preinstalls.
+      - name: Ensure runner tools
+        run: |
+          missing=()
+          for p in git curl; do command -v "$p" > /dev/null || missing+=("$p"); done
+          if (( ${#missing[@]} )); then sudo apt-get update -qq && sudo apt-get install -y -qq "${missing[@]}"; fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Full history: a secret added then removed on the same branch is
@@ -50,7 +56,7 @@ jobs:
   changes:
     name: Detect PR changes
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_HEAVY_RUNNER == 'boat' && 'boat' || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
       code: ${{ steps.scope.outputs.code }}
@@ -136,9 +142,15 @@ jobs:
       !cancelled() &&
       (github.event_name != 'pull_request' || needs.changes.outputs.workflow == 'true')
     name: workflow lint (actionlint, zizmor)
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_HEAVY_RUNNER == 'boat' && 'boat' || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
+      # Boat runners are clean Ubuntu images: install what GitHub's image preinstalls.
+      - name: Ensure runner tools
+        run: |
+          missing=()
+          for p in curl python3; do command -v "$p" > /dev/null || missing+=("$p"); done
+          if (( ${#missing[@]} )); then sudo apt-get update -qq && sudo apt-get install -y -qq "${missing[@]}"; fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -174,9 +186,15 @@ jobs:
   deps:
     if: github.event_name != 'pull_request'
     name: dependency scan (osv-scanner)
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_HEAVY_RUNNER == 'boat' && 'boat' || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
+      # Boat runners are clean Ubuntu images: install what GitHub's image preinstalls.
+      - name: Ensure runner tools
+        run: |
+          missing=()
+          for p in curl; do command -v "$p" > /dev/null || missing+=("$p"); done
+          if (( ${#missing[@]} )); then sudo apt-get update -qq && sudo apt-get install -y -qq "${missing[@]}"; fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -197,7 +215,7 @@ jobs:
 
   lint:
     name: lint (prettier, eslint, forbidden words)
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_HEAVY_RUNNER == 'boat' && 'boat' || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -240,7 +258,7 @@ jobs:
         (needs.changes.result == 'success' && needs.gitleaks.result == 'success' && needs.changes.outputs.code == 'true')) &&
       needs.workflow-lint.result ==
         ((github.event_name != 'pull_request' || needs.changes.outputs.workflow == 'true') && 'success' || 'skipped')
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_HEAVY_RUNNER == 'boat' && 'boat' || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -323,7 +341,7 @@ jobs:
     name: e2e smoke (playwright)
     needs: [build]
     if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_HEAVY_RUNNER == 'boat' && 'boat' || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -353,7 +371,7 @@ jobs:
     name: lighthouse (site)
     needs: [build]
     if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_HEAVY_RUNNER == 'boat' && 'boat' || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -407,9 +425,15 @@ jobs:
     needs:
       [changes, gitleaks, public-pr-security, workflow-lint, deps, lint, build, e2e, lighthouse]
     if: ${{ always() }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_HEAVY_RUNNER == 'boat' && 'boat' || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
+      # Boat runners are clean Ubuntu images: install what GitHub's image preinstalls.
+      - name: Ensure runner tools
+        run: |
+          missing=()
+          for p in jq; do command -v "$p" > /dev/null || missing+=("$p"); done
+          if (( ${#missing[@]} )); then sudo apt-get update -qq && sudo apt-get install -y -qq "${missing[@]}"; fi
       - run: |
           # A skip is valid only when the event or the PR scope calls for it.
           if ! jq -e --arg event "$CI_EVENT_NAME" '
