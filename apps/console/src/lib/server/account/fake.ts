@@ -170,6 +170,7 @@ export function createFakeAccount(): Upstream {
 	add('passkeys@example.com', 'Passkeys', seedPassword, true);
 	add('recovery@example.com', 'Recovery', seedPassword, true);
 	add('change@example.com', 'Change', seedPassword, true);
+	add('verify@example.com', 'Verify', seedPassword);
 
 	async function route(req: Request) {
 		const url = new URL(req.url);
