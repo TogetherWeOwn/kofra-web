@@ -282,11 +282,11 @@ it('forwards only built paths and asset validators to the traced binding', async
 			}
 		})
 	);
-	const [forwarded] = fetch.mock.calls[0];
+	const forwarded = fetch.mock.calls[0]?.[0];
 	expect(answer.status).toBe(304);
-	expect(forwarded.method).toBe('HEAD');
-	expect(forwarded.url).toBe('https://example.test/docs');
-	expect(Object.fromEntries(forwarded.headers)).toEqual({
+	expect(forwarded?.method).toBe('HEAD');
+	expect(forwarded?.url).toBe('https://example.test/docs');
+	expect(Object.fromEntries(forwarded?.headers ?? [])).toEqual({
 		'if-none-match': '"fixture"',
 		range: 'bytes=0-9'
 	});
