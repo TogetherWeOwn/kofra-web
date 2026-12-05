@@ -103,6 +103,17 @@
 			value={upload.secret}
 		/>{/if}
 	<CopyField id="key-endpoint" label="S3 endpoint" value={upload.endpoint} />
+	<p class="muted">
+		Run one command in a macOS, Linux or WSL terminal. It needs
+		<a href="https://rclone.org/install/" rel="external">rclone</a>
+		or the
+		<a
+			href="https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html"
+			rel="external"
+		>
+			AWS CLI
+		</a>, so install one first.
+	</p>
 	{#each steps as s (s.id)}
 		<div class="snip">
 			<div class="snip-h">
