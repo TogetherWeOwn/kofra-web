@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { Button } from '@kofra/ui';
 	import { onMount } from 'svelte';
 	import ActionForm from '#lib/components/account/ActionForm.svelte';
@@ -60,7 +61,10 @@
 		<div class="actions"><Button type="submit">Create account</Button></div>
 	</ActionForm>
 {:else if data.open}
-	{#if data.plan}<p>Next, you choose how to pay. Nothing is charged before Stripe Checkout.</p>{/if}
+	<p>
+		Creating an account is free. After you confirm your email and sign in, you can choose a storage
+		plan and set up billing in Stripe Checkout before your first upload.
+	</p>
 	<!-- A full page post: the security check gives one answer per page load. -->
 	<form
 		method="POST"
@@ -91,5 +95,12 @@
 		</div>
 	</form>
 {:else}
-	<p>Kofra is invite-only for now. Ask the person who invited you for a new link.</p>
+	<p>
+		Kofra is invite-only for now. If you were invited, open the link in your invitation or ask the
+		sender for a new one.
+	</p>
+	<p><a href="https://kofra.app/pricing" rel="external">View pricing</a></p>
+{/if}
+{#if !data.invite}
+	<p>Already have an account? <a href={resolve('/(auth)/sign-in')}>Sign in</a></p>
 {/if}
