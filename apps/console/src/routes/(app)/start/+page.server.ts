@@ -1,6 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { KofraError, paginate } from '@kofra/api';
-import { requireFreshStep } from '#lib/server/account/actions.js';
+import { hasFreshStep, requireFreshStep } from '#lib/server/account/actions.js';
 import { actionFailed } from '#lib/server/api.js';
 import { BillingError, firstPutStored, getBilling } from '#lib/server/billing.js';
 import {
@@ -28,6 +28,9 @@ import type { Actions, PageServerLoad } from './$types';
 function open(locals: App.Locals) {
 	if (locals.mode !== 'live' || !locals.selfServe?.on) error(404, { message: 'Not found.' });
 }
+
+// The identity check for a stale sign-in step returns here with the bucket name kept.
+const confirmThenBack = (bucket: string) => `/start?bucket=${encodeURIComponent(bucket)}`;
 
 function billingFor(locals: App.Locals) {
 	if (!locals.workspace.features.billing)
@@ -80,6 +83,7 @@ export const load: PageServerLoad = async ({
 	// JavaScript), so a finished path shows its result instead of offering another key.
 	const firstStored =
 		stage === 'paid' ? await firstPutStored(locals.apiFetch!).catch(() => null) : null;
+	const kept = url.searchParams.get('bucket');
 	return {
 		stage,
 		firstStored,
@@ -90,7 +94,14 @@ export const load: PageServerLoad = async ({
 		extraDownloadPrice: dollars.format(live.pricing.extra_per_gb),
 		preferredPlan: asked ?? chosenPlan(cookies) ?? live.preferred_plan,
 		region: taxRegion(country),
-		bucket: await firstBucketName(locals.member.id),
+		bucket: kept && BUCKET_NAME.test(kept) ? kept : await firstBucketName(locals.member.id),
+		// Server-side text keeps it out of the client bundle. When creating the key will ask for
+		// the password again, the help says so before the click.
+		bucketHelp: `Lowercase letters, digits and hyphens. The key can read and write this bucket only.${
+			stage === 'paid' && !hasFreshStep(locals)
+				? ' Kofra asks you to confirm it’s you before it creates the key, then brings you back here.'
+				: ''
+		}`,
 		webdav: locals.selfServe!.webdavEndpoint
 	} as const;
 };
@@ -116,7 +127,7 @@ export const actions: Actions = {
 		const bucket = String(form.get('bucket') ?? '').trim();
 		if (!BUCKET_NAME.test(bucket)) return fail(400, { bucket, invalid: 'bucket' as const });
 		// A key that can write is a credential change: it needs a fresh sign-in step.
-		requireFreshStep(locals, '/start');
+		requireFreshStep(locals, confirmThenBack(bucket));
 		billingFor(locals);
 		// Nothing is created before the payment is confirmed (the API refuses write keys anyway).
 		const paid = await getBilling(locals.apiFetch!).then(
@@ -160,7 +171,7 @@ export const actions: Actions = {
 		const keyId = String(form.get('key_id') ?? '');
 		if (!BUCKET_NAME.test(bucket) || !/^[A-Za-z0-9_-]{1,64}$/.test(keyId))
 			return fail(400, { problem: { message: 'That key cannot be replaced here.' } });
-		requireFreshStep(locals, '/start');
+		requireFreshStep(locals, confirmThenBack(bucket));
 		// Only this workspace's first-upload key for this bucket: listed for this workspace,
 		// with every grant on that one bucket.
 		let key;

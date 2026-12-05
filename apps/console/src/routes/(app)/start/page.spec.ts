@@ -45,3 +45,17 @@ describe('/start upload instructions', () => {
 		expect(html).not.toContain('RCLONE_CONFIG_KOFRA_ACCESS_KEY_ID');
 	});
 });
+
+describe('/start first bucket', () => {
+	it('shows the kept bucket name and the help text from the server', () => {
+		const help = 'Lowercase letters. Kofra asks you to confirm it’s you first.';
+		const html = render(Start, {
+			props: {
+				data: { ...data, bucket: 'team-photos', bucketHelp: help } as unknown as PageProps['data'],
+				form: null
+			}
+		}).body;
+		expect(html).toContain('value="team-photos"');
+		expect(html).toContain(help);
+	});
+});

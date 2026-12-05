@@ -120,9 +120,7 @@
 						aria-describedby="bucket-help{invalid === 'bucket' ? ' bucket-err' : ''}"
 						aria-invalid={invalid === 'bucket' ? 'true' : undefined}
 					/>
-					<p class="help" id="bucket-help">
-						Lowercase letters, digits and hyphens. The key can read and write this bucket only.
-					</p>
+					<p class="help" id="bucket-help">{data.bucketHelp}</p>
 					{#if invalid === 'bucket'}<p class="err" id="bucket-err">
 							<Icon icon={CircleAlert} class="icon" />Use 3 to 63 lowercase letters, digits or
 							hyphens, starting and ending with a letter or digit.
