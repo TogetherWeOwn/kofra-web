@@ -82,6 +82,19 @@ it('keeps the typed bucket name through the identity check for a stale sign-in s
 	expect(create).not.toHaveBeenCalled();
 });
 
+it('keeps the bucket name through the identity check before replacing a key', async () => {
+	const { revoke, event: e } = event({ bucket: 'team-photos', key_id: 'KFKEY000000001' });
+	(e.locals as { me: unknown }).me = {
+		user: { totp: false, passkeys: 0 },
+		session: { step_at: new Date(Date.now() - 11 * 60_000).toISOString(), level: 1 }
+	};
+	await expect(replace(e)).rejects.toMatchObject({
+		status: 303,
+		location: '/confirm-identity?next=%2Fstart%3Fbucket%3Dteam-photos'
+	});
+	expect(revoke).not.toHaveBeenCalled();
+});
+
 type Result = {
 	status?: number;
 	created?: Record<string, unknown>;
