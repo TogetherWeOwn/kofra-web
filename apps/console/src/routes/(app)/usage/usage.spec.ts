@@ -79,6 +79,7 @@ describe('Billing link on Usage', () => {
 			workspace: ws.name,
 			ws,
 			workspaceReady: true,
+			canResumeSetup: false,
 			mode: ws.kind === 'live' ? 'live' : 'demo',
 			csrf: undefined,
 			countsComplete: true,

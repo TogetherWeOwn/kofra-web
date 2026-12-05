@@ -58,6 +58,38 @@ describe('live billing transport', () => {
 		});
 		await expect(getBilling(fetch)).rejects.toMatchObject({ status: 503, requestId: undefined });
 	});
+
+	it('reads Checkout status without sending its deadline through the service binding', async () => {
+		const fetch = vi.fn(async (_path: string, init?: RequestInit) => {
+			if (init?.signal)
+				throw new DOMException('Signal serialization is unavailable.', 'DataCloneError');
+			return Response.json({ capacity_status: 'paid' });
+		});
+		const deadline = new AbortController();
+		await expect(getBilling(fetch, deadline.signal)).resolves.toEqual({ capacity_status: 'paid' });
+		expect(fetch).toHaveBeenCalledExactlyOnceWith('/billing/v1/state', undefined);
+	});
+
+	it('stops waiting for Checkout status when its deadline expires during body parsing', async () => {
+		const body = Promise.withResolvers<string>();
+		const parse = vi.fn(() => body.promise);
+		const fetch = vi.fn(async () => ({ ok: true, json: parse }) as unknown as Response);
+		const deadline = new AbortController();
+		const result = expect(getBilling(fetch, deadline.signal)).rejects.toMatchObject({
+			status: 503
+		});
+		await Promise.resolve();
+		expect(parse).toHaveBeenCalledOnce();
+		deadline.abort();
+		await result;
+		body.reject(new Error('Read failed'));
+	});
+
+	it('skips the status request if its deadline has already expired', async () => {
+		const fetch = vi.fn();
+		await expect(getBilling(fetch, AbortSignal.abort())).rejects.toMatchObject({ status: 503 });
+		expect(fetch).not.toHaveBeenCalled();
+	});
 });
 
 describe('Stripe webhook forwarding', () => {

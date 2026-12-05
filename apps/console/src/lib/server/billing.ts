@@ -72,8 +72,21 @@ async function call<T>(fetch: ApiFetch, operation: string, init?: RequestInit): 
 	}
 }
 
-export const getBilling = (fetch: ApiFetch, signal?: AbortSignal) =>
-	call<BillingState>(fetch, 'state', signal ? { signal } : undefined);
+export async function getBilling(fetch: ApiFetch, signal?: AbortSignal): Promise<BillingState> {
+	if (!signal) return call<BillingState>(fetch, 'state');
+	if (signal.aborted) throw new BillingError(503);
+
+	// Workerd service bindings can reject a serialized AbortSignal. Bound the wait
+	// for this read, including JSON parsing, in the console Worker instead.
+	const deadline = Promise.withResolvers<never>();
+	const onAbort = () => deadline.reject(new BillingError(503));
+	signal.addEventListener('abort', onAbort, { once: true });
+	try {
+		return await Promise.race([call<BillingState>(fetch, 'state'), deadline.promise]);
+	} finally {
+		signal.removeEventListener('abort', onAbort);
+	}
+}
 
 export async function openBilling(
 	fetch: ApiFetch,
