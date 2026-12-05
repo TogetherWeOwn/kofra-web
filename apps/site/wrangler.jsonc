@@ -38,6 +38,6 @@
 		"head_sampling_rate": 1,
 		"redact_query_string": true,
 		"logs": { "enabled": true, "invocation_logs": false },
-		"traces": { "enabled": true }
+		"traces": { "enabled": true, "head_sampling_rate": 0.1 }
 	}
 }

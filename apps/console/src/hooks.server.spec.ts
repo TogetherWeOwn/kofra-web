@@ -18,6 +18,7 @@ const url = new URL('https://console.example.test/verify?token=synthetic-token')
 const event = {
 	url,
 	route,
+	locals: {},
 	request: new Request(url, {
 		headers: { referer: 'https://storage.example.test/object?X-Amz-Signature=synthetic-signature' }
 	})
@@ -30,6 +31,7 @@ it('logs only the route and status when the request and its error carry credenti
 		handleError({ kind: 'unknown', event, error: new Error(`${url.href} ${signedUrl}`) });
 		expect(log).toHaveBeenCalledExactlyOnceWith({
 			event: 'request_failed',
+			requestId: expect.any(String),
 			route: route.id,
 			status: 500
 		});
@@ -51,6 +53,7 @@ it('counts errors without writing the request URL or response body to Analytics 
 		expect(writeDataPoint).toHaveBeenCalledExactlyOnceWith({ blobs: [route.id], doubles: [401] });
 		expect(log).toHaveBeenCalledExactlyOnceWith({
 			msg: 'request',
+			requestId: event.locals.requestId,
 			cfRay: null,
 			route: route.id,
 			status: 401,

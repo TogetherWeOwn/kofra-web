@@ -224,12 +224,14 @@ const CREATED_TTL_MS = 10 * 60 * 1000;
 
 export interface Tenant0Options {
 	now?: () => number;
+	requestId?: string;
 }
 
 export class Tenant0Api {
 	readonly #cfg: Tenant0Config;
 	readonly #storage: StorageClient;
 	readonly #now: () => number;
+	readonly #requestId?: string;
 	// One read of each list per request: pages ask for the same lists in parallel.
 	#keys: Promise<KeySummary[]> | null = null;
 	#usage: Promise<{
@@ -242,6 +244,7 @@ export class Tenant0Api {
 		this.#cfg = cfg;
 		this.#storage = storage;
 		this.#now = options.now ?? Date.now;
+		this.#requestId = options.requestId;
 	}
 
 	get consoleKeyId(): string {
@@ -295,6 +298,8 @@ export class Tenant0Api {
 				console.log(
 					JSON.stringify({
 						event: 'tenant0-error',
+						requestId: this.#requestId ?? requestId,
+						problemId: requestId,
 						status: err instanceof StorageError ? err.status : undefined
 					})
 				);

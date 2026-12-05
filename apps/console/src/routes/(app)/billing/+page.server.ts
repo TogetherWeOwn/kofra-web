@@ -71,9 +71,9 @@ function unavailable(message: string) {
 	return fail(503, { problem: { message, hint: 'Billing opens with the first release.' } });
 }
 
-function stripeFailed(err: unknown) {
+function stripeFailed(err: unknown, requestId: string | undefined) {
 	if (!(err instanceof StripeError)) throw err;
-	console.error('billing: payment provider refused the request', err.status);
+	console.error({ event: 'payment_provider_refused', requestId, status: err.status });
 	return fail(502, {
 		problem: { message: 'The payment page could not be opened.', hint: 'Try again in a minute.' }
 	});
@@ -124,7 +124,7 @@ export const actions: Actions = {
 				)
 			).url;
 		} catch (err) {
-			return stripeFailed(err);
+			return stripeFailed(err, locals.requestId);
 		}
 		redirect(303, target, { external: ['https://checkout.stripe.com'] });
 	},
@@ -146,7 +146,7 @@ export const actions: Actions = {
 				)
 			).url;
 		} catch (err) {
-			return stripeFailed(err);
+			return stripeFailed(err, locals.requestId);
 		}
 		redirect(303, target, { external: ['https://billing.stripe.com'] });
 	}

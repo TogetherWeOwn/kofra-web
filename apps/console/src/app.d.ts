@@ -14,6 +14,7 @@ declare global {
 			cf?: { country?: string };
 		}
 		interface Locals {
+			requestId?: string;
 			/** The configured data source and sign-in (config.ts). */
 			mode: ConsoleConfig['mode'];
 			/** Live modes: the account service client, and the signed-in person. */

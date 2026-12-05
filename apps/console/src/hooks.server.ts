@@ -2,7 +2,7 @@ import { isHttpError, isRedirect } from '@sveltejs/kit';
 import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
 import { copyright } from '../../../packages/billing-policy/seller.js';
 import { withWebAnalytics } from '../../../packages/web-analytics/beacon.js';
-import { recordRequest } from '../../../packages/worker-observability/request.js';
+import { recordRequest, requestId } from '../../../packages/worker-observability/request.js';
 import { config, webAnalyticsToken, workerErrors } from '#lib/server/env.js';
 import { makeHandle } from '#lib/server/handle.js';
 
@@ -13,7 +13,8 @@ const copyrightHtml = copyright
 	.replaceAll('>', '&gt;');
 
 export const handle: Handle = async (input) => {
-	const { request, route } = input.event;
+	const { request, route, locals } = input.event;
+	locals.requestId = requestId(request);
 	const started = Date.now();
 	let status = 500;
 	const resolve: typeof input.resolve = (event, options) =>
@@ -43,5 +44,10 @@ export const handle: Handle = async (input) => {
 
 export const handleError: HandleServerError = ({ kind, event }) => {
 	if (kind === 'unknown')
-		console.error({ event: 'request_failed', route: event.route?.id, status: 500 });
+		console.error({
+			event: 'request_failed',
+			requestId: requestId(event.request),
+			route: event.route?.id,
+			status: 500
+		});
 };
