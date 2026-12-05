@@ -51,3 +51,32 @@ it('ignores an invalid kept name and skips the warning after a fresh step', asyn
 	expect(data.bucketHelp).toContain('Lowercase letters');
 	expect(data.bucketHelp).not.toContain('confirm it’s you');
 });
+
+it('explains a plan that cannot take uploads yet on the billing stage', async () => {
+	const state = {
+		capacity_status: 'paused',
+		status: 'past_due',
+		checkout: false,
+		plan: 'Standard',
+		options: []
+	};
+	const data = (await load({
+		url: new URL('https://console.example.test/start'),
+		cookies: { get: () => undefined },
+		request: new Request('https://console.example.test/start'),
+		platform: undefined,
+		depends: vi.fn(),
+		locals: {
+			mode: 'live',
+			selfServe: { on: true, webdavEndpoint: null },
+			member: { id: 'ws_1', state: 'active' },
+			workspace: { features: { billing: true } },
+			apiFetch: vi.fn(async () => Response.json({ ...state, pricing: { extra_per_gb: 0.01 } }))
+		}
+	} as unknown as Parameters<typeof load>[0])) as unknown as {
+		stage: string;
+		hold: { title: string } | null;
+	};
+	expect(data.stage).toBe('billing');
+	expect(data.hold?.title).toBe('Your payment is overdue');
+});
