@@ -1,7 +1,8 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { resolve } from '$app/paths';
 	import { bucketConnectHref, bucketHref } from '#lib/links.js';
-	import Download from '@lucide/svelte/icons/download';
+	import { Download } from '#lib/icons.js';
 	import DailyChart from '#lib/charts/DailyChart.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import UsageTile from '#lib/components/UsageTile.svelte';
@@ -57,7 +58,7 @@
 	{#if data.days}
 		<div class="ph-act">
 			<a class="btn-plain" href={resolve('/(app)/usage/export.csv')} download>
-				<Download class="icon" aria-hidden="true" />Download CSV
+				<Icon icon={Download} class="icon" />Download CSV
 			</a>
 		</div>
 	{/if}

@@ -1,9 +1,7 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import type { Snippet } from 'svelte';
-	import CircleAlert from '@lucide/svelte/icons/circle-alert';
-	import CircleCheck from '@lucide/svelte/icons/circle-check';
-	import Info from '@lucide/svelte/icons/info';
-	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+	import { CircleAlert, CircleCheck, Info, TriangleAlert } from '#lib/icons.js';
 
 	let {
 		tone = 'info',
@@ -18,14 +16,14 @@
 		children?: Snippet;
 	} = $props();
 
-	const Icon = $derived(
+	const icon = $derived(
 		{ info: Info, success: CircleCheck, warning: TriangleAlert, danger: CircleAlert }[tone]
 	);
 </script>
 
 <!-- Tone shows as an icon and a word-bearing title, never as colour alone. -->
 <div class="notice {tone}" role={live ? (tone === 'danger' ? 'alert' : 'status') : undefined}>
-	<Icon class="icon" aria-hidden="true" />
+	<Icon {icon} class="icon" />
 	<div class="body">
 		{#if title}<p class="title">{title}</p>{/if}
 		{#if children}<div class="text">{@render children()}</div>{/if}

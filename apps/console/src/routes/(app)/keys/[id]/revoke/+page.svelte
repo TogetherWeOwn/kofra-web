@@ -1,7 +1,8 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import Csrf from '#lib/components/account/Csrf.svelte';
 	import { resolve } from '$app/paths';
-	import CircleAlert from '@lucide/svelte/icons/circle-alert';
+	import { CircleAlert } from '#lib/icons.js';
 	import PlanSummary from '#lib/components/PlanSummary.svelte';
 	import ProblemNotice from '#lib/components/ProblemNotice.svelte';
 
@@ -46,7 +47,7 @@
 			</span>
 		</label>
 		{#if unconfirmed}<p class="err" id="confirm-err">
-				<CircleAlert class="icon" aria-hidden="true" />Tick the box to confirm.
+				<Icon icon={CircleAlert} class="icon" />Tick the box to confirm.
 			</p>{/if}
 	</div>
 	<div class="actions">

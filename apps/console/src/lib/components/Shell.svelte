@@ -1,12 +1,9 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { resolve } from '$app/paths';
 	import { tick, type Snippet } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
-	import BookOpen from '@lucide/svelte/icons/book-open';
-	import LogIn from '@lucide/svelte/icons/log-in';
-	import LogOut from '@lucide/svelte/icons/log-out';
-	import Menu from '@lucide/svelte/icons/menu';
-	import X from '@lucide/svelte/icons/x';
+	import { BookOpen, LogIn, LogOut, Menu, X } from '#lib/icons.js';
 	import { Logo, ThemeToggle } from '@kofra/ui';
 	import { currentEntry, DOCS_URL, LICENCES_URL, NAV, type Crumb } from '#lib/nav.js';
 	import type { WorkspaceInfo } from '#lib/server/workspace.js';
@@ -84,7 +81,7 @@
 					{#each nav as item (item.href)}
 						<li>
 							<a href={item.href} aria-current={current === item ? 'page' : undefined}>
-								<item.icon class="icon" aria-hidden="true" />{item.label}
+								<Icon icon={item.icon} class="icon" />{item.label}
 							</a>
 						</li>
 					{/each}
@@ -93,7 +90,7 @@
 		<ul class="side-foot">
 			<li>
 				<a href={DOCS_URL} rel="external">
-					<BookOpen class="icon" aria-hidden="true" />Documentation
+					<Icon icon={BookOpen} class="icon" />Documentation
 				</a>
 			</li>
 			<li><a href={LICENCES_URL} rel="external">Licences</a></li>
@@ -103,14 +100,14 @@
 						href={resolve('/(app)/account')}
 						aria-current={path === '/account' ? 'page' : undefined}
 					>
-						<LogIn class="icon" aria-hidden="true" />Account
+						<Icon icon={LogIn} class="icon" />Account
 					</a>
 				{:else if ws.features.sample}
-					<a href={resolve('/(auth)/sign-in')}><LogIn class="icon" aria-hidden="true" />Sign in</a>
+					<a href={resolve('/(auth)/sign-in')}><Icon icon={LogIn} class="icon" />Sign in</a>
 				{:else}
 					<!-- Cloudflare Access ends the session at this address on the console's own host. -->
 					<a href="/cdn-cgi/access/logout" rel="external">
-						<LogOut class="icon" aria-hidden="true" />Sign out
+						<Icon icon={LogOut} class="icon" />Sign out
 					</a>
 				{/if}
 			</li>
@@ -126,10 +123,7 @@
 				onclick={toggle}
 				bind:this={menuButton}
 			>
-				{#if open}<X class="icon" aria-hidden="true" />{:else}<Menu
-						class="icon"
-						aria-hidden="true"
-					/>{/if}
+				{#if open}<Icon icon={X} class="icon" />{:else}<Icon icon={Menu} class="icon" />{/if}
 				<span>Menu</span>
 			</button>
 			{#if crumbs.length}

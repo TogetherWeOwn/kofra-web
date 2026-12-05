@@ -11,6 +11,7 @@ export default defineConfig({
 	plugins: [
 		sveltekit({
 			compilerOptions: {
+				discloseVersion: false,
 				// Runes mode for project files; libraries keep their own mode.
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true

@@ -1,7 +1,8 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { resolve } from '$app/paths';
 	import { keyRevokeHref } from '#lib/links.js';
-	import Plus from '@lucide/svelte/icons/plus';
+	import { Plus } from '#lib/icons.js';
 	import { Button } from '@kofra/ui';
 	import CopyField from '#lib/components/CopyField.svelte';
 	import Notice from '#lib/components/Notice.svelte';
@@ -34,7 +35,7 @@
 			<Button disabled>Create access key</Button>
 		{:else}
 			<Button href={resolve('/(app)/keys/new')}>
-				<Plus aria-hidden="true" />Create access key
+				<Icon icon={Plus} />Create access key
 			</Button>
 		{/if}
 	</div>
@@ -126,7 +127,7 @@
 		<div class="empty">
 			<p>No access keys yet.</p>
 			<Button href={resolve('/(app)/keys/new')}>
-				<Plus aria-hidden="true" />Create access key
+				<Icon icon={Plus} />Create access key
 			</Button>
 		</div>
 	{/if}
