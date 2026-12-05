@@ -116,6 +116,14 @@ if (typeof document !== 'undefined') {
 	const currentProvider = document.getElementById('current-provider');
 	const savingsStatus = /** @type {HTMLElement} */ (document.getElementById('savings-status'));
 	const guide = document.getElementById('calculator-migration-guide');
+	const shortcut = /** @type {HTMLElement} */ (
+		document.getElementById('calculator-migration-shortcut')
+	);
+	const migration = /** @type {HTMLFieldSetElement} */ (
+		document.getElementById('migration-inputs')
+	);
+	const sources = /** @type {MigrationSource[]} */ (JSON.parse(migration.dataset.sources ?? '[]'));
+	const select = migration.querySelector('select');
 
 	const updateEstimate = () => {
 		for (const input of [storage, downloads]) {
@@ -144,16 +152,9 @@ if (typeof document !== 'undefined') {
 			: 'Enter storage and downloads within the ranges shown.';
 		if (savingsStatus.textContent !== summary) savingsStatus.textContent = summary;
 		if (option.dataset.guide) guide?.setAttribute('href', option.dataset.guide);
+		shortcut.hidden = !sources.some(({ id }) => id === provider);
 	};
-	usage.addEventListener('input', updateEstimate);
-	usage.disabled = false;
-	updateEstimate();
 
-	const migration = /** @type {HTMLFieldSetElement} */ (
-		document.getElementById('migration-inputs')
-	);
-	const sources = /** @type {MigrationSource[]} */ (JSON.parse(migration.dataset.sources ?? '[]'));
-	const select = migration.querySelector('select');
 	const from = /** @type {HTMLInputElement} */ (document.getElementById('source-bucket'));
 	const to = /** @type {HTMLInputElement} */ (document.getElementById('destination-bucket'));
 	const setup = /** @type {HTMLElement} */ (document.getElementById('source-setup'));
@@ -188,6 +189,16 @@ if (typeof document !== 'undefined') {
 	migration.addEventListener('input', updateCommands);
 	migration.disabled = false;
 	updateCommands();
+
+	shortcut.querySelector('button')?.addEventListener('click', () => {
+		if (!select || shortcut.hidden || !(currentProvider instanceof HTMLSelectElement)) return;
+		select.value = currentProvider.value;
+		updateCommands();
+		select.focus();
+	});
+	usage.addEventListener('input', updateEstimate);
+	usage.disabled = false;
+	updateEstimate();
 
 	for (const button of commandsRegion.querySelectorAll('button')) {
 		const code = document

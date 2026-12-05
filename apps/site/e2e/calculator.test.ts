@@ -100,6 +100,58 @@ test('updates monthly savings from the PAYG rates supplied to the browser', asyn
 	await expect(summary).toContainText('Enter storage and downloads within the ranges shown.');
 });
 
+test('carries supported comparison providers into migration commands on request', async ({
+	page
+}) => {
+	await page.goto('/calculator');
+	const provider = page.getByLabel('Current provider');
+	const source = page.getByLabel('Source provider');
+	const shortcut = page.getByRole('button', { name: 'Get migration commands' });
+	const rclone = page.locator('#command-rclone pre code');
+	const aws = page.locator('#command-aws pre code');
+
+	await page.getByLabel('Source bucket', { exact: true }).fill('example-source');
+	await page.getByLabel('Kofra bucket').fill('example-destination');
+	await provider.selectOption('b2');
+	await expect(source).toHaveValue('aws');
+	await shortcut.press('Enter');
+	await expect(source).toBeFocused();
+	await expect(source).toHaveValue('b2');
+	await expect(rclone).toContainText('rclone copy "b2:example-source" "kofra:example-destination"');
+	await expect(aws).toContainText('--profile b2');
+
+	await provider.selectOption('wasabi');
+	await shortcut.click();
+	await expect(source).toHaveValue('wasabi');
+	await expect(rclone).toContainText(
+		'rclone copy "wasabi:example-source" "kofra:example-destination"'
+	);
+	await expect(aws).toContainText('--profile wasabi');
+
+	await source.selectOption('b2');
+	await page.getByLabel('Average storage (TB)').fill('7');
+	await expect(source).toHaveValue('b2');
+	await provider.selectOption('aws');
+	await shortcut.click();
+	await expect(source).toHaveValue('aws');
+	await expect(rclone).toContainText(
+		'rclone copy "aws:example-source" "kofra:example-destination"'
+	);
+
+	for (const [value, slug] of [
+		['r2', 'cloudflare-r2'],
+		['gcs', 'google-cloud-storage']
+	] as const) {
+		await provider.selectOption(value);
+		await expect(shortcut).toBeHidden();
+		await expect(source).toHaveValue('aws');
+		await expect(page.getByRole('link', { name: 'View migration guide' })).toHaveAttribute(
+			'href',
+			`/docs/migrate/${slug}`
+		);
+	}
+});
+
 test('generates and copies commands for the selected source and buckets', async ({
 	page,
 	context
