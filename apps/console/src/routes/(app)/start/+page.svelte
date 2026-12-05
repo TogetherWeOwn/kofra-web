@@ -107,6 +107,10 @@
 	{:else}
 		<section class="card pad" aria-labelledby="bucket-h">
 			<h2 id="bucket-h">2. Create your first bucket and key</h2>
+			{#if data.resumed}<p>
+					You started with <strong>{data.bucket}</strong>. Continue to see its key and upload
+					commands.
+				</p>{/if}
 			<form method="POST" action="?/provision" aria-labelledby="bucket-h" {@attach submitOnce}>
 				<Csrf />
 				<div class="field">

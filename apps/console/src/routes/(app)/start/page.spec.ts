@@ -51,16 +51,35 @@ describe('/start upload instructions', () => {
 });
 
 describe('/start first bucket', () => {
-	it('shows the kept bucket name and the help text from the server', () => {
-		const help = 'Lowercase letters. Kofra asks you to confirm it’s you first.';
-		const html = render(Start, {
+	const render_ = (resumed: boolean, help = 'Lowercase letters.') =>
+		render(Start, {
 			props: {
-				data: { ...data, bucket: 'team-photos', bucketHelp: help } as unknown as PageProps['data'],
+				data: {
+					...data,
+					firstStored: false,
+					bucket: 'team-photos',
+					bucketHelp: help,
+					resumed
+				} as unknown as PageProps['data'],
 				form: null
 			}
 		}).body;
+
+	it('shows the kept bucket name and the help text from the server', () => {
+		const help = 'Lowercase letters. Kofra asks you to confirm it’s you first.';
+		const html = render_(false, help);
 		expect(html).toContain('value="team-photos"');
 		expect(html).toContain(help);
+	});
+
+	it('tells someone returning before their first upload which bucket they started with', () => {
+		const html = render_(true);
+		expect(html).toContain('You started with <strong>team-photos</strong>');
+		expect(html).toContain('value="team-photos"');
+	});
+
+	it('shows no resume note for a new bucket', () => {
+		expect(render_(false)).not.toContain('You started with');
 	});
 });
 
