@@ -2,6 +2,7 @@
 	// The plan, billing region and consent form that opens hosted Stripe Checkout. Shared by
 	// Billing and the self-serve /start page; the action is "?/checkout" on both.
 	import { resolve } from '$app/paths';
+	import { submitOnce } from '#lib/forms.js';
 	import Csrf from '#lib/components/account/Csrf.svelte';
 	import type { BillingState } from '#lib/server/billing.js';
 	import type { LabelledPlan } from '#lib/server/checkout.js';
@@ -34,7 +35,7 @@
 	const inclusive = $derived(live.pricing.tax_inclusive_regions.includes(region));
 </script>
 
-<form method="POST" action="?/checkout" aria-labelledby={labelledBy}>
+<form method="POST" action="?/checkout" aria-labelledby={labelledBy} {@attach submitOnce}>
 	<Csrf />
 	<label for="plan">Choose a plan</label>
 	<select

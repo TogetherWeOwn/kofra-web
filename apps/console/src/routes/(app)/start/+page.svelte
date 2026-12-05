@@ -5,6 +5,7 @@
 	import Csrf from '#lib/components/account/Csrf.svelte';
 	import CheckoutForm from '#lib/components/CheckoutForm.svelte';
 	import CheckoutReturn from '#lib/components/CheckoutReturn.svelte';
+	import { submitOnce } from '#lib/forms.js';
 	import CopyField from '#lib/components/CopyField.svelte';
 	import FirstUpload from '#lib/components/FirstUpload.svelte';
 	import Notice from '#lib/components/Notice.svelte';
@@ -60,7 +61,7 @@
 			{#if !upload}
 				<CopyField id="replay-key-id" label="Access key ID" value={replay.id} />
 			{/if}
-			<form method="POST" action="?/replace" aria-labelledby="replay-h">
+			<form method="POST" action="?/replace" aria-labelledby="replay-h" {@attach submitOnce}>
 				<Csrf />
 				<input type="hidden" name="key_id" value={replay.id} />
 				<input type="hidden" name="bucket" value={replay.bucket} />
@@ -103,7 +104,7 @@
 	{:else}
 		<section class="card pad" aria-labelledby="bucket-h">
 			<h2 id="bucket-h">2. Create your first bucket and key</h2>
-			<form method="POST" action="?/provision" aria-labelledby="bucket-h">
+			<form method="POST" action="?/provision" aria-labelledby="bucket-h" {@attach submitOnce}>
 				<Csrf />
 				<div class="field">
 					<label for="bucket">Bucket name</label>
