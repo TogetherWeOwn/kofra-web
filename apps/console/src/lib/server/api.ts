@@ -20,7 +20,7 @@ const CONSOLE_HINTS: Record<string, string> = {
 	grant_narrowing_refused: 'Create a new key with the narrower access, then revoke this one.',
 	grant_limit_reached: 'Create another key for the remaining buckets.',
 	deletion_already_requested: 'Cancel the pending request first if you want to start again.',
-	account_read_only: 'Your workspace is read-only for now. See Billing.',
+	account_read_only: 'If you need to make changes, contact the workspace owner or Kofra support.',
 	rate_limited: 'Wait a moment, then try again.',
 	service_unavailable: 'Try again in a minute.',
 	internal_error: 'Try again. If it keeps happening, contact support.'
