@@ -35,6 +35,10 @@ test('migration guides lead to account access and a scoped destination key', asy
 			'href',
 			signInHref
 		);
+		await expect(main.getByRole('link', { name: 'View pricing', exact: true })).toHaveAttribute(
+			'href',
+			'/pricing'
+		);
 
 		const response = await request.get(`${path}.md`);
 		await expect(response).toBeOK();
@@ -43,6 +47,9 @@ test('migration guides lead to account access and a scoped destination key', asy
 		expect(setup).toContain(`[Sign in](${signInHref})`);
 		expect(setup).toContain('create an empty destination bucket');
 		expect(setup).toContain('an S3 key scoped to that bucket');
+		expect(setup).toContain('**Read and write**');
+		expect(setup).toContain('A paid plan or initial payment is required before uploading.');
+		expect(setup).toContain('[View pricing](https://kofra.app/pricing)');
 	}
 });
 

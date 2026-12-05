@@ -101,9 +101,13 @@ const DESTINATION_SETUP: Block[] = [
 		type: 'ol',
 		items: [
 			`[Sign in](${SIGN_IN_URL}) to the Kofra console and create an empty destination bucket.`,
-			'Under **Access keys**, create an S3 key scoped to that bucket with permission to list, write and read objects. You’ll use the same key to copy and verify the objects.',
+			'Under **Access keys**, create an S3 key scoped to that bucket. Choose **Read and write** so you can copy and verify the objects.',
 			'Save the key ID and secret. The console shows the secret only once.'
 		]
+	},
+	{
+		type: 'p',
+		text: 'A paid plan or initial payment is required before uploading. [View pricing](/pricing).'
 	}
 ];
 

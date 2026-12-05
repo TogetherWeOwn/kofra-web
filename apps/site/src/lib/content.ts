@@ -168,7 +168,7 @@ export const FEATURES: Feature[] = [
 	{
 		icon: KeyRound,
 		title: 'Scoped access keys',
-		body: 'Planned for launch: keys that can only read, only write, or only reach one bucket.'
+		body: 'Limit each access key to the buckets it needs, with read-only or read-and-write access per bucket.'
 	},
 	{
 		icon: HardDrive,
@@ -191,7 +191,7 @@ export const SECURITY: Feature[] = [
 	{
 		icon: KeyRound,
 		title: 'Least-privilege keys',
-		body: 'Planned for launch: keys limited to one bucket, read-only or write-only, and revoked at any time.'
+		body: 'Grant read-only or read-and-write access per bucket. Revoke a key when you no longer need it.'
 	},
 	{
 		icon: Smartphone,

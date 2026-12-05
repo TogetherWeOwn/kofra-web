@@ -15,7 +15,7 @@ export const FAQ_PAGE = {
 export const SECURITY_PAGE = {
 	heading: 'Security',
 	description:
-		'How Kofra protects stored data: encryption at rest, HTTPS and checksums on upload. Scoped access keys, two-factor sign-in and audit logs are planned for launch.',
+		'How Kofra protects stored data: encryption at rest, HTTPS, checksums on upload and bucket-scoped access keys.',
 	lead: 'How Kofra protects and checks your data, and how access to it is controlled.',
 	protectionsHeading: 'Protections'
 };
