@@ -123,7 +123,10 @@ test('carries supported comparison providers into migration commands on request'
 	await provider.selectOption('wasabi');
 	await shortcut.click();
 	await expect(source).toHaveValue('wasabi');
-	await expect(rclone).toContainText('wasabi:example-source');
+	await expect(rclone).toContainText(
+		'rclone copy "wasabi:example-source" "kofra:example-destination"'
+	);
+	await expect(aws).toContainText('--profile wasabi');
 
 	await source.selectOption('b2');
 	await page.getByLabel('Average storage (TB)').fill('7');
