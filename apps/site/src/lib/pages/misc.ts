@@ -9,7 +9,8 @@ export const FAQ_PAGE = {
 	heading: 'Questions and answers',
 	description:
 		'Answers about Kofra cloud storage: S3 compatibility, supported tools, pricing, downloads, minimum storage duration and data protection.',
-	lead: 'Short answers about Kofra. For setup steps, see the documentation.'
+	lead: 'Short answers about Kofra. For setup steps, see the documentation.',
+	billingLead: 'See [Pricing](/pricing) for plan details and download allowances.'
 };
 
 export const SECURITY_PAGE = {

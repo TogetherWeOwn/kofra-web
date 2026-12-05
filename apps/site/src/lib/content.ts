@@ -294,7 +294,7 @@ export const FAQ_PRICING: FaqItem[] = [
 	},
 	{
 		q: 'Do downloads or API requests cost extra?',
-		a: `Plan details and download allowances will be published before purchases open.`
+		a: 'API requests are free. Plans include a monthly download allowance. Extra downloads are charged per GB.'
 	},
 	{
 		q: 'Is there a minimum storage duration?',

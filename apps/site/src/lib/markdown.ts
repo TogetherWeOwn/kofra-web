@@ -155,7 +155,7 @@ export function faqMarkdown(): string {
 		absolutise(FAQ_PAGE.lead, O),
 		[
 			`## General\n\n${faq(FAQ_GENERAL)}`,
-			`## Pricing and billing\n\n${faq(FAQ_PRICING)}`,
+			`## Pricing and billing\n\n${absolutise(FAQ_PAGE.billingLead, O)}\n\n${faq(FAQ_PRICING)}`,
 			`## Your data\n\n${faq(FAQ_DATA)}`
 		].join('\n\n')
 	);
