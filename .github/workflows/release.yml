@@ -103,6 +103,13 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
+      - name: Record the current production version
+        id: previous
+        if: inputs.target == 'production'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/site-release.mjs capture
       - name: Deploy the checked site artifact
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -117,6 +124,7 @@ jobs:
           KOFRA_SIGNUP_ORIGIN: ${{ vars.KOFRA_SIGNUP_ORIGIN }}
         run: node scripts/site-release.mjs deploy
       - name: Verify the site at the edge
+        timeout-minutes: 3
         env:
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
@@ -128,3 +136,17 @@ jobs:
           KOFRA_SIGNUP_LINKS: ${{ vars.KOFRA_SIGNUP_LINKS }}
           KOFRA_SIGNUP_ORIGIN: ${{ vars.KOFRA_SIGNUP_ORIGIN }}
         run: node scripts/site-release.mjs smoke
+      - name: Observe production edge health and Worker Analytics
+        if: inputs.target == 'production'
+        timeout-minutes: 5
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/site-release.mjs health
+      - name: Restore the recorded production site version
+        if: (failure() || cancelled()) && steps.previous.outcome == 'success'
+        timeout-minutes: 2
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/site-release.mjs rollback
