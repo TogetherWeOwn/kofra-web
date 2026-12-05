@@ -150,8 +150,7 @@ async function newOwner(page: Page, local: string, name = 'New Customer') {
 	// The invite for exactly this address confirms it: signed in at once, no mail.
 	await expect(page.getByLabel('Workspace name')).toHaveValue(`${name.split(' ')[0]}'s workspace`);
 	await page.getByRole('button', { name: 'Create workspace' }).click();
-	await expect(page.getByRole('heading', { name: 'Protect your account' })).toBeVisible();
-	await page.getByRole('link', { name: 'Not now' }).click();
+	await expect(page).toHaveURL('/');
 	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
 	return email;
 }

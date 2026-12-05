@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import smokePages from '../release-smoke-pages.json' with { type: 'json' };
+import { emptyDemoBuckets } from './empty-demo';
 
 const existingPassword = 'correct horse battery staple';
 const owner = 'owner@example.com';
@@ -31,7 +32,10 @@ async function token(page: Page, email: string) {
 	return encodeURIComponent(data.token);
 }
 
-test('invite, sign-up and workspace setup', async ({ page }) => {
+test('invite, sign-up and workspace setup lead directly to the first bucket', async ({
+	page,
+	baseURL
+}) => {
 	const signup = '/signup?invite=inv-e2e';
 	await page.goto(signup);
 	await axe(page);
@@ -63,16 +67,21 @@ test('invite, sign-up and workspace setup', async ({ page }) => {
 	await axe(page);
 	const cookie = (await page.context().cookies()).find((c) => c.name === '__Host-kofra_session');
 	expect(cookie).toMatchObject({ secure: true, httpOnly: true, sameSite: 'Lax', path: '/' });
+	await emptyDemoBuckets(page, baseURL!);
 	await page.getByRole('button', { name: 'Create workspace' }).click();
-	await expect(page.getByRole('heading', { name: 'Protect your account' })).toBeVisible();
+	await expect(page).toHaveURL('/');
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
 	// The release smoke signs in a new account at this same step and reads these pages.
 	for (const { path, marker } of smokePages) {
 		const response = await page.request.get(path, { maxRedirects: 0 });
 		expect(response.status(), path).toBe(200);
 		expect(await response.text(), path).toContain(marker);
 	}
-	await page.getByRole('link', { name: 'Not now' }).click();
-	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	const create = page.getByRole('form', { name: 'Create your first bucket' });
+	await create.getByLabel('Bucket name').fill('first-bucket');
+	await create.getByRole('button', { name: 'Create bucket' }).click();
+	await expect(page).toHaveURL('/buckets/first-bucket?created=1');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('first-bucket');
 });
 
 test('authenticator sign-in refuses a wrong code and accepts the fake code', async ({ page }) => {
