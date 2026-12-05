@@ -8,9 +8,10 @@ In short, for this repository:
 1. Work on a branch and open a pull request against `main`. Direct pushes and force pushes to `main` are
    blocked; pull requests are squash-merged.
 2. The PR title is a Conventional Commits header, for example `feat(console): add bucket list`.
-3. These checks must pass: `ci-ok` (workflow lint, dependency scan, lint, typecheck, unit tests, build, Playwright smoke), `gitleaks`,
-   CodeQL and `pr-standards`. Every review thread must be resolved.
-4. Install the pre-push gate below and run focused local checks. CI runs the full suites.
+3. Before merging, require `ci-ok`, `gitleaks`, CodeQL and `pr-standards` and resolve every review
+   thread. PR CI runs lint, checks affected apps and scans for new dependency advisories. Main CI
+   also runs the full dependency scan, Playwright, Lighthouse and the launch-mode builds.
+4. Install the pre-push gate below and run focused local checks that cover your change.
 5. Never commit secrets, `.env` or `.dev.vars` files, or production configuration values.
 
 ## Pre-push gate

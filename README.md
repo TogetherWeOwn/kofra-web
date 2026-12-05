@@ -36,8 +36,8 @@ A small script powers the theme switch and the savings calculator loads its own 
   no Lighthouse regression beyond the noise margin against `apps/site/lighthouse-baseline.json`
   (`apps/site/scripts/lh-ratchet.mjs`).
 - **Warnings (noisy on shared runners):** Lighthouse performance, best practices and SEO ≥ 95, LCP
-  and TBT, as medians of three runs. On pull requests Lighthouse runs only when site-affecting files
-  change (a skip counts as a pass in `ci-ok`); the job summary lists every warning and failure. See [docs/PERF-BACKLOG.md](docs/PERF-BACKLOG.md).
+  and TBT, as medians of three runs. Playwright and Lighthouse run on main, on the scheduled CI run
+  and on demand. The job summary lists every warning and failure. See [docs/PERF-BACKLOG.md](docs/PERF-BACKLOG.md).
 
 ## Early-access waitlist
 
