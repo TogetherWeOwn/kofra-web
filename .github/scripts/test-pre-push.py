@@ -129,8 +129,11 @@ def test_push():
 
         # A direct push must include the advertised old main tip even when
         # the configured PR base already contains the commit being sent.
+        # Fail the hook's fetch so it keeps the cached ref, as when offline;
+        # otherwise the refreshed base alone would catch the commit.
         run("git", "update-ref", "refs/heads/main", base, cwd=remote)
         run("git", "update-ref", "refs/remotes/origin/main", "HEAD", cwd=linked)
+        run("git", "config", "remote.origin.uploadpack", "false", cwd=linked)
         scanner.write_text("#!/bin/sh\n"
                            'for arg do range=${arg##* }; done\n'
                            'if [ "$(git rev-list --count "$range")" -gt 0 ]; then\n'
@@ -138,6 +141,7 @@ def test_push():
                            "  exit 1\n"
                            "fi\n")
         result = run("git", "push", "origin", "HEAD:refs/heads/main", cwd=linked, succeeds=False)
+        assert "could not fetch origin/main; using the cached ref" in result
         assert "fixture found outgoing changes" in result
         assert run("git", "rev-parse", "main", cwd=remote).strip() == base
 
@@ -147,6 +151,11 @@ def test_push():
         result = run("git", "push", "mirror", "HEAD:refs/heads/candidate", cwd=linked, succeeds=False)
         assert "fixture found outgoing changes" in result
         run("git", "show-ref", "--verify", "refs/heads/candidate", cwd=mirror, succeeds=False)
+
+        # With no fetchable or cached main, refuse with a clear message.
+        run("git", "update-ref", "-d", "refs/remotes/origin/main", cwd=linked)
+        result = run("git", "push", "origin", "HEAD:refs/heads/unbased", cwd=linked, succeeds=False)
+        assert "Could not compare this branch with origin/main" in result
 
 
 def test_workspace_routing():
