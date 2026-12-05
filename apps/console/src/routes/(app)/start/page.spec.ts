@@ -1,0 +1,47 @@
+import { render } from 'svelte/server';
+import { describe, expect, it, vi } from 'vitest';
+import Start from './+page.svelte';
+import type { PageProps } from './$types';
+
+vi.mock('$app/paths', () => ({ resolve: (path: string) => path.replace('/(app)', '') }));
+vi.mock('$app/state', () => ({ page: { data: { csrf: 'example-csrf' } } }));
+
+const endpoint = 'https://storage.example.test';
+const replay = { id: 'KFKEYEXAMPLE', bucket: 'example-bucket' };
+const data = {
+	stage: 'paid',
+	account: { s3_endpoint: endpoint },
+	webdav: null
+} as PageProps['data'];
+
+function renderStart(form: PageProps['form']) {
+	return render(Start, { props: { data, form } }).body;
+}
+
+describe('/start upload instructions', () => {
+	it('shows commands and a file check for an existing key without revealing a secret', () => {
+		const html = renderStart({ replay });
+		expect(html).toContain('Upload your first file to example-bucket');
+		expect(html).toContain('RCLONE_CONFIG_KOFRA_ACCESS_KEY_ID');
+		expect(html).toContain('AWS_ACCESS_KEY_ID');
+		expect(html).toContain(endpoint);
+		expect(html).toContain('Check again');
+		expect(html).toContain('action="?/replace"');
+		expect(html).not.toContain('id="key-secret"');
+		expect(html).not.toContain('Copy the secret now');
+	});
+
+	it('offers another replacement attempt while revocation is pending', () => {
+		const pending = {
+			replay,
+			bucket: replay.bucket,
+			problem: { message: 'The earlier key is still being revoked. Try again in a minute.' }
+		};
+		// The generated action type omits this failure payload. The form receives it at runtime.
+		const html = renderStart(pending as unknown as PageProps['form']);
+		expect(html).toContain('The earlier key is still being revoked');
+		expect(html).toContain('action="?/replace"');
+		expect(html).not.toContain('Check again');
+		expect(html).not.toContain('RCLONE_CONFIG_KOFRA_ACCESS_KEY_ID');
+	});
+});
