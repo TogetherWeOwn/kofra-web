@@ -10,6 +10,12 @@
 	let { data } = $props();
 	const traffic = $derived(data.ws.features.traffic);
 	const u = $derived(data.usage);
+	const storageAtLimit = $derived(
+		data.ws.kind === 'live' &&
+			data.ws.features.billing &&
+			u.storage_limit_bytes !== null &&
+			u.stored_bytes >= u.storage_limit_bytes
+	);
 	const dl = $derived(u.downloads);
 	const days = $derived(data.days ?? []);
 	const stored = $derived(
@@ -62,6 +68,15 @@
 		<p>
 			Stored amounts are being recounted after an update and may be lower than the real figures for
 			a while.
+		</p>
+	</Notice>
+{/if}
+
+{#if storageAtLimit}
+	<Notice tone="warning" title="Storage limit reached">
+		<p>
+			Review your current plan and available storage options in
+			<a href={resolve('/(app)/billing')}>Billing</a>.
 		</p>
 	</Notice>
 {/if}
