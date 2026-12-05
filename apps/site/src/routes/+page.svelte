@@ -3,8 +3,18 @@
 	import { Button, FAQ, FeatureGrid, Link, ToolBadges } from '@kofra/ui';
 	import ConsoleShot from '#lib/components/ConsoleShot.svelte';
 	import ToolExamples from '#lib/components/ToolExamples.svelte';
-	import { FAQ_HOME, FEATURES, PRIMARY_CTA, SECURITY, TOOLS } from '#lib/content.js';
+	import {
+		FAQ_HOME,
+		FEATURES,
+		HOME_HERO_ACTIONS,
+		PRICING_CTA,
+		PRIMARY_CTA,
+		SECURITY,
+		TOOLS
+	} from '#lib/content.js';
 	import { HOME } from '#lib/pages/home.js';
+
+	const [primaryAction, secondaryAction] = HOME_HERO_ACTIONS;
 </script>
 
 <section class="hero">
@@ -14,8 +24,10 @@
 			<h1>{HOME.hero.heading}</h1>
 			<p class="lead">{HOME.hero.lead}</p>
 			<div class="cta-row">
-				<Button href={PRIMARY_CTA.href} size="lg">{PRIMARY_CTA.label}</Button>
-				<Button href="/pricing" variant="secondary" size="lg">View pricing</Button>
+				<Button href={primaryAction.href} size="lg">{primaryAction.label}</Button>
+				<Button href={secondaryAction.href} variant="secondary" size="lg">
+					{secondaryAction.label}
+				</Button>
 			</div>
 			<ul class="proof">
 				{#each HOME.hero.proof as line (line)}
@@ -72,7 +84,7 @@
 			<p>{HOME.pricing.lead}</p>
 		</div>
 		<p class="after" data-twin-skip>
-			<Link href="/pricing" variant="arrow">{HOME.pricing.more}</Link>
+			<Link href={PRICING_CTA.href} variant="arrow">{PRICING_CTA.label}</Link>
 		</p>
 	</div>
 </section>

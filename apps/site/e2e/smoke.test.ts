@@ -11,6 +11,40 @@ test('home page renders and is not indexable', async ({ page }) => {
 	await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
 });
 
+test('homepage leads to pricing until signup opens', async ({ page, request }) => {
+	const signupOpen = process.env.KOFRA_SIGNUP_OPEN === 'true';
+	const pricing = { label: 'View pricing', href: '/pricing' };
+	const account = signupOpen
+		? { label: 'Create account', href: 'https://console.kofra.app/signup' }
+		: { label: 'Get early access', href: '/early-access' };
+	const actions = signupOpen ? [account, pricing] : [pricing, account];
+	await page.goto('/');
+	const links = page.locator('.hero .cta-row').getByRole('link');
+	await expect(links).toHaveText(actions.map(({ label }) => label));
+	for (const [index, { href }] of actions.entries()) {
+		await expect(links.nth(index)).toHaveAttribute('href', href);
+	}
+	await expect(page.getByText('Plan prices will be announced before purchases open.')).toHaveCount(
+		0
+	);
+
+	const twin = await request.get('/index.md');
+	const negotiated = await request.get('/', { headers: { Accept: 'text/markdown' } });
+	await expect(twin).toBeOK();
+	await expect(negotiated).toBeOK();
+	const markdown = await twin.text();
+	expect(await negotiated.text()).toBe(markdown);
+	expect(markdown).toContain(
+		actions
+			.map(({ label, href }) => `[${label}](${new URL(href, 'https://kofra.app')})`)
+			.join(' · ')
+	);
+	expect(markdown).not.toContain('Plan prices will be announced before purchases open.');
+
+	await links.filter({ hasText: 'View pricing' }).click();
+	await expect(page).toHaveURL('/pricing');
+});
+
 test('the site footer links to the operator and support contact', async ({ page }) => {
 	await page.goto('/');
 	const footer = page.getByRole('contentinfo');

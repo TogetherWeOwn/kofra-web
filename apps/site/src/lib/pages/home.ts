@@ -30,8 +30,7 @@ export const HOME = {
 	},
 	pricing: {
 		heading: 'Simple, predictable pricing',
-		lead: 'Plan prices will be announced before purchases open.',
-		more: 'Compare plans in detail'
+		lead: 'See how pay-as-you-go billing works and compare prepaid capacity options.'
 	},
 	security: {
 		heading: 'Security and data integrity',

@@ -9,6 +9,7 @@ import {
 	FAQ_PRICING,
 	FEATURES,
 	FOUNDING_BLOCKS,
+	HOME_HERO_ACTIONS,
 	PRIMARY_CTA,
 	SECURITY,
 	SWITCH_TO_KOFRA,
@@ -57,12 +58,15 @@ export const prose = (heading: string, lead: string | undefined, blocks: Block[]
 
 export function homeMarkdown(): string {
 	const h = HOME;
+	const actions = HOME_HERO_ACTIONS.map(({ label, href }) => `[${label}](${link(href)})`).join(
+		' · '
+	);
 	return doc(
 		h.hero.heading,
 		h.hero.lead,
 		[
 			h.hero.proof.map((p) => `- ${p}`).join('\n'),
-			`${h.hero.fine ? `_${h.hero.fine}_ ` : ''}[${PRIMARY_CTA.label}](${link(PRIMARY_CTA.href)}) · [Pricing](${O}/pricing)`,
+			`${h.hero.fine ? `_${h.hero.fine}_ ` : ''}${actions}`,
 			`## Works with\n\n${TOOLS.map((t) => `- ${t.name}${t.note ? ` (${t.note})` : ''}`).join('\n')}`,
 			`## ${h.features.heading}\n\n${h.features.lead}\n\n${FEATURES.map((f) => `- **${f.title}:** ${f.body}`).join('\n')}`,
 			`## ${h.s3.heading}\n\n${h.s3.lead}\n\n${h.s3.facts.map(([k, v]) => `- **${k}:** ${v}`).join('\n')}\n\n` +
