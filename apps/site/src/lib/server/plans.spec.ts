@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { httpsOrigin, loadPriceList, parsePriceList, PLANS_URL, resetPriceCache } from './plans.js';
+import {
+	COLD_WAIT_MS,
+	httpsOrigin,
+	loadPriceList,
+	parsePriceList,
+	PLANS_URL,
+	resetPriceCache
+} from './plans.js';
 
 const plan = {
 	id: 'storage',
@@ -121,6 +128,60 @@ describe('loadPriceList', () => {
 		store.delete(`${edge.key}.off`);
 		store.delete(edge.key);
 		expect(await loadPriceList(s, { now: 2_000, edge })).toEqual(list);
+	});
+
+	it('falls back within the budget when the off-marker lookup stalls, even with fresh prices', async () => {
+		const { cache, edge } = edgeCache();
+		await loadPriceList(service(list), { now: 0, edge });
+		const marker = Promise.withResolvers<undefined>();
+		cache.match.mockReturnValueOnce(marker.promise);
+		const s = service(list);
+		const result = vi.fn();
+		vi.useFakeTimers();
+		const loading = loadPriceList(s, { now: 1_000, edge }).then(result);
+		try {
+			await vi.advanceTimersByTimeAsync(COLD_WAIT_MS);
+			expect(result).toHaveBeenCalledExactlyOnceWith(null);
+			expect(cache.match).toHaveBeenLastCalledWith(`${edge.key}.off`);
+			expect(s.fetch).not.toHaveBeenCalled();
+
+			// A later request that clears the marker check can still use the stale fallback.
+			const unavailable = service(null, { status: 503 });
+			expect(await loadPriceList(unavailable, { now: 301_000, edge })).toEqual(list);
+			expect(unavailable.fetch).toHaveBeenCalledOnce();
+		} finally {
+			marker.resolve(undefined);
+			await loading;
+			vi.useRealTimers();
+		}
+	});
+
+	it('shares one response budget between the off-marker lookup and the refresh', async () => {
+		const { cache, edge } = edgeCache();
+		const marker = Promise.withResolvers<undefined>();
+		const response = Promise.withResolvers<Response>();
+		cache.match.mockReturnValueOnce(marker.promise);
+		const s = { fetch: vi.fn(() => response.promise) };
+		const waitUntil = vi.fn();
+		const result = vi.fn();
+		vi.useFakeTimers();
+		const loading = loadPriceList(s, { now: 0, edge, waitUntil }).then(result);
+		try {
+			await vi.advanceTimersByTimeAsync(COLD_WAIT_MS - 50);
+			marker.resolve(undefined);
+			await vi.advanceTimersByTimeAsync(50);
+			expect(s.fetch).toHaveBeenCalledOnce();
+			expect(result).toHaveBeenCalledExactlyOnceWith(null);
+			expect(waitUntil).toHaveBeenCalledOnce();
+			response.resolve(new Response(JSON.stringify(list)));
+			expect(await waitUntil.mock.calls[0]![0]).toEqual(list);
+			expect(await loadPriceList(s, { now: 1, edge })).toEqual(list);
+		} finally {
+			marker.resolve(undefined);
+			response.resolve(new Response(JSON.stringify(list)));
+			await loading;
+			vi.useRealTimers();
+		}
 	});
 
 	it('keeps the original fetch time when the shared copy fills an isolate', async () => {

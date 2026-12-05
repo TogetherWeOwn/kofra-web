@@ -31,7 +31,7 @@ export interface PlansService {
 export const PLANS_URL = 'https://api.kofra.app/public/v1/plans';
 /** Longest a background refresh may take. */
 const TIMEOUT_MS = 1500;
-/** Longest a page waits for a price list it has none of (the rest finishes in the background). */
+/** Total response budget for the shared off-marker check and catalogue refresh. */
 export const COLD_WAIT_MS = 300;
 /** A list is used as is for five minutes, then served once more while a refresh runs. */
 const FRESH_MS = 5 * 60 * 1000;
@@ -246,11 +246,11 @@ async function refresh(service: PlansService, o: LoadOptions, now: number): Prom
 
 /**
  * The live price list, or null when the service is missing, switched off, slow, failing or
- * malformed. The page never waits long: a fresh list (under five minutes) is used at once.
- * Otherwise the page waits at most COLD_WAIT_MS for a refresh; if that is late or fails, a
- * list up to an hour old is still used, and the refresh finishes in the background for the
- * next visitor. A 404 (self-serve off) clears every copy at once, so this and later pages
- * show no prices. Failures are never cached.
+ * malformed. Checking the shared off marker and refreshing the list share COLD_WAIT_MS.
+ * If the marker check is late, show no prices. Once it clears, use a fresh list (under five
+ * minutes) at once, or wait for a refresh. If the refresh fails or runs out of time, use a
+ * list up to an hour old and let any pending refresh finish in the background. A 404
+ * (self-serve off) clears cached copies. Failures are never cached.
  */
 export async function loadPriceList(
 	service: PlansService | undefined,
@@ -258,25 +258,35 @@ export async function loadPriceList(
 ): Promise<PriceList | null> {
 	if (!service) return null;
 	const now = o.now ?? Date.now();
-	// Another isolate here saw the price list switched off: no copy is served for now.
-	if (o.edge && (await o.edge.cache.match(offKey(o.edge.key)).catch(() => undefined))) {
-		cached = null;
-		return null;
-	}
-	if (cached && now - cached.at < FRESH_MS) return cached.list;
-	const running = (inflight ??= refresh(service, o, now).finally(() => {
-		inflight = null;
-	}));
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const late = new Promise<'late'>((resolve) => {
 		timer = setTimeout(() => resolve('late'), o.coldWaitMs ?? COLD_WAIT_MS);
 	});
-	const first = await Promise.race([running, late]);
-	clearTimeout(timer);
-	if (first === 'late') o.waitUntil?.(running);
-	if (first === 'off') return null;
-	if (first !== 'late' && first !== null) return first;
-	return cached && now - cached.at < STALE_MS ? cached.list : null;
+	try {
+		if (o.edge) {
+			const off = await Promise.race([
+				o.edge.cache.match(offKey(o.edge.key)).catch(() => undefined),
+				late
+			]);
+			// Without a timely check, a cached list might still advertise a switched-off catalogue.
+			if (off === 'late') return null;
+			if (off) {
+				cached = null;
+				return null;
+			}
+		}
+		if (cached && now - cached.at < FRESH_MS) return cached.list;
+		const running = (inflight ??= refresh(service, o, now).finally(() => {
+			inflight = null;
+		}));
+		const first = await Promise.race([running, late]);
+		if (first === 'late') o.waitUntil?.(running);
+		if (first === 'off') return null;
+		if (first !== 'late' && first !== null) return first;
+		return cached && now - cached.at < STALE_MS ? cached.list : null;
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 /** `value` if it is exactly an https origin (no path, query or credentials), else null. */
