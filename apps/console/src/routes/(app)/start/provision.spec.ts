@@ -27,7 +27,12 @@ function event(
 	fields: Record<string, string>,
 	o: {
 		secret?: string | null;
-		listed?: { id: string; grants: { bucket: string; access: string }[] }[];
+		listed?: {
+			id: string;
+			name?: string;
+			created_at?: string;
+			grants: { bucket: string; access: string }[];
+		}[];
 		revokeError?: unknown;
 	} = {}
 ) {
@@ -137,6 +142,25 @@ describe('/start provision', () => {
 		const { revoke, event: e } = event({ bucket: 'files-ab12cd' }, { secret: null });
 		const result = (await provision(e)) as Result;
 		expect(result).toEqual({ replay: { id: 'KFKEY000000002', bucket: 'files-ab12cd' } });
+		expect(revoke).not.toHaveBeenCalled();
+	});
+
+	it('offers the live key when the replayed one was replaced and revoked', async () => {
+		const first = (id: string, created_at: string, bucket = 'files-ab12cd') => ({
+			id,
+			name: 'First upload',
+			created_at,
+			grants: [{ bucket, access: 'read_write' }]
+		});
+		const listed = [
+			first('KFKEY000000003', '2026-12-02T10:00:00Z'),
+			first('KFKEY000000004', '2026-12-03T10:00:00.5Z'),
+			first('KFKEY000000005', '2026-12-04T10:00:00Z', 'other-bucket'),
+			first('KFKEY000000006', '2026-12-03T10:00:00Z')
+		];
+		const { revoke, event: e } = event({ bucket: 'files-ab12cd' }, { secret: null, listed });
+		const result = (await provision(e)) as Result;
+		expect(result).toEqual({ replay: { id: 'KFKEY000000004', bucket: 'files-ab12cd' } });
 		expect(revoke).not.toHaveBeenCalled();
 	});
 });

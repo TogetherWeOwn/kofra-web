@@ -85,9 +85,21 @@ export const load: PageServerLoad = async ({
 						: ('waiting' as const);
 	// Once paid, each load checks for the first file (this is also "Check again" without
 	// JavaScript), so a finished path shows its result instead of offering another key.
-	const firstStored =
-		stage === 'paid' ? await firstPutStored(locals.apiFetch!).catch(() => null) : null;
-	const kept = url.searchParams.get('bucket');
+	const [firstStored, started] =
+		stage === 'paid'
+			? await Promise.all([
+					firstPutStored(locals.apiFetch!).catch(() => null),
+					newestFirstKey(locals).then(
+						(k) => k?.bucket ?? null,
+						() => null
+					)
+				])
+			: [null, null];
+	// A name carried back from the identity check is what the person just typed, so it wins over
+	// the bucket of an earlier start. Neither: the suggested name.
+	const typed = url.searchParams.get('bucket');
+	const kept = typed && BUCKET_NAME.test(typed) ? typed : null;
+	const bucket = kept ?? started ?? (await firstBucketName(locals.member.id));
 	return {
 		stage,
 		hold: stage === 'billing' ? planHold(live) : null,
@@ -99,7 +111,9 @@ export const load: PageServerLoad = async ({
 		extraDownloadPrice: dollars.format(live.pricing.extra_per_gb),
 		preferredPlan: asked ?? retry?.plan ?? chosenPlan(cookies) ?? live.preferred_plan,
 		region: retry?.region ?? taxRegion(country),
-		bucket: kept && BUCKET_NAME.test(kept) ? kept : await firstBucketName(locals.member.id),
+		bucket,
+		// The page says so only when the bucket shown is the one an earlier start made.
+		resumed: started !== null && bucket === started,
 		// Server-side text keeps it out of the client bundle. When creating the key will ask for
 		// the password again, the help says so before the click.
 		bucketHelp: `Lowercase letters, digits and hyphens. The key can read and write this bucket only.${
@@ -165,11 +179,17 @@ export const actions: Actions = {
 				return actionFailed(err, { bucket });
 			}
 		}
+		let result;
 		try {
-			return await firstKey(locals, bucket, firstUploadKey(locals.member!.id, bucket));
+			result = await firstKey(locals, bucket, firstUploadKey(locals.member!.id, bucket));
 		} catch (err) {
 			return actionFailed(err, { bucket });
 		}
+		if (!result.replay) return result;
+		// A replay names the bucket's original key, which a later "Replace" may have revoked.
+		// Offer the live first-upload key for this bucket instead, so "Replace" still works.
+		const live = await newestFirstKey(locals, bucket).catch(() => null);
+		return live ? { replay: { id: live.id, bucket } } : result;
 	},
 	replace: async ({ locals, request }) => {
 		open(locals);
@@ -227,6 +247,27 @@ export const actions: Actions = {
 	}
 };
 
+const FIRST_KEY = 'First upload';
+
+/**
+ * The newest live first-upload key (one read-write grant), on `bucket` if given. /start offers
+ * its bucket again to someone who left before the first file arrived, so continuing reuses that
+ * bucket and key rather than creating a second pair. One page of keys is enough: a new
+ * workspace has a handful.
+ */
+async function newestFirstKey(locals: App.Locals, bucket?: string) {
+	const { data } = await locals.api.keys.list({ limit: 200 });
+	let newest: { id: string; bucket: string; at: number } | null = null;
+	for (const key of data) {
+		const [grant, ...more] = key.grants;
+		if (key.name !== FIRST_KEY || !grant || more.length || grant.access !== 'read_write') continue;
+		if (!BUCKET_NAME.test(grant.bucket) || (bucket && grant.bucket !== bucket)) continue;
+		const at = Date.parse(key.created_at);
+		if (!newest || at > newest.at) newest = { id: key.id, bucket: grant.bucket, at };
+	}
+	return newest;
+}
+
 /**
  * Creates the bucket's first-upload key under `idempotencyKey`, so a retried request replays
  * its earlier answer instead of making another key. The secret exists outside the API only in
@@ -236,7 +277,7 @@ export const actions: Actions = {
  */
 async function firstKey(locals: App.Locals, bucket: string, idempotencyKey: string) {
 	const key = await locals.api.keys.create(
-		{ body: { name: 'First upload', grants: [{ bucket, access: 'read_write' }] } },
+		{ body: { name: FIRST_KEY, grants: [{ bucket, access: 'read_write' }] } },
 		{ idempotencyKey }
 	);
 	if (!key.secret_access_key) return { replay: { id: key.id, bucket }, created: undefined };

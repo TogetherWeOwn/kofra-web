@@ -16,12 +16,17 @@ it('returns members without billing access to their workspace', async () => {
 	expect(apiFetch).not.toHaveBeenCalled();
 });
 
-function paidLoad(search: string, stepAt: string) {
+/** A paid workspace with no first file yet; `keys` are its access keys (or an error reading them). */
+function paidLoad(search: string, stepAt: string, keys: unknown[] | Error = []) {
 	const state = { capacity_status: 'paid', options: [], pricing: { extra_per_gb: 0.01 } };
 	const apiFetch = vi.fn(async (input: RequestInfo | URL) =>
 		Response.json(String(input).includes('first-put') ? { stored: false } : state)
 	);
-	return load({
+	const list = vi.fn(async () => {
+		if (keys instanceof Error) throw keys;
+		return { data: keys, next_cursor: null };
+	});
+	const result = load({
 		url: new URL(`https://console.example.test/start${search}`),
 		cookies: { get: () => undefined },
 		request: new Request('https://console.example.test/start'),
@@ -33,20 +38,35 @@ function paidLoad(search: string, stepAt: string) {
 			me: { user: { totp: false, passkeys: 0 }, session: { step_at: stepAt, level: 1 } },
 			member: { id: 'ws_1', state: 'active' },
 			workspace: { features: { billing: true } },
-			apiFetch
+			apiFetch,
+			api: { keys: { list } }
 		}
-	} as unknown as Parameters<typeof load>[0]) as Promise<{ bucket: string; bucketHelp: string }>;
+	} as unknown as Parameters<typeof load>[0]) as Promise<{
+		bucket: string;
+		bucketHelp: string;
+		resumed: boolean;
+	}>;
+	return { list, result };
 }
+
+const fresh = () => new Date().toISOString();
+const key = (name: string, created_at: string, ...grants: [string, string][]) => ({
+	id: `KFKEY${created_at.slice(0, 4)}`,
+	name,
+	created_at,
+	last_used_at: null,
+	grants: grants.map(([bucket, access]) => ({ bucket, access }))
+});
 
 it('keeps the bucket name from the identity check and warns before a stale step', async () => {
 	const stale = new Date(Date.now() - 11 * 60_000).toISOString();
-	const data = await paidLoad('?bucket=team-photos', stale);
+	const data = await paidLoad('?bucket=team-photos', stale).result;
 	expect(data.bucket).toBe('team-photos');
 	expect(data.bucketHelp).toContain('confirm it’s you before it creates the key');
 });
 
 it('ignores an invalid kept name and skips the warning after a fresh step', async () => {
-	const data = await paidLoad('?bucket=Not_Valid', new Date().toISOString());
+	const data = await paidLoad('?bucket=Not_Valid', fresh()).result;
 	expect(data.bucket).toMatch(/^files-[0-9a-z]{6}$/);
 	expect(data.bucketHelp).toContain('Lowercase letters');
 	expect(data.bucketHelp).not.toContain('confirm it’s you');
@@ -84,4 +104,39 @@ describe('billing stage hold', () => {
 		expect(data.stage).toBe('billing');
 		expect(data.hold?.title).toBe(title);
 	});
+});
+
+it('offers the bucket of the newest first-upload key to someone who left before uploading', async () => {
+	const { list, result } = paidLoad('', fresh(), [
+		key('First upload', '2026-12-01T10:00:00Z', ['old-photos', 'read_write']),
+		key('First upload', '2026-12-02T10:00:00Z', ['team-photos', 'read_write']),
+		key('Backups', '2026-12-03T10:00:00Z', ['backups', 'read_write']),
+		key('First upload', '2026-12-04T10:00:00Z', ['a-bucket', 'read'])
+	]);
+	expect(await result).toMatchObject({ bucket: 'team-photos', resumed: true });
+	expect(list).toHaveBeenCalledWith({ limit: 200 });
+});
+
+it('prefers a valid name carried back from the identity check to the started bucket', async () => {
+	const started = [key('First upload', '2026-12-02T10:00:00Z', ['team-photos', 'read_write'])];
+	const typed = await paidLoad('?bucket=holiday-photos', fresh(), started).result;
+	expect(typed).toMatchObject({ bucket: 'holiday-photos', resumed: false });
+	const same = await paidLoad('?bucket=team-photos', fresh(), started).result;
+	expect(same).toMatchObject({ bucket: 'team-photos', resumed: true });
+	const invalid = await paidLoad('?bucket=Not_Valid', fresh(), started).result;
+	expect(invalid).toMatchObject({ bucket: 'team-photos', resumed: true });
+});
+
+it('suggests a new bucket name when no first-upload key exists or the keys cannot be read', async () => {
+	const multi = key(
+		'First upload',
+		'2026-12-02T10:00:00Z',
+		['a1b', 'read_write'],
+		['c2d', 'read_write']
+	);
+	for (const keys of [[], [multi], new Error('unavailable')]) {
+		const data = await paidLoad('', fresh(), keys).result;
+		expect(data.bucket).toMatch(/^files-[0-9a-z]{6}$/);
+		expect(data.resumed).toBe(false);
+	}
 });
