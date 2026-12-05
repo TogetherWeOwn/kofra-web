@@ -10,6 +10,42 @@ test('calculator results and pricing lead to the migration hub', async ({ page }
 	}
 });
 
+test('migration guides lead to account access and a scoped destination key', async ({
+	page,
+	request
+}) => {
+	const signupOpen = process.env.KOFRA_SIGNUP_OPEN === 'true';
+	const accountLabel = signupOpen ? 'Create account' : 'Get early access';
+	const accountHref = signupOpen ? 'https://console.kofra.app/signup' : '/early-access';
+	const signInHref = 'https://console.kofra.app/sign-in';
+
+	for (const [path, heading] of [
+		['/docs/migrate', 'Prepare your Kofra destination'],
+		['/docs/migrate/aws-s3', 'Create a Kofra access key'],
+		['/docs/migrate/google-cloud-storage', 'Create a Kofra access key']
+	]) {
+		await page.goto(path);
+		const main = page.getByRole('main');
+		await expect(main.getByRole('heading', { name: heading, level: 2 })).toBeVisible();
+		await expect(main.getByRole('link', { name: accountLabel, exact: true })).toHaveAttribute(
+			'href',
+			accountHref
+		);
+		await expect(main.getByRole('link', { name: 'Sign in', exact: true })).toHaveAttribute(
+			'href',
+			signInHref
+		);
+
+		const response = await request.get(`${path}.md`);
+		await expect(response).toBeOK();
+		const setup = (await response.text()).split(`## ${heading}\n`)[1]?.split('\n## ')[0];
+		expect(setup).toContain(`[${accountLabel}](${new URL(accountHref, 'https://kofra.app')})`);
+		expect(setup).toContain(`[Sign in](${signInHref})`);
+		expect(setup).toContain('create an empty destination bucket');
+		expect(setup).toContain('an S3 key scoped to that bucket');
+	}
+});
+
 test('generates and copies provider config and prefix-scoped commands', async ({
 	page,
 	context

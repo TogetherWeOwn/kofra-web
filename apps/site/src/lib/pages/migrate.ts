@@ -1,5 +1,5 @@
 import type { Block } from '#lib/blocks.js';
-import { ENDPOINT, PROFILE, REGION, SWITCH_TO_KOFRA } from '#lib/content.js';
+import { ENDPOINT, PRIMARY_CTA, PROFILE, REGION, SWITCH_TO_KOFRA } from '#lib/content.js';
 import {
 	AWS_CLI_MIN_VERSION,
 	KOFRA_REMOTE,
@@ -9,7 +9,7 @@ import {
 } from '#lib/migration.js';
 import { EARLY_NOTE } from '#lib/pages/docs.js';
 import { kofraRcloneConfig } from '#lib/pages/rclone.js';
-import { CONSOLE_ORIGIN } from '#lib/site.js';
+import { SIGN_IN_URL } from '#lib/site.js';
 
 const SOURCE_KEYS =
 	'env_auth = false\naccess_key_id = YOUR_SOURCE_KEY_ID\nsecret_access_key = YOUR_SOURCE_SECRET';
@@ -92,6 +92,21 @@ export function migrationConfig(source: MigrationProvider) {
 
 export { KOFRA_CONFIG };
 
+const DESTINATION_SETUP: Block[] = [
+	{
+		type: 'p',
+		text: `New to Kofra? [${PRIMARY_CTA.label}](${PRIMARY_CTA.href}).`
+	},
+	{
+		type: 'ol',
+		items: [
+			`[Sign in](${SIGN_IN_URL}) to the Kofra console and create an empty destination bucket.`,
+			'Under **Access keys**, create an S3 key scoped to that bucket with permission to list, write and read objects. You’ll use the same key to copy and verify the objects.',
+			'Save the key ID and secret. The console shows the secret only once.'
+		]
+	}
+];
+
 export const MIGRATION_BLOCKS: Block[] = [
 	...EARLY_NOTE,
 	{ type: 'h2', text: 'Choose your source', id: 'providers' },
@@ -99,11 +114,13 @@ export const MIGRATION_BLOCKS: Block[] = [
 		type: 'ul',
 		items: MIGRATION_PROVIDERS.map(({ name, slug }) => `[${name}](${migrationPath(slug)})`)
 	},
+	{ type: 'h2', text: 'Prepare your Kofra destination', id: 'destination' },
+	...DESTINATION_SETUP,
 	{ type: 'h2', text: 'Plan the move' },
 	{
 		type: 'ol',
 		items: [
-			'Create an empty bucket and an S3 access key in Kofra. Copy a small prefix first to test the setup.',
+			'Copy a small prefix first to test the setup.',
 			'Copy the current objects, then verify them with `rclone check`. Review source download and request charges before the transfer.',
 			'Catch up on writes, switch your application to the Kofra endpoint and keep the source available during the rollback window.'
 		]
@@ -127,14 +144,7 @@ export function migrationGuide(provider: MigrationProvider) {
 	const blocks: Block[] = [
 		...EARLY_NOTE,
 		{ type: 'h2', text: 'Create a Kofra access key' },
-		{
-			type: 'ol',
-			items: [
-				`Sign in to the [Kofra console](${CONSOLE_ORIGIN}) and create an empty destination bucket.`,
-				'Under **Access keys**, create an S3 key with access to list, write and read objects in the destination bucket.',
-				'Save the key ID and secret. The console shows the secret only once.'
-			]
-		},
+		...DESTINATION_SETUP,
 		{ type: 'h2', text: 'Configure rclone' },
 		{ type: 'p', text: provider.setup },
 		{
