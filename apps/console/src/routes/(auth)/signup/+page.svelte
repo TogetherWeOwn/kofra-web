@@ -1,13 +1,19 @@
 <script lang="ts">
 	import { Button } from '@kofra/ui';
+	import { onMount } from 'svelte';
 	import ActionForm from '#lib/components/account/ActionForm.svelte';
 	import Csrf from '#lib/components/account/Csrf.svelte';
 	import Field from '#lib/components/account/Field.svelte';
 	import ProblemNotice from '#lib/components/ProblemNotice.svelte';
 
 	let { data, form } = $props();
+	let formReady = $state(false);
 	let challengePending = $state(false);
 	const TURNSTILE_SCRIPT = 'https://challenges.cloudflare.com/turnstile/v0/api.js';
+
+	onMount(() => {
+		formReady = true;
+	});
 </script>
 
 <svelte:head>
@@ -79,7 +85,10 @@
 				{#if challengePending}<p class="help">Complete the security check and try again.</p>{/if}
 			</div>
 		</div>
-		<div class="actions"><Button type="submit">Create account</Button></div>
+		<div class="actions">
+			<!-- Before hydration, even Enter in a field must wait for the submit guard. -->
+			<Button type="submit" disabled={!formReady}>Create account</Button>
+		</div>
 	</form>
 {:else}
 	<p>Kofra is invite-only for now. Ask the person who invited you for a new link.</p>
