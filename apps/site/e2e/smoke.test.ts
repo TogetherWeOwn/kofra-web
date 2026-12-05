@@ -25,6 +25,37 @@ test('the site footer links to the operator and support contact', async ({ page 
 	);
 });
 
+test('S3 errors link to safe support instructions in HTML and Markdown', async ({
+	page,
+	request
+}) => {
+	await page.goto('/docs/s3-compatibility#errors');
+	const main = page.getByRole('main');
+	await main.getByRole('link', { name: 'S3 request reference' }).click();
+	await expect(page).toHaveURL('/support#s3-request-reference');
+	await expect(main.locator('#s3-request-reference')).toBeVisible();
+	await expect(main).toContainText('x-amz-request-id');
+	await expect(main).toContainText('Never share credentials');
+	await main.getByRole('link', { name: 'S3 connection settings' }).click();
+	await expect(page).toHaveURL('/docs#settings');
+	await expect(main.locator('#settings')).toBeVisible();
+
+	const errors = await request.get('/docs/s3-compatibility.md');
+	await expect(errors).toBeOK();
+	expect(await errors.text()).toContain(
+		'[S3 request reference](https://kofra.app/support#s3-request-reference)'
+	);
+	const support = await request.get('/support.md');
+	const negotiated = await request.get('/support', { headers: { Accept: 'text/markdown' } });
+	await expect(support).toBeOK();
+	await expect(negotiated).toBeOK();
+	const markdown = await support.text();
+	expect(await negotiated.text()).toBe(markdown);
+	expect(markdown).toContain('[S3 connection settings](https://kofra.app/docs#settings)');
+	expect(markdown).toContain('`x-amz-request-id`');
+	expect(markdown).toContain('Never share credentials');
+});
+
 test('the site footer links to the Built on Kofra benchmarks', async ({ page }) => {
 	await page.goto('/');
 	const link = page.getByRole('contentinfo').getByRole('link', { name: 'Benchmarks' });
