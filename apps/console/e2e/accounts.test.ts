@@ -84,6 +84,24 @@ test('invite, sign-up and workspace setup lead directly to the first bucket', as
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('first-bucket');
 });
 
+test('access keys guide signed-in customers to their first S3 upload', async ({ page }) => {
+	await login(page, owner);
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	const response = await page.goto('/keys');
+	expect(response?.status()).toBe(200);
+	const connection = page.getByRole('region', { name: 'Connection details' });
+	await expect(connection.getByText('write access', { exact: false })).toBeVisible();
+	await expect(connection.getByText('path-style addressing', { exact: false })).toBeVisible();
+	await expect(connection.getByRole('link', { name: 'AWS CLI setup' })).toHaveAttribute(
+		'href',
+		'https://kofra.app/docs/aws-cli#profile'
+	);
+	await expect(connection.getByRole('link', { name: 'rclone setup' })).toHaveAttribute(
+		'href',
+		'https://kofra.app/docs/rclone#remote'
+	);
+});
+
 test('authenticator sign-in refuses a wrong code and accepts the fake code', async ({ page }) => {
 	await page.goto('/sign-in');
 	await axe(page);

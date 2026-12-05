@@ -7,6 +7,7 @@
 	import Notice from '#lib/components/Notice.svelte';
 	import { ago, count, date } from '#lib/format.js';
 	import { grantSummary } from '#lib/grants.js';
+	import { DOCS_URL } from '#lib/nav.js';
 	import { REGION } from '#lib/snippets.js';
 
 	let { data } = $props();
@@ -54,6 +55,15 @@
 	<h2 id="ep-h" class="sr-only">Connection details</h2>
 	<CopyField id="endpoint" label="S3 endpoint" value={data.endpoint} />
 	<CopyField id="region" label="Region" value={REGION} />
+	{#if data.mode === 'live' || data.mode === 'live-fake'}
+		<p class="upload-guide">
+			For your first upload, use a key with write access to the destination bucket and enable
+			path-style addressing in your S3 client. Follow the
+			<a href={`${DOCS_URL}/aws-cli#profile`} rel="external">AWS CLI setup</a>
+			or the
+			<a href={`${DOCS_URL}/rclone#remote`} rel="external">rclone setup</a>.
+		</p>
+	{/if}
 </section>
 
 <section class="card" aria-labelledby="keys-h">
@@ -130,6 +140,9 @@
 	}
 	.conn > :global(*) {
 		margin-top: 0 !important;
+	}
+	.upload-guide {
+		flex-basis: 100%;
 	}
 	.empty {
 		padding: var(--space-8) var(--space-4);
