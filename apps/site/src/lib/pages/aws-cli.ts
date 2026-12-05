@@ -64,6 +64,35 @@ export const AWS_CLI_BLOCKS: Block[] = [
 		]
 	},
 
+	{ type: 'h2', text: 'Verify your first upload', id: 'first-upload' },
+	{
+		type: 'p',
+		text: 'Use a bucket you created in the console, an access key with read and write permissions for that bucket, and a paid plan or initial payment. See [Before you start](/docs#start) for account and bucket setup.'
+	},
+	{
+		type: 'p',
+		text: 'In a macOS or Linux shell, replace `my-bucket` with your bucket name and run the block below after configuring the `kofra` profile. Each run creates a tiny text file in a fresh temporary directory and uploads it under a new object name.'
+	},
+	{
+		type: 'code',
+		title: 'Upload, download and compare',
+		lang: 'sh',
+		code: [
+			'bucket=my-bucket',
+			'test_dir=$(mktemp -d "${TMPDIR:-/tmp}/kofra-check.XXXXXXXX") &&',
+			'target="s3://$bucket/first-upload-${test_dir##*/}.txt" &&',
+			'printf \'Kofra upload check\\n\' > "$test_dir/original.txt" &&',
+			`aws s3 cp "$test_dir/original.txt" "$target" ${P} &&`,
+			`aws s3 cp "$target" "$test_dir/downloaded.txt" ${P} &&`,
+			'cmp "$test_dir/original.txt" "$test_dir/downloaded.txt" &&',
+			"printf 'First upload verified.\\n'"
+		].join('\n')
+	},
+	{
+		type: 'p',
+		text: '`First upload verified.` means the downloaded bytes match the original. If a command fails, see [Common errors](/docs/aws-cli#errors). You can remove the test object from the bucket once you are done.'
+	},
+
 	{ type: 'h2', text: 'Everyday commands', id: 'commands' },
 	{
 		type: 'code',
