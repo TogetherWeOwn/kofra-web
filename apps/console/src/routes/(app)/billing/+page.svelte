@@ -10,6 +10,7 @@
 	let { data, form } = $props();
 	const l = $derived(data.limits);
 	const live = $derived(data.live);
+	const paymentOverdue = $derived(live?.status === 'past_due' || live?.status === 'unpaid');
 </script>
 
 <svelte:head>
@@ -48,11 +49,11 @@
 		<section class="card pad" aria-labelledby="live-plan-h">
 			<h2 id="live-plan-h">Plan</h2>
 			<p class="big">{live.plan ?? 'No paid plan'}</p>
-			<p>{live.status.replaceAll('_', ' ')}</p>
+			<p>{paymentOverdue ? 'Payment overdue' : live.status.replaceAll('_', ' ')}</p>
 			{#if live.plan && live.capacity_status === 'awaiting_payment'}
 				<p>Storage access starts after your payment is confirmed.</p>
 			{:else if live.plan && live.capacity_status === 'paused'}
-				<p>Paid storage capacity is paused.</p>
+				<p>{paymentOverdue ? 'Uploads are paused.' : 'Paid storage capacity is paused.'}</p>
 			{/if}
 			{#if live.checkout && live.options.length}
 				<CheckoutForm
@@ -85,11 +86,29 @@
 		</section>
 		<section class="card pad" aria-labelledby="live-pay-h">
 			<h2 id="live-pay-h">Payment details</h2>
-			<p class="muted">Stripe hosts payment methods and invoices.</p>
+			{#if paymentOverdue}
+				<p id="payment-help">
+					{#if live.portal}
+						Open Stripe to review your overdue invoices and update your payment method. Return here
+						to check your payment status.
+					{:else}
+						The payment portal is unavailable for this workspace.
+						<a href="https://kofra.app/support">Contact Kofra support</a> for help with your overdue payment.
+					{/if}
+				</p>
+			{:else}
+				<p class="muted">Stripe hosts payment methods and invoices.</p>
+			{/if}
 			{#if live.portal}
 				<form method="POST" action="?/portal" aria-labelledby="live-pay-h">
 					<Csrf />
-					<button class="btn-plain" type="submit">Manage payment details</button>
+					<button
+						class="btn-plain"
+						type="submit"
+						aria-describedby={paymentOverdue ? 'payment-help' : undefined}
+					>
+						{paymentOverdue ? 'Open Stripe payment portal' : 'Manage payment details'}
+					</button>
 				</form>
 			{/if}
 		</section>
