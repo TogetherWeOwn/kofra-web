@@ -10,6 +10,20 @@ In short, for this repository:
 2. The PR title is a Conventional Commits header, for example `feat(console): add bucket list`.
 3. These checks must pass: `ci-ok` (workflow lint, dependency scan, lint, typecheck, unit tests, build, Playwright smoke), `gitleaks`,
    CodeQL and `pr-standards`. Every review thread must be resolved.
-4. Run `pnpm run lint`, `pnpm run check`, `pnpm run test:unit` and `pnpm run test:e2e` locally before you
-   push.
+4. Install the pre-push gate below and run focused local checks. CI runs the full suites.
 5. Never commit secrets, `.env` or `.dev.vars` files, or production configuration values.
+
+## Pre-push gate
+
+Agent checkouts must run `./.githooks/install` once per clone. This works in linked worktrees and
+supports a shared hook dispatcher. Put Python 3 and Gitleaks 8 on PATH, and use the
+[checksummed actionlint and Zizmor releases from CI](.github/workflows/ci.yml) for offline workflow
+lint. Run `pnpm install --frozen-lockfile` before the first push that needs pnpm.
+
+Push from a clean checkout of the commit being sent with a current `origin/main` reference. The
+hook scans outgoing commits for secrets and oversized Git blobs, then runs checks for changed
+paths in the branch diff. A missing tool or a failed check aborts the push. Full CI is still
+required.
+
+An app change runs its typecheck and unit tests. Build inputs also trigger a fresh app build
+and the same size budgets CI uses. Shared packages include their dependent apps.
