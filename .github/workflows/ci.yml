@@ -95,7 +95,8 @@ jobs:
             git diff --name-only --no-renames -z "$BASE_SHA" HEAD -- > "$paths"; then
             while IFS= read -r -d '' path; do
               case "$path" in
-                .github/*) workflow=true; full=true ;;
+                # The workflow job also tests the pre-push hook.
+                .github/*|.githooks/*) workflow=true; full=true ;;
                 packages/*|migrations/*|*/migrations/*|*/package.json|*/pnpm-lock.yaml|*/pnpm-workspace.yaml|*/tsconfig*.json)
                   full=true
                   ;;
@@ -186,6 +187,8 @@ jobs:
         run: '"$RUNNER_TEMP/zizmor" --offline --no-config --no-ignores .github/workflows'
       - name: Test the test-site sweep
         run: python3 -m unittest discover -s .github/scripts -p test_test_site_sweep.py
+      - name: Test the pre-push hook
+        run: python3 -I .github/scripts/test-pre-push.py
 
   # The central PR security workflow scans for newly introduced advisories.
   # Main and the weekly run still scan all dependencies for known advisories.

@@ -129,6 +129,27 @@ def check_project(changed, _head):
         pnpm(*apps, "exec", "node", "scripts/budgets.mjs")
 
 
+def require_current_main(head):
+    # A branch can pass its own checks and still break main. If main has since
+    # changed a type the branch uses, the merged code fails to typecheck.
+    # Refresh main and refuse a stale branch, so the checks below test the
+    # code that will merge.
+    # Never stop a push at a credential prompt; fall back to the cached ref.
+    fetch = subprocess.run(("git", "fetch", "--quiet", "--no-tags", "origin",
+                            "+refs/heads/main:refs/remotes/origin/main"),
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           env={**os.environ, "GIT_TERMINAL_PROMPT": "0"}, check=False)
+    if fetch.returncode:
+        print("pre-push: could not fetch origin/main; using the cached ref", file=sys.stderr)
+    current = subprocess.run(("git", "merge-base", "--is-ancestor", "refs/remotes/origin/main", head),
+                             check=False)
+    if current.returncode == 1:
+        raise ValueError("origin/main has commits this branch lacks. Rebase onto origin/main so "
+                         "typecheck, tests and byte budgets run against the code that will merge.")
+    if current.returncode:
+        raise ValueError("Could not compare this branch with origin/main. Fetch origin/main and retry.")
+
+
 def check_size(revision):
     # GitHub rejects files over 100 MiB. Check all blobs introduced by the
     # update, including a large file added and removed before the final tree.
@@ -154,6 +175,7 @@ def main():
         raise ValueError("Check out each ref being pushed so checks can run against its committed tree.")
     if git("status", "--porcelain", "--untracked-files=normal"):
         raise ValueError("Commit or stash local changes before pushing.")
+    require_current_main(head)
     # Use the PR's whole patch on every update, including the first branch push.
     base = git("merge-base", "refs/remotes/origin/main", head).decode().strip()
     changed = set()
