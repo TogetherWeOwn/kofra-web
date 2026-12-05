@@ -54,6 +54,9 @@
 	{#if status === 'paid' && route === '/(app)/billing' && page.data.canResumeSetup}
 		<p><a href={resolve('/(app)/start')}>Continue to upload setup</a></p>
 	{:else if status !== 'paid'}
+		{#if status === 'unavailable' && page.data.canResumeSetup}
+			<p><a href={resolve('/(app)/start')}>Check payment and continue setup</a></p>
+		{/if}
 		<p>
 			<a href={resolve(`${route}?checkout=done`)} data-sveltekit-reload>
 				Check payment status again

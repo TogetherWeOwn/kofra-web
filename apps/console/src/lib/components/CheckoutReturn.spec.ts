@@ -25,6 +25,27 @@ test('keeps the payment check while payment is pending', () => {
 	expect(body).not.toContain('Continue to upload setup');
 });
 
+test.each(['/(app)/billing', '/(app)/start'] as const)(
+	'offers a fresh payment check in setup when status is unavailable on %s',
+	(route) => {
+		page.data.canResumeSetup = true;
+		const { body } = render(CheckoutReturn, { props: { status: 'unavailable', route } });
+
+		expect(body).toContain('Billing status is unavailable.');
+		expect(body).toContain('<a href="/start">Check payment and continue setup</a>');
+	}
+);
+
+test('omits the recovery link when setup is unavailable', () => {
+	page.data.canResumeSetup = false;
+	const { body } = render(CheckoutReturn, {
+		props: { status: 'unavailable', route: '/(app)/billing' }
+	});
+
+	expect(body).toContain('Check payment status again');
+	expect(body).not.toContain('Check payment and continue setup');
+});
+
 test.each([
 	{ route: '/(app)/billing', canResumeSetup: false },
 	{ route: '/(app)/start', canResumeSetup: true }
