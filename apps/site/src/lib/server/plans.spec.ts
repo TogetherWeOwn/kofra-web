@@ -133,7 +133,7 @@ describe('loadPriceList', () => {
 	it('falls back within the budget when the off-marker lookup stalls, even with fresh prices', async () => {
 		const { cache, edge } = edgeCache();
 		await loadPriceList(service(list), { now: 0, edge });
-		const marker = Promise.withResolvers<Response>();
+		const marker = Promise.withResolvers<undefined>();
 		cache.match.mockReturnValueOnce(marker.promise);
 		const s = service(list);
 		const result = vi.fn();
@@ -144,8 +144,13 @@ describe('loadPriceList', () => {
 			expect(result).toHaveBeenCalledExactlyOnceWith(null);
 			expect(cache.match).toHaveBeenLastCalledWith(`${edge.key}.off`);
 			expect(s.fetch).not.toHaveBeenCalled();
+
+			// A later request that clears the marker check can still use the stale fallback.
+			const unavailable = service(null, { status: 503 });
+			expect(await loadPriceList(unavailable, { now: 301_000, edge })).toEqual(list);
+			expect(unavailable.fetch).toHaveBeenCalledOnce();
 		} finally {
-			marker.resolve(new Response('off'));
+			marker.resolve(undefined);
 			await loading;
 			vi.useRealTimers();
 		}

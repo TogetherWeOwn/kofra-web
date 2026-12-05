@@ -269,6 +269,7 @@ export async function loadPriceList(
 				late
 			]);
 			// Without a timely check, a cached list might still advertise a switched-off catalogue.
+			if (off === 'late') return null;
 			if (off) {
 				cached = null;
 				return null;
