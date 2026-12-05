@@ -14,9 +14,9 @@ on:
   merge_group:
   push:
     branches: [main]
-  # Nightly full run: catches drift no PR causes (new advisories, runtime).
+  # Weekly full run: catches drift no PR causes (new advisories, runtime).
   schedule:
-    - cron: '17 3 * * *'
+    - cron: '17 3 * * 0'
   workflow_dispatch:
 
 permissions:
@@ -33,6 +33,76 @@ env:
   WRANGLER_SEND_METRICS: 'false'
 
 jobs:
+  changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.scope.outputs.code }}
+      app: ${{ steps.scope.outputs.app }}
+      site: ${{ steps.scope.outputs.site }}
+      console: ${{ steps.scope.outputs.console }}
+      lighthouse: ${{ steps.scope.outputs.lighthouse }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        continue-on-error: true
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Classify PR changes
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
+        run: |
+          set -euo pipefail
+          paths="$RUNNER_TEMP/changed-paths"
+          site=false
+          console=false
+          lighthouse=false
+          full=false
+          # Compare the tested merge commit to its base. Count both sides of
+          # renames and keep filenames NUL-delimited. Unknown paths run all jobs.
+          if [[ "$CHECKOUT_OUTCOME" == success && "$(git rev-parse HEAD^1)" == "$BASE_SHA" ]] &&
+            git diff --name-only --no-renames -z "$BASE_SHA" HEAD -- > "$paths"; then
+            while IFS= read -r -d '' path; do
+              case "$path" in
+                .github/*|packages/*|migrations/*|*/migrations/*|*/package.json|*/pnpm-lock.yaml|*/pnpm-workspace.yaml|*/tsconfig*.json)
+                  full=true
+                  break
+                  ;;
+                docs/*|*.md) ;;
+                apps/site/e2e/*) site=true ;;
+                apps/site/*) site=true; lighthouse=true ;;
+                apps/console/*) console=true ;;
+                *)
+                  full=true
+                  break
+                  ;;
+              esac
+            done < "$paths"
+          else
+            echo "::warning::Could not determine PR paths; running the full suite."
+            full=true
+          fi
+
+          code=true
+          app=
+          if [[ "$full" == true ]]; then
+            site=true
+            console=true
+            lighthouse=true
+          elif [[ "$site" == true && "$console" == false ]]; then
+            app=@kofra/site
+          elif [[ "$console" == true && "$site" == false ]]; then
+            app=@kofra/console
+          elif [[ "$site" == false && "$console" == false ]]; then
+            code=false
+          fi
+          printf 'code=%s\napp=%s\nsite=%s\nconsole=%s\nlighthouse=%s\n' \
+            "$code" "$app" "$site" "$console" "$lighthouse" >> "$GITHUB_OUTPUT"
+
   public-pr-security:
     if: github.event_name == 'pull_request' && github.event.repository.private == false
     # The nested OSV reusable requires this exact permission ceiling: actions
@@ -134,6 +204,8 @@ jobs:
 
   typecheck:
     name: typecheck (svelte-check, tsc)
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -146,10 +218,14 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm run check
+      - run: pnpm ${APP:+--filter "$APP"} run check
+        env:
+          APP: ${{ needs.changes.outputs.app }}
 
   unit:
     name: unit (vitest)
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -162,10 +238,14 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm run test:unit
+      - run: pnpm ${APP:+--filter "$APP"} run test:unit
+        env:
+          APP: ${{ needs.changes.outputs.app }}
 
   build:
     name: build (vite, adapter-cloudflare)
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -178,17 +258,21 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm run build
+      - run: pnpm ${APP:+--filter "$APP"} run build
+        env:
+          APP: ${{ needs.changes.outputs.app }}
       # Hard gates on the build output: per-page JS and CSS bytes, and the
       # forbidden-word list over everything that would be deployed.
       - name: Byte budgets (site)
+        if: needs.changes.outputs.site != 'false'
         working-directory: apps/site
         run: node scripts/budgets.mjs
       - name: Byte budgets (console)
+        if: needs.changes.outputs.console != 'false'
         working-directory: apps/console
         run: node scripts/budgets.mjs
       - name: Forbidden words (build output)
-        run: node scripts/forbidden-words.mjs apps/site/.svelte-kit/cloudflare apps/console/.svelte-kit/cloudflare
+        run: node scripts/forbidden-words.mjs apps/*/.svelte-kit/cloudflare
       # The adapter output plus the pointer wrangler uses to find it; the
       # e2e job serves exactly this build.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -204,6 +288,7 @@ jobs:
       # The production flip (KOFRA_INDEXABLE=true) must remove every noindex and open
       # robots.txt. Built after the upload, so the artifact stays the staging build.
       - name: Indexable build check (site)
+        if: needs.changes.outputs.site != 'false'
         working-directory: apps/site
         env:
           KOFRA_INDEXABLE: 'true'
@@ -214,6 +299,7 @@ jobs:
       # The launch flip (KOFRA_SIGNUP_OPEN, KOFRA_STATUS_LIVE) must link the console sign-up and
       # the status page from every page and drop the early-access wording.
       - name: Launch build check (site)
+        if: needs.changes.outputs.site != 'false'
         working-directory: apps/site
         env:
           KOFRA_SIGNUP_OPEN: 'true'
@@ -225,7 +311,8 @@ jobs:
 
   e2e:
     name: e2e smoke (playwright)
-    needs: [build]
+    needs: [changes, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -246,59 +333,37 @@ jobs:
       - run: pnpm --filter @kofra/site exec playwright install --with-deps chromium
       # Each app's build is served by the local Workers runtime (wrangler
       # dev); no Cloudflare credentials are used.
-      - run: pnpm run test:e2e
+      - run: pnpm ${APP:+--filter "$APP"} run test:e2e
         env:
+          APP: ${{ needs.changes.outputs.app }}
           KOFRA_E2E_PREBUILT: '1'
 
   lighthouse:
     name: lighthouse (site)
-    needs: [build]
+    needs: [changes, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.changes.outputs.lighthouse != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
-      # Scope gate (org standard rule 23): on PRs, audit only when files that can
-      # change the rendered site changed. A skip still passes, so ci-ok counts it.
-      - name: Scope
-        id: scope
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          set -euo pipefail
-          if [ "$EVENT_NAME" != pull_request ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          changed="$(git diff --name-only "origin/${BASE_REF}...HEAD" | grep -vE '^apps/site/e2e/|\.md$' || true)"
-          if grep -qE '^(apps/site/|packages/|\.node-version$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$)' <<< "$changed"; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "No site-affecting change: Lighthouse skipped." >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - if: ${{ steps.scope.outputs.run == 'true' }}
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - if: ${{ steps.scope.outputs.run == 'true' }}
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
           cache: pnpm
-      - if: ${{ steps.scope.outputs.run == 'true' }}
-        run: pnpm install --frozen-lockfile
-      - if: ${{ steps.scope.outputs.run == 'true' }}
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: worker-builds
           path: apps
-      - if: ${{ steps.scope.outputs.run == 'true' }}
-        run: pnpm --filter @kofra/site exec playwright install --with-deps chromium
+      - run: pnpm --filter @kofra/site exec playwright install --with-deps chromium
       # Three runs per page against the built Worker in the local Workers
       # runtime. Hard: accessibility 100 and CLS <= 0.1 (lhci assert) and no
       # regression beyond the noise margin against lighthouse-baseline.json
       # (lh-ratchet). Warnings only: performance, best practices, SEO, LCP, TBT.
       - name: Collect
-        if: ${{ steps.scope.outputs.run == 'true' }}
         working-directory: apps/site
         run: |
           set -euo pipefail
@@ -306,17 +371,16 @@ jobs:
           export CHROME_PATH
           pnpm exec lhci collect
       - name: Assert
-        if: ${{ steps.scope.outputs.run == 'true' }}
         working-directory: apps/site
         run: pnpm exec lhci assert
       # Runs even when Assert failed, so the job summary always says what to fix.
       - name: Ratchet and summary
-        if: ${{ !cancelled() && steps.scope.outputs.run == 'true' }}
+        if: ${{ !cancelled() }}
         working-directory: apps/site
         run: |
           set -euo pipefail
           node scripts/lh-ratchet.mjs | tee -a "$GITHUB_STEP_SUMMARY"
-      - if: ${{ !cancelled() && steps.scope.outputs.run == 'true' }}
+      - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lighthouse
@@ -329,6 +393,7 @@ jobs:
     name: ci-ok
     needs:
       [
+        changes,
         public-pr-security,
         workflow-lint,
         deps,
@@ -345,14 +410,19 @@ jobs:
     timeout-minutes: 5
     steps:
       - run: |
-          # Fail closed: every job must succeed, except the PR-only security
-          # caller, which must succeed on pull_request and be skipped on any
-          # other event.
+          # A skip is valid only when the event or the PR scope calls for it.
           if ! jq -e --arg event "$CI_EVENT_NAME" '
             . as $n |
-            ($n | length) > 1 and
-            $n["public-pr-security"].result == (if $event == "pull_request" then "success" else "skipped" end) and
-            ($n | del(.["public-pr-security"]) | all(.[]; .result == "success"))
+            ($event == "pull_request") as $pr |
+            (if $pr then "success" else "skipped" end) as $pr_only |
+            $n.changes.result == $pr_only and
+            $n["public-pr-security"].result == $pr_only and
+            ($n | del(.changes, .["public-pr-security"]) | to_entries | all(.[];
+              .value.result == (if $pr and (
+                (.key == "lighthouse" and $n.changes.outputs.lighthouse == "false") or
+                ((.key | IN("typecheck", "unit", "build", "e2e")) and $n.changes.outputs.code == "false")
+              ) then "skipped" else "success" end)
+            ))
           ' <<< "$NEEDS_JSON" > /dev/null; then
             echo "ci-ok: a required job did not succeed"
             exit 1
