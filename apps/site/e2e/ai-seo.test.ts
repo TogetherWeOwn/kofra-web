@@ -89,6 +89,35 @@ for (const path of PAGES) {
 	});
 }
 
+test('homepage recovery evidence links to the measured drill in HTML and Markdown', async ({
+	page,
+	request
+}) => {
+	const path = '/benchmarks#recovery-from-long-term-storage';
+	const result = '30 of 30 objects recovered from long-term storage matched';
+	const label = 'storage recovery drill results';
+	await page.goto('/');
+	const security = page.getByRole('region', { name: 'Security and data integrity' });
+	const proof = security.getByText(result, { exact: false });
+	await expect(proof).toContainText('November 20, 2026');
+	const link = proof.getByRole('link', { name: label });
+	await expect(link).toHaveAttribute('href', path);
+	await link.click();
+	await expect(page).toHaveURL(path);
+	await expect(page.locator('#recovery-from-long-term-storage')).toHaveText(
+		'Recovery from long-term storage'
+	);
+
+	const markdown = await request.get('/index.md');
+	await expect(markdown).toBeOK();
+	const text = await markdown.text();
+	expect(text).toContain(result);
+	expect(text).toContain(`[${label}](${ORIGIN}${path})`);
+	const negotiated = await request.get('/', { headers: { accept: 'text/markdown' } });
+	await expect(negotiated).toBeOK();
+	expect(await negotiated.text()).toBe(text);
+});
+
 test('pricing shows the planned rate and terms while checkout is pending', async ({
 	page,
 	request

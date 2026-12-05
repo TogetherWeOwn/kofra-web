@@ -9,6 +9,12 @@ export const BENCHMARKS = {
 		'See measured Kofra S3 upload and download speeds, latency and cache recovery results, plus how Riaklo Mail uses Kofra object storage.'
 };
 
+export const RECOVERY_DRILL = {
+	sectionId: 'recovery-from-long-term-storage',
+	date: 'November 20, 2026',
+	objectsMatched: '30 of 30'
+};
+
 export const BENCHMARKS_BLOCKS: Block[] = [
 	{ type: 'h2', text: 'Riaklo Mail' },
 	{
@@ -28,15 +34,18 @@ export const BENCHMARKS_BLOCKS: Block[] = [
 			['Time to first byte', '**905 ms** median, measured by the download client']
 		]
 	},
-	{ type: 'h2', text: 'Recovery from long-term storage' },
+	{ type: 'h2', text: 'Recovery from long-term storage', id: RECOVERY_DRILL.sectionId },
 	{
 		type: 'p',
-		text: 'Kofra production drill, November 20, 2026. We confirmed the cache and temporary upload copies were absent before downloading each object over S3. Reads ran one at a time, using range requests for objects above 2 GiB. We verified each result against the original size and checksum and checked that the read rebuilt the cache.'
+		text: `Kofra production drill, ${RECOVERY_DRILL.date}. We confirmed the cache and temporary upload copies were absent before downloading each object over S3. Reads ran one at a time, using range requests for objects above 2 GiB. We verified each result against the original size and checksum and checked that the read rebuilt the cache.`
 	},
 	{
 		type: 'dl',
 		items: [
-			['Objects recovered', '**30 of 30** matched the original size and checksum'],
+			[
+				'Objects recovered',
+				`**${RECOVERY_DRILL.objectsMatched}** matched the original size and checksum`
+			],
 			['Data recovered', '**15.89 GB** across the sample'],
 			['Download throughput', '**8.57 MiB/s** across the measured download time'],
 			['Time to first byte', '**3.51 s** median, measured by the download client including TLS']

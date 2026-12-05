@@ -2,6 +2,7 @@
 	import Check from '@lucide/svelte/icons/check';
 	import { Button, FAQ, FeatureGrid, Link, ToolBadges } from '@kofra/ui';
 	import ConsoleShot from '#lib/components/ConsoleShot.svelte';
+	import Inline from '#lib/components/Inline.svelte';
 	import ToolExamples from '#lib/components/ToolExamples.svelte';
 	import { FAQ_HOME, FEATURES, PRIMARY_CTA, SECURITY, TOOLS } from '#lib/content.js';
 	import { HOME } from '#lib/pages/home.js';
@@ -84,6 +85,7 @@
 			<p>{HOME.security.lead}</p>
 		</div>
 		<FeatureGrid items={SECURITY} variant="list" />
+		<p class="after"><Inline text={HOME.security.recoveryProof} /></p>
 	</div>
 </section>
 

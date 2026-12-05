@@ -71,7 +71,7 @@ export function homeMarkdown(): string {
 				).join('\n\n') +
 				`\n\nFull guides: [documentation](${O}/docs).`,
 			`## ${h.pricing.heading}\n\n${h.pricing.lead}\n\n[View pricing](${O}/pricing)`,
-			`## ${h.security.heading}\n\n${h.security.lead}\n\n${SECURITY.map((s) => `- **${s.title}:** ${s.body}`).join('\n')}`,
+			`## ${h.security.heading}\n\n${h.security.lead}\n\n${SECURITY.map((s) => `- **${s.title}:** ${s.body}`).join('\n')}\n\n${absolutise(h.security.recoveryProof, O)}`,
 			`## ${h.faq.heading}\n\n${faq(FAQ_HOME)}\n\nAll questions: [FAQ](${O}/faq).`,
 			`## ${h.cta.heading}\n\n${h.cta.lead}`
 		].join('\n\n')
