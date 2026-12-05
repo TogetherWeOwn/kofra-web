@@ -91,11 +91,15 @@ test('pricing explains the first pay-as-you-go payment in HTML and Markdown', as
 	page,
 	request
 }) => {
+	const accountLink =
+		process.env.KOFRA_SIGNUP_OPEN === 'true'
+			? { name: 'Create account', href: 'https://console.kofra.app/signup' }
+			: { name: 'Get early access', href: '/early-access' };
 	await page.goto('/pricing');
 	const start = page.getByRole('region', { name: 'Start with pay-as-you-go' });
-	await expect(start.getByRole('link', { name: 'Get early access' })).toHaveAttribute(
+	await expect(start.getByRole('link', { name: accountLink.name, exact: true })).toHaveAttribute(
 		'href',
-		'/early-access'
+		accountLink.href
 	);
 	await expect(start.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
 		'href',
@@ -113,12 +117,11 @@ test('pricing explains the first pay-as-you-go payment in HTML and Markdown', as
 	await expect(negotiated).toBeOK();
 	const markdown = await twin.text();
 	expect(await negotiated.text()).toBe(markdown);
-	expect(markdown).toContain('## Start with pay-as-you-go');
-	expect(markdown).toContain('[Get early access](https://kofra.app/early-access)');
-	expect(markdown).toContain('[Sign in](https://console.kofra.app/sign-in)');
-	expect(markdown).toContain(
-		'3. Return to Kofra and wait for payment confirmation before uploading.'
-	);
+	const guide = markdown.split('## Start with pay-as-you-go\n')[1]?.split('\n## ')[0];
+	const markdownHref = new URL(accountLink.href, 'https://kofra.app').href;
+	expect(guide).toContain(`[${accountLink.name}](${markdownHref})`);
+	expect(guide).toContain('[Sign in](https://console.kofra.app/sign-in)');
+	expect(guide).toContain('3. Return to Kofra and wait for payment confirmation before uploading.');
 });
 
 test('static assets are not indexable', async ({ page, request }) => {
