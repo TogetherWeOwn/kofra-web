@@ -3,7 +3,13 @@ import { KofraError, paginate } from '@kofra/api';
 import { requireFreshStep } from '#lib/server/account/actions.js';
 import { actionFailed } from '#lib/server/api.js';
 import { BillingError, firstPutStored, getBilling } from '#lib/server/billing.js';
-import { dollars, labelPlan, liveAction, readCheckout } from '#lib/server/checkout.js';
+import {
+	checkoutReturnState,
+	dollars,
+	labelPlan,
+	liveAction,
+	readCheckout
+} from '#lib/server/checkout.js';
 import {
 	BUCKET_NAME,
 	chosenPlan,
@@ -28,7 +34,14 @@ function billingFor(locals: App.Locals) {
 		error(404, { message: 'There is no billing for this workspace.' });
 }
 
-export const load: PageServerLoad = async ({ locals, url, cookies, request, platform }) => {
+export const load: PageServerLoad = async ({
+	locals,
+	url,
+	cookies,
+	request,
+	platform,
+	depends
+}) => {
 	open(locals);
 	const crumbs = [{ label: 'Get started' }];
 	// A new workspace gets its storage within seconds; the page waits for it here.
@@ -36,24 +49,28 @@ export const load: PageServerLoad = async ({ locals, url, cookies, request, plat
 	if (!locals.workspace.features.billing) redirect(303, '/');
 	// ?plan only preselects for this page; the sign-up and checkout posts keep the choice.
 	const asked = planId(url.searchParams.get('plan'));
+	const checkout = url.searchParams.get('checkout');
+	const returned = checkout === 'done';
+	if (returned) depends('console:billing');
 	let live;
 	try {
-		live = await getBilling(locals.apiFetch!);
+		live = await getBilling(locals.apiFetch!, returned ? AbortSignal.timeout(5000) : undefined);
 	} catch (err) {
 		if (!(err instanceof BillingError)) throw err;
+		if (returned && err.status !== 404)
+			return { stage: 'checkout_return' as const, checkoutReturn: 'unavailable' as const, crumbs };
 		error(err.status === 404 ? 404 : 503, {
 			message: 'Billing is temporarily unavailable.',
 			requestId: err.requestId
 		});
 	}
-	const checkout = url.searchParams.get('checkout');
 	const country =
 		platform?.cf?.country ?? (request as Request & { cf?: { country?: string } }).cf?.country;
 	const stage =
 		live.capacity_status === 'paid'
 			? ('paid' as const)
-			: checkout === 'done'
-				? ('confirming' as const)
+			: returned
+				? ('checkout_return' as const)
 				: live.checkout && live.options.length
 					? ('choose' as const)
 					: live.plan
@@ -68,13 +85,14 @@ export const load: PageServerLoad = async ({ locals, url, cookies, request, plat
 		firstStored,
 		crumbs,
 		checkout,
+		checkoutReturn: returned ? checkoutReturnState(live) : null,
 		live: { ...live, options: live.options.map(labelPlan) },
 		extraDownloadPrice: dollars.format(live.pricing.extra_per_gb),
 		preferredPlan: asked ?? chosenPlan(cookies) ?? live.preferred_plan,
 		region: taxRegion(country),
 		bucket: await firstBucketName(locals.member.id),
 		webdav: locals.selfServe!.webdavEndpoint
-	};
+	} as const;
 };
 
 export const actions: Actions = {

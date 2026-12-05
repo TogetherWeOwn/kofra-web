@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import Csrf from '#lib/components/account/Csrf.svelte';
 	import CheckoutForm from '#lib/components/CheckoutForm.svelte';
+	import CheckoutReturn from '#lib/components/CheckoutReturn.svelte';
 	import CopyField from '#lib/components/CopyField.svelte';
 	import FirstUpload from '#lib/components/FirstUpload.svelte';
 	import Notice from '#lib/components/Notice.svelte';
@@ -14,13 +15,7 @@
 	const invalid = $derived(form && 'invalid' in form ? form.invalid : null);
 	// Stages that wait on something outside the page reload themselves.
 	const refresh = $derived(
-		created
-			? null
-			: data.stage === 'setting_up' || data.stage === 'confirming'
-				? 3
-				: data.stage === 'waiting'
-					? 10
-					: null
+		created ? null : data.stage === 'setting_up' ? 3 : data.stage === 'waiting' ? 10 : null
 	);
 </script>
 
@@ -37,6 +32,9 @@
 </div>
 
 {#if form?.problem}<ProblemNotice problem={form.problem} />{/if}
+{#if data.checkoutReturn && !created && !replay}
+	<CheckoutReturn status={data.checkoutReturn} route="/(app)/start" />
+{/if}
 
 {#if created}
 	<FirstUpload {created} webdav={data.stage === 'paid' ? data.webdav : null} />
@@ -59,10 +57,6 @@
 	<Notice tone="info" title="Setting up your workspace" live>
 		<p>This takes a few seconds. The page continues on its own.</p>
 	</Notice>
-{:else if data.stage === 'confirming'}
-	<Notice tone="info" title="Confirming your payment" live>
-		<p>Stripe is confirming your subscription. The page continues on its own.</p>
-	</Notice>
 {:else if data.stage === 'waiting'}
 	<Notice tone="info" title="Checkout opens in a moment">
 		<p>Your workspace is getting its storage ready. The page continues on its own.</p>
@@ -73,7 +67,7 @@
 	</Notice>
 {:else if data.stage === 'choose'}
 	{#if data.checkout === 'cancelled'}
-		<Notice tone="info" title="Checkout cancelled" live><p>Nothing was charged.</p></Notice>
+		<Notice tone="info" title="Checkout cancelled" live />
 	{/if}
 	<section class="card pad" aria-labelledby="plan-h">
 		<h2 id="plan-h">1. Choose your plan</h2>
@@ -92,11 +86,6 @@
 			<p><a href={resolve('/(app)/buckets')}>Open your buckets</a></p>
 		</Notice>
 	{:else}
-		{#if data.checkout === 'done'}
-			<Notice tone="success" title="Payment received" live>
-				<p>Your plan is active. Next, create a bucket and an access key for it.</p>
-			</Notice>
-		{/if}
 		<section class="card pad" aria-labelledby="bucket-h">
 			<h2 id="bucket-h">2. Create your first bucket and key</h2>
 			<form method="POST" action="?/provision" aria-labelledby="bucket-h">

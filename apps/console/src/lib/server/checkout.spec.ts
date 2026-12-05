@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dollars, labelPlan, liveAction, readCheckout } from './checkout.js';
+import type { BillingState } from './billing.js';
+import { checkoutReturnState, dollars, labelPlan, liveAction, readCheckout } from './checkout.js';
 
 const form = (fields: Record<string, string>) => {
 	const f = new FormData();
@@ -46,6 +47,26 @@ describe('hosted billing redirects', () => {
 			status: 303,
 			location: url
 		});
+	});
+});
+
+describe('checkout return state', () => {
+	it.each([
+		['none', 'awaiting_payment', 'pending'],
+		['checkout_pending', 'awaiting_payment', 'pending'],
+		['active', 'awaiting_payment', 'pending'],
+		['active', 'paid', 'paid'],
+		['past_due', 'paid', 'paid'],
+		['past_due', 'paused', 'failed'],
+		['unpaid', 'paused', 'failed'],
+		['canceled', 'awaiting_payment', 'failed'],
+		['suspended', 'paused', 'failed']
+	] as const)('maps %s with %s capacity to %s', (status, capacity_status, expected) => {
+		const billing = { status, capacity_status } satisfies Pick<
+			BillingState,
+			'status' | 'capacity_status'
+		>;
+		expect(checkoutReturnState(billing)).toBe(expected);
 	});
 });
 

@@ -13,6 +13,15 @@ export const dollars = new Intl.NumberFormat('en-US', {
 
 export type LabelledPlan = ReturnType<typeof labelPlan>;
 
+export function checkoutReturnState({
+	capacity_status,
+	status
+}: Pick<BillingState, 'capacity_status' | 'status'>) {
+	if (capacity_status === 'paid') return 'paid';
+	if (['past_due', 'unpaid', 'canceled', 'suspended'].includes(status)) return 'failed';
+	return 'pending';
+}
+
 export function labelPlan(plan: BillingState['options'][number]) {
 	const period =
 		plan.interval_count === 1 ? plan.interval : `${plan.interval_count} ${plan.interval}s`;
