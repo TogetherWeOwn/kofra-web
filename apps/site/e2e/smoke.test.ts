@@ -143,7 +143,7 @@ test('pricing compares the two storage models and links to the calculator', asyn
 		.getByRole('row')
 		.filter({ has: page.getByRole('rowheader', { name: 'Payment' }) });
 	await expect(payment.getByRole('cell')).toHaveText([
-		'Billed monthly with a minimum',
+		'Billed monthly. Check the plan for a minimum.',
 		'Paid up front for each term'
 	]);
 	const tableRegion = comparison.getByRole('region', {
@@ -164,7 +164,7 @@ test('pricing compares the two storage models and links to the calculator', asyn
 	const markdown = await twin.text();
 	expect(await negotiated.text()).toBe(markdown);
 	expect(markdown).toContain(
-		'| Payment | Billed monthly with a minimum | Paid up front for each term |'
+		'| Payment | Billed monthly. Check the plan for a minimum. | Paid up front for each term |'
 	);
 	expect(markdown).toContain('[storage cost calculator](https://kofra.app/calculator)');
 });

@@ -54,7 +54,7 @@ export const PLAN_COMPARISON_BLOCKS: Block[] = [
 				'A predictable storage footprint'
 			],
 			['Storage', 'Billed on your monthly average', 'A fixed amount reserved for the term'],
-			['Payment', 'Billed monthly with a minimum', 'Paid up front for each term']
+			['Payment', 'Billed monthly. Check the plan for a minimum.', 'Paid up front for each term']
 		]
 	},
 	{
