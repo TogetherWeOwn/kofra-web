@@ -342,6 +342,11 @@ fieldset {
 	font-size: var(--font-size-sm);
 }
 .btn-danger:disabled,
+.btn-plain:disabled,
+.btn-plain[aria-disabled='true'] {
+	cursor: progress;
+}
+.btn-danger:disabled,
 .btn-plain:disabled {
 	opacity: 1;
 	color: var(--color-muted);

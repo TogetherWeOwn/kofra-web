@@ -5,7 +5,8 @@ function fakes() {
 	const listeners = new Map<string, (event: Event) => void>();
 	const target = () => ({
 		addEventListener: (type: string, fn: (event: Event) => void) => void listeners.set(type, fn),
-		removeEventListener: (type: string) => void listeners.delete(type)
+		removeEventListener: (type: string, fn: (event: Event) => void) =>
+			void (listeners.get(type) === fn && listeners.delete(type))
 	});
 	const attrs = new Map<string, string>();
 	const button = {
@@ -16,7 +17,8 @@ function fakes() {
 	const win = new Map<string, (event: Event) => void>();
 	const window = {
 		addEventListener: (type: string, fn: (event: Event) => void) => void win.set(type, fn),
-		removeEventListener: (type: string) => void win.delete(type)
+		removeEventListener: (type: string, fn: (event: Event) => void) =>
+			void (win.get(type) === fn && win.delete(type))
 	};
 	const submit = () => {
 		let prevented = false;
