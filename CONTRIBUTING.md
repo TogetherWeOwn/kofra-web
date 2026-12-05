@@ -18,12 +18,14 @@ In short, for this repository:
 Agent checkouts must run `./.githooks/install` once per clone. This works in linked worktrees and
 supports a shared hook dispatcher. Put Python 3 and Gitleaks 8 on PATH, and use the
 [checksummed actionlint and Zizmor releases from CI](.github/workflows/ci.yml) for offline workflow
-lint. Run `pnpm install --frozen-lockfile` before the first push that needs pnpm.
+lint. Run `pnpm install --frozen-lockfile` before the first push that needs pnpm and after
+changing dependencies so native tooling is ready.
 
 Push from a clean checkout of the commit being sent with a current `origin/main` reference. The
 hook scans outgoing commits for secrets and oversized Git blobs, then runs checks for changed
 paths in the branch diff. A missing tool or a failed check aborts the push. Full CI is still
 required.
 
-An app change runs its typecheck and unit tests. Build inputs also trigger a fresh app build
-and the same size budgets CI uses. Shared packages include their dependent apps.
+App changes run their typecheck. Changes outside the browser test directory also run unit
+tests. Build inputs trigger a fresh app build and the same size budgets CI uses. Shared packages
+include their dependent apps.

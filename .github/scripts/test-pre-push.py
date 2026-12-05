@@ -4,6 +4,7 @@
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import tempfile
@@ -134,7 +135,17 @@ def test_push():
         run("git", "show-ref", "--verify", "refs/heads/candidate", cwd=mirror, succeeds=False)
 
 
+def test_workspace_routing():
+    filters = runpy.run_path(str(ROOT / ".github/scripts/potato.py"))["filters"]
+    assert filters({"apps/removed/package.json", "apps/removed/src/app.ts"}) == []
+    assert filters({"apps/site/src/app.ts", "apps/removed/package.json"}) == [
+        "--filter", "...{./apps/site}",
+    ]
+    assert filters({"packages/ui/src/index.ts"}) == ["--filter", "...{./packages/ui}"]
+
+
 if __name__ == "__main__":
     audit_scripts()
     test_push()
+    test_workspace_routing()
     print("pre-push installer, linked worktree, push rejection and script audit passed")

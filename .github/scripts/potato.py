@@ -104,7 +104,8 @@ def filters(changed):
                       if directory.startswith("packages/") and not Path(directory, "package.json").is_file()}
     if direct_imports:
         directories = directories - direct_imports | {"apps/site", "apps/console"}
-    return [arg for directory in sorted(directories) for arg in ("--filter", f"...{{./{directory}}}")]
+    return [arg for directory in sorted(directories) if Path(directory, "package.json").is_file()
+            for arg in ("--filter", f"...{{./{directory}}}")]
 
 
 def check_project(changed, _head):
