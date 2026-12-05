@@ -230,8 +230,8 @@ and verifies the public apex and the permanent `www` redirect.
 Both GitHub deployment environments restrict deploys to `main`. Each uses environment secrets
 `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. Staging also uses `SITE_STAGING_HOST` and the
 `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` of a service token allowed by its Access policy.
-The deployment credential needs Workers Scripts access. The production credential also needs Zone
-and DNS read and Workers Routes write on the site zone to attach the two Custom Domains. The
+The deployment credential needs Workers Scripts access. The production credential also needs
+Analytics Read on the account and Zone and DNS read and Workers Routes write on the site zone. The
 workflow leaves launch switches at their safe defaults, including noindex and invite-only signup.
 Both Workers have workers.dev and preview URLs disabled. To enable the site's Logs and Traces,
 set `WORKERS_OBSERVABILITY_ENABLED=true` in the protected site release environment. An unset
@@ -245,10 +245,14 @@ give it an empty, zero-quota workspace. Store its application credentials and Cl
 service token in the release environment secrets in `kofra-api`. Set the environment variable
 `CONSOLE_SMOKE_REQUIRED` to `true` after provisioning so a missing fixture fails release preflight.
 
-Record the current production Worker version before promoting. Roll back to that version in
-Cloudflare if a previously published build regresses. To undo the first release, detach only the
-apex and `www` Custom Domains from the marketing Worker. Those attachments create the site's DNS
-records. Watch public site health and Worker errors for 30 minutes after promotion.
+Production promotion requires an existing Worker deployment to serve as the rollback target.
+The workflow records that version and checks the Analytics credential before deploying. It
+probes the public homepage, pricing page, and `www` redirect alongside the release smoke test.
+The automatic health watch takes about four minutes from activation, including one minute for
+Cloudflare Analytics ingestion. A Worker error, HTTP 5xx in Analytics, missing Analytics data, or
+a failed smoke or health check fails the promotion and triggers automatic restoration and
+readback of the previous version. A merge to `main` does not dispatch the marketing-site
+release, so it does not run the watch.
 
 ## Contributing and security
 

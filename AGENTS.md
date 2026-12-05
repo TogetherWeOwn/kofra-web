@@ -63,4 +63,6 @@ Maximum and ultra effort are prohibited. Keep model settings out of repository h
 - Get independent approval of the release plan and evidence. The protected marketing-site workflow
   checks edge health for about four minutes after deployment, reads three minutes of Cloudflare
   Analytics for the active version, and restores the previous version on a regression. Record the
-  workflow verdict. Follow the paired API release procedure for console releases.
+  workflow verdict. For other production releases, monitor health and errors for at least 30
+  minutes, verify the first successful run of any scheduled work, and roll back promptly on a
+  regression.

@@ -180,10 +180,23 @@ async function deploy() {
 		join('../..', configPath)
 	];
 	// Wrangler opens /dev/stdin as a file, so keep binding values in a pipe.
+	// GNU timeout kills the process group, including Wrangler, before rollback can run.
 	const result = spawnSync(
-		'bash',
-		['-o', 'pipefail', '-c', 'cat | "$@"', '--', ...deployArgs, '--secrets-file', '/dev/stdin'],
-		{ input: JSON.stringify(workerSecrets), timeout: 180_000 }
+		'timeout',
+		[
+			'--signal=KILL',
+			'180s',
+			'bash',
+			'-o',
+			'pipefail',
+			'-c',
+			'cat | "$@"',
+			'--',
+			...deployArgs,
+			'--secrets-file',
+			'/dev/stdin'
+		],
+		{ input: JSON.stringify(workerSecrets) }
 	);
 	assert.ok(result.status === 0, `Site deploy failed (exit ${result.status ?? 'unavailable'})`);
 
@@ -281,7 +294,7 @@ async function smoke() {
 	};
 
 	// Allow time for DNS, certificates and the Worker version to reach the edge.
-	const deadline = Date.now() + 120_000;
+	const deadline = Date.now() + (staging ? 120_000 : 480_000);
 	while (true) {
 		try {
 			if (staging) {
@@ -389,6 +402,14 @@ async function releaseHealth(command) {
 	const message = releaseMessage();
 	if (command === 'capture') {
 		const previous = await cf.active();
+		if (process.env.GITHUB_RUN_ATTEMPT !== '1') {
+			const prefix = message.slice(0, message.lastIndexOf('.') + 1);
+			const activeMessage = await cf.versionMessage(previous.id);
+			assert.ok(
+				!activeMessage?.startsWith(prefix),
+				'An earlier attempt is still active. Restore the last healthy version before retrying.'
+			);
+		}
 		// Check the deployment credential can read analytics before making changes.
 		const end = Date.now();
 		await cf.traffic(previous.id, end - 180_000, end);
@@ -401,6 +422,7 @@ async function releaseHealth(command) {
 			cf,
 			previous,
 			message,
+			checkAgain: process.env.DEPLOY_OUTCOME !== 'success',
 			rollback(version) {
 				const result = spawnSync(
 					'pnpm',
@@ -417,7 +439,10 @@ async function releaseHealth(command) {
 					],
 					{ timeout: 60_000 }
 				);
-				assert.equal(result.status, 0, 'Worker rollback command failed');
+				assert.ok(
+					result.status === 0,
+					`Worker rollback command failed (exit ${result.status ?? result.signal ?? 'unavailable'})`
+				);
 			}
 		});
 		console.log(
@@ -445,7 +470,7 @@ async function releaseHealth(command) {
 							redirect: 'manual',
 							signal: AbortSignal.timeout(10_000)
 						});
-						await response.body?.cancel();
+						await response.arrayBuffer();
 						return (
 							response.status === status &&
 							(status !== 301 || response.headers.get('location') === `https://${hostname}${path}`)
@@ -463,5 +488,6 @@ async function releaseHealth(command) {
 const command = process.argv[2];
 if (command === 'deploy') await deploy();
 else if (command === 'smoke') await smoke();
-else if (['capture', 'health', 'rollback'].includes(command)) await releaseHealth(command);
-else throw new Error('Expected deploy, smoke, capture, health or rollback');
+else if (command === 'verify') await Promise.all([smoke(), releaseHealth('health')]);
+else if (command === 'capture' || command === 'rollback') await releaseHealth(command);
+else throw new Error('Expected deploy, smoke, verify, capture or rollback');

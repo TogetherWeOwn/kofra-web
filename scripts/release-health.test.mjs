@@ -115,3 +115,23 @@ test('counts only the exact candidate and rejects an incomplete analytics respon
 	assert.throws(() => counts(payload, previous), /Invalid Workers Analytics counters/);
 	assert.throws(() => counts({ errors: [{}] }, candidate), /Incomplete Workers Analytics response/);
 });
+
+test('checks again for activation after an interrupted deploy before skipping rollback', async () => {
+	const { cf, options, start, rollback } = fixture();
+	let firstRead = true;
+	const active = cf.active;
+	cf.active = async () => {
+		if (!firstRead) return active();
+		firstRead = false;
+		return { id: previous, start };
+	};
+	assert.equal(
+		await restore({
+			...options,
+			checkAgain: true,
+			wait: async (ms) => assert.equal(ms, 15_000),
+			rollback
+		}),
+		true
+	);
+});

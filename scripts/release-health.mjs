@@ -81,17 +81,19 @@ export function cloudflare({ account, token, worker, fetcher = fetch }) {
 		if (!response.ok) throw new Error(`Cloudflare API returned HTTP ${response.status}`);
 		return response.json();
 	}
+	async function versionMessage(id) {
+		assert.match(id, versionId);
+		const payload = await request(`${script}/versions/${id}`);
+		assert.ok(
+			payload.success === true && payload.result?.id === id,
+			'Invalid Worker version response'
+		);
+		return payload.result.annotations?.['workers/message'];
+	}
 	return {
 		active: async () => deployment(await request(`${script}/deployments`)),
-		async owns(id, message) {
-			assert.match(id, versionId);
-			const payload = await request(`${script}/versions/${id}`);
-			return (
-				payload.success === true &&
-				payload.result?.id === id &&
-				payload.result.annotations?.['workers/message'] === message
-			);
-		},
+		versionMessage,
+		owns: async (id, message) => (await versionMessage(id)) === message,
 		async traffic(id, start, end) {
 			const variables = {
 				account,
@@ -135,9 +137,21 @@ export async function watch({ cf, previous, message, probe, now = Date.now, wait
 	}
 }
 
-export async function restore({ cf, previous, message, rollback }) {
+export async function restore({
+	cf,
+	previous,
+	message,
+	rollback,
+	checkAgain = false,
+	wait = sleep
+}) {
 	assert.match(previous, versionId, 'Invalid rollback target');
-	const active = await cf.active();
+	let active = await cf.active();
+	if (active.id === previous && checkAgain) {
+		// An interrupted deploy request may already have reached Cloudflare.
+		await wait(15_000);
+		active = await cf.active();
+	}
 	if (active.id === previous) return false;
 	assert.ok(await cf.owns(active.id, message), 'Active version belongs to a different release');
 	await rollback(previous);
