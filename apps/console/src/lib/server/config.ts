@@ -17,6 +17,8 @@ export interface BillingConfig {
 /** Something that answers requests: a service binding, or `fetch` itself in local tests. */
 export interface Upstream {
 	fetch(request: Request): Promise<Response>;
+	/** Attach the timeout where the HTTP request is sent, after any RPC hop. */
+	fetchWithTimeout?(request: Request, timeoutMs: number): Promise<Response>;
 }
 
 /** Everything `tenant0` needs. Holds secrets: never put any of it in a page or a log. */

@@ -11,10 +11,14 @@ const privateServiceSource = `
 import { WorkerEntrypoint } from 'cloudflare:workers';
 
 export default class extends WorkerEntrypoint {
-	async send(service, request) {
+	async send(service, request, timeoutMs) {
 		try {
 			const upstream = this.env[service];
-			if (upstream) return await upstream.fetch(request, { redirect: 'manual' });
+			if (upstream) {
+				const init = { redirect: 'manual' };
+				if (timeoutMs !== undefined) init.signal = AbortSignal.timeout(timeoutMs);
+				return await upstream.fetch(request, init);
+			}
 		} catch {
 			throw new Error('Private console service unavailable');
 		}
@@ -30,7 +34,12 @@ type ReleaseBindings = Partial<Record<PrivateService, Upstream>> & {
 	CONSOLE_VERSION?: { id: string };
 };
 
-async function sendPrivately(release: ReleaseBindings, service: PrivateService, request: Request) {
+async function sendPrivately(
+	release: ReleaseBindings,
+	service: PrivateService,
+	request: Request,
+	timeoutMs?: number
+) {
 	try {
 		const version = release.CONSOLE_VERSION?.id;
 		if (!release.PRIVATE_SERVICE || !version) throw new Error();
@@ -44,9 +53,9 @@ async function sendPrivately(release: ReleaseBindings, service: PrivateService, 
 			)
 		}));
 		const entrypoint = worker.getEntrypoint() as unknown as {
-			send(service: PrivateService, request: Request): Promise<Response>;
+			send(service: PrivateService, request: Request, timeoutMs?: number): Promise<Response>;
 		};
-		return await entrypoint.send(service, request);
+		return await entrypoint.send(service, request, timeoutMs);
 	} catch {
 		throw new Error('Private console service unavailable');
 	}
@@ -56,8 +65,13 @@ export function config() {
 	const release = env as ReleaseBindings;
 	const settings = { ...env } as Record<string, unknown>;
 	for (const service of privateServices) {
-		if (typeof release[service]?.fetch === 'function')
-			settings[service] = { fetch: (request: Request) => sendPrivately(release, service, request) };
+		if (typeof release[service]?.fetch === 'function') {
+			settings[service] = {
+				fetch: (request: Request) => sendPrivately(release, service, request),
+				fetchWithTimeout: (request: Request, timeoutMs: number) =>
+					sendPrivately(release, service, request, timeoutMs)
+			} satisfies Upstream;
+		}
 	}
 	return readConfig(settings);
 }

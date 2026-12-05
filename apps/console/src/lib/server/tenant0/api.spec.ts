@@ -83,6 +83,38 @@ const stream = (bytes: Uint8Array) =>
 		}
 	});
 
+it('passes storage timeouts as numbers and keeps uploads on the untimed transport', async () => {
+	const { cfg } = setup();
+	const fetchWithTimeout = vi.fn<(request: Request, timeoutMs: number) => Promise<Response>>(
+		async () => new Response(null, { status: 204 })
+	);
+	const fetch = vi.fn(async (request: Request) => {
+		expect(await request.text()).toBe('synthetic file');
+		return new Response(null, { status: 204 });
+	});
+	const localTimeout = vi.spyOn(AbortSignal, 'timeout');
+	const storage = createStorageClient({ ...cfg.storage, upstream: { fetch, fetchWithTimeout } });
+	try {
+		await storage.listBuckets();
+		await storage.listKeys();
+		await storage.deleteBucket('demo-bucket');
+		const data = new TextEncoder().encode('synthetic file');
+		await storage.putNew('demo-bucket', 'fixture.txt', stream(data), data.length, 'text/plain');
+
+		expect(
+			fetchWithTimeout.mock.calls.map(([request, timeoutMs]) => [request.method, timeoutMs])
+		).toEqual([
+			['GET', 20_000],
+			['GET', 20_000],
+			['DELETE', 20_000]
+		]);
+		expect(fetch).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ method: 'PUT' }));
+		expect(localTimeout).not.toHaveBeenCalled();
+	} finally {
+		localTimeout.mockRestore();
+	}
+});
+
 describe('tenant0 transport: the contract over the storage service', () => {
 	it('answers account, buckets, keys, usage and events within the contract', async () => {
 		const { api, problems, fake } = setup();
