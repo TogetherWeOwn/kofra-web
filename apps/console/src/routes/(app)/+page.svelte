@@ -18,6 +18,11 @@
 	const u = $derived(data.usage);
 	const dl = $derived(u?.downloads);
 	const firstBucket = $derived(data.bucketCount === 0 && !data.moreBuckets);
+	// Someone who left setup and signed in again lands here. With nothing stored, Get started is
+	// the way on: it knows the plan, bucket and key state. Zero files also holds for a customer
+	// who stored and deleted everything, so the text only says nothing is stored. Live mode
+	// always counts completely; the check guards the other modes.
+	const finishSetup = $derived(data.canResumeSetup && data.countsComplete && u?.object_count === 0);
 	let wasSettingUp = $state(false);
 
 	$effect(() => {
@@ -92,6 +97,14 @@
 			</Button>
 		</div>
 	</div>
+	{#if finishSetup}
+		<Notice tone="info" title="No files stored yet">
+			<p>
+				Get started walks you through your plan, a bucket with its access key, and a first upload.
+			</p>
+			<p><a href={resolve('/(app)/start')}>Continue to Get started</a></p>
+		</Notice>
+	{/if}
 	{#if firstBucket || form?.problem}<CreateBucketForm {form} {firstBucket} />{/if}
 
 	<ul class="tiles">
