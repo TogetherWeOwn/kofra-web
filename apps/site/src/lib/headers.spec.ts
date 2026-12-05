@@ -3,6 +3,7 @@ import type { RequestEvent } from '@sveltejs/kit';
 import { describe, expect, it, vi } from 'vitest';
 import {
 	observeSiteRequest,
+	privateAssets,
 	requestId,
 	withRequestId
 } from '../../../../packages/worker-observability/request.js';
@@ -262,4 +263,33 @@ describe('Turnstile policy for the waitlist form page', () => {
 			false
 		);
 	});
+});
+
+it('forwards only built paths and asset validators to the traced binding', async () => {
+	const fetch = vi.fn<(request: Request) => Promise<Response>>(
+		async () => new Response(null, { status: 304 })
+	);
+	const asset = privateAssets({ fetch }, new Set(['/docs.html']));
+	const answer = await asset.fetch(
+		new Request('https://example.test/docs?token=synthetic', {
+			method: 'HEAD',
+			headers: {
+				accept: 'synthetic',
+				'user-agent': 'synthetic',
+				authorization: 'Bearer synthetic',
+				'if-none-match': '"fixture"',
+				range: 'bytes=0-9'
+			}
+		})
+	);
+	const [forwarded] = fetch.mock.calls[0];
+	expect(answer.status).toBe(304);
+	expect(forwarded.method).toBe('HEAD');
+	expect(forwarded.url).toBe('https://example.test/docs');
+	expect(Object.fromEntries(forwarded.headers)).toEqual({
+		'if-none-match': '"fixture"',
+		range: 'bytes=0-9'
+	});
+	expect((await asset.fetch(new Request('https://example.test/_app/synthetic'))).status).toBe(404);
+	expect(fetch).toHaveBeenCalledOnce();
 });

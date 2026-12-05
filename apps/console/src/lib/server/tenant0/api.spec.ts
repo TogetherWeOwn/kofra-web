@@ -62,13 +62,14 @@ it('logs the status without the storage provider error text', async () => {
 		expect(problem.code).toBe('internal_error');
 		expect(problem.request_id).toMatch(/^req_t0[0-9a-f]{20}$/);
 		expect(response.headers.get('Kofra-Request-Id')).toBe(problem.request_id);
-		expect(log).toHaveBeenCalledTimes(1);
-		expect(JSON.parse(log.mock.calls[0][0])).toEqual({
-			event: 'tenant0-error',
-			requestId,
-			problemId: problem.request_id,
-			status: 500
-		});
+		expect(log).toHaveBeenCalledExactlyOnceWith(
+			JSON.stringify({
+				event: 'tenant0-error',
+				requestId,
+				problemId: problem.request_id,
+				status: 500
+			})
+		);
 	} finally {
 		log.mockRestore();
 	}

@@ -42,6 +42,49 @@ function respondWithId(response, id) {
 	}
 }
 
+// Only validators and byte ranges are needed by the asset service. In particular,
+// copying Accept or User-Agent adds their raw values to native child spans.
+const ASSET_HEADERS = [
+	'if-match',
+	'if-modified-since',
+	'if-none-match',
+	'if-range',
+	'if-unmodified-since',
+	'range'
+];
+
+/**
+ * @param {{fetch(request: Request): Promise<Response>}} assets
+ * @param {ReadonlySet<string>} paths Public files from the build output.
+ */
+export function privateAssets(assets, paths) {
+	return {
+		/** @param {Request} request */
+		async fetch(request) {
+			const url = new URL(request.url);
+			let path;
+			try {
+				path = decodeURIComponent(url.pathname).replace(/\/$/, '');
+			} catch {
+				return new Response(null, { status: 404 });
+			}
+			if (!paths.has(path) && !paths.has(path + '.html') && !paths.has(path + '/index.html'))
+				return new Response(null, { status: 404 });
+			if (request.method !== 'GET' && request.method !== 'HEAD')
+				return new Response(null, { status: 405 });
+			url.search = '';
+			const headers = new Headers();
+			for (const key of ASSET_HEADERS) {
+				const value = request.headers.get(key);
+				if (value !== null) headers.set(key, value);
+			}
+			return assets.fetch(
+				new Request(url, { method: request.method, headers, redirect: request.redirect })
+			);
+		}
+	};
+}
+
 const HTTP_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);
 
 /**
@@ -94,8 +137,15 @@ export function scrubIngressSpan(ctx, request, route, id) {
  */
 export async function withRequestId(request, ctx, route, respond) {
 	const id = requestId(request);
-	scrubIngressSpan(ctx, request, route, id);
-	return respondWithId(await respond(correlated(request, id)), id);
+	try {
+		scrubIngressSpan(ctx, request, route, id);
+		return respondWithId(await respond(correlated(request, id)), id);
+	} catch {
+		return respondWithId(
+			new Response('Internal error', { status: 500, headers: { 'cache-control': 'no-store' } }),
+			id
+		);
+	}
 }
 
 /**
@@ -137,19 +187,7 @@ export async function observeSiteRequest(request, errors, routes, ctx, respond) 
 	const started = Date.now();
 	const url = new URL(request.url);
 	const route = routes.has(url.pathname) ? url.pathname : 'unmatched';
-	let status = 500;
-	try {
-		const response = await withRequestId(request, ctx, route, (forwarded) =>
-			respond(url, forwarded)
-		);
-		status = response.status;
-		return response;
-	} catch {
-		return respondWithId(
-			new Response('Internal error', { status: 500, headers: { 'cache-control': 'no-store' } }),
-			requestId(request)
-		);
-	} finally {
-		recordRequest(request, errors, route, status, started);
-	}
+	const response = await withRequestId(request, ctx, route, (forwarded) => respond(url, forwarded));
+	recordRequest(request, errors, route, response.status, started);
+	return response;
 }
