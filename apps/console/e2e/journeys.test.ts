@@ -35,6 +35,37 @@ test.describe('first bucket on Overview', () => {
 		await expect(form).toHaveCount(0);
 		await expect(page.getByRole('link', { name: 'Create bucket' })).toBeVisible();
 	});
+
+	test('opens access-key setup for the bucket just created', async ({ page }) => {
+		await page.goto('/buckets?create');
+		await page.getByLabel('Bucket name').fill('first-upload');
+		await page.getByRole('button', { name: 'Create bucket' }).click();
+		await page.getByRole('link', { name: 'access key for this bucket' }).click();
+		await expect(page).toHaveURL(/\/keys\/new\?bucket=first-upload$/);
+		const access = page.getByRole('combobox', { name: 'first-upload' });
+		await expect(page.getByRole('combobox')).toHaveCount(1);
+		await expect(access).toHaveValue('none');
+
+		await page.getByRole('button', { name: 'Create access key' }).click();
+		await expect(page.getByText('Give the key access to at least one bucket.')).toBeVisible();
+		await expect(access).toHaveValue('none');
+		await page.getByRole('link', { name: 'Choose from all buckets' }).click();
+		await expect(page.getByRole('combobox', { name: 'projects' })).toBeVisible();
+
+		await page.goto('/keys/new?bucket=unknown-bucket');
+		await expect(page.getByRole('combobox', { name: 'projects' })).toHaveValue('none');
+		await expect(page.getByRole('combobox', { name: 'unknown-bucket' })).toHaveCount(0);
+
+		await page.goto('/keys/new?bucket=first-upload');
+		await page.getByLabel('Name (optional)').fill('first-upload-key');
+		await access.selectOption('read_write');
+		await page.getByRole('button', { name: 'Create access key' }).click();
+		await expect(page.getByText('Copy the secret now')).toBeVisible();
+		await page.goto('/keys');
+		await expect(page.getByRole('row', { name: /first-upload-key/ })).toContainText(
+			'Read and write: first-upload'
+		);
+	});
 });
 
 test('create a bucket, refuse a wrong confirmation, then delete it', async ({ page }) => {
