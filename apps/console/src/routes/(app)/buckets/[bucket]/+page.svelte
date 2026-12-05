@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
 	import {
 		bucketConnectHref,
 		bucketDeleteHref,
 		bucketHref,
+		bucketKeyHref,
 		bucketPageHref,
 		deleteFilesAction,
 		downloadHref
@@ -58,7 +58,7 @@
 			{data.uploadHint
 				? 'Connect a tool with an'
 				: 'Upload files below, or point an S3 tool at it with an'}
-			<a href={resolve('/(app)/keys/new')}>access key</a>.
+			<a href={bucketKeyHref(b.name)}>access key for this bucket</a>.
 		</p>
 	</Notice>
 {/if}
@@ -79,7 +79,7 @@
 	<section class="card pad" aria-labelledby="files-h">
 		<h2 id="files-h">Files</h2>
 		<p>
-			Use an <a href={resolve('/(app)/keys/new')}>access key</a>
+			Use an <a href={bucketKeyHref(b.name)}>access key for this bucket</a>
 			{data.uploadHint}
 		</p>
 	</section>

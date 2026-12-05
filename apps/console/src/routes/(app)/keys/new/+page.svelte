@@ -26,10 +26,17 @@
 <div class="ph">
 	<div>
 		<h1>Create access key</h1>
-		<p>
-			Give the key only the buckets and access it needs. You can add access later; you cannot narrow
-			it.
-		</p>
+		{#if data.bucket}
+			<p>
+				Choose access for <strong>{data.bucket}</strong>.
+				<a href={resolve('/(app)/keys/new')}>Choose from all buckets</a>
+			</p>
+		{:else}
+			<p>
+				Give the key only the buckets and access it needs. You can add access later; you cannot
+				narrow it.
+			</p>
+		{/if}
 	</div>
 </div>
 
@@ -41,8 +48,9 @@
 		<Notice tone="info">
 			<p>
 				A key that can write needs you to confirm it's you first.
-				<a href="{resolve('/(auth)/confirm-identity')}?next=%2Fkeys%2Fnew">Confirm now</a>, or
-				create a read-only key.
+				<a href={resolve(`/(auth)/confirm-identity?next=${encodeURIComponent(data.next)}`)}>
+					Confirm now
+				</a>, or create a read-only key.
 			</p>
 		</Notice>
 	{/if}
@@ -84,8 +92,7 @@
 		>
 			<legend>Bucket access</legend>
 			<p class="help" id="grants-help">
-				Every bucket starts with no access. Read only lists and downloads; read and write also
-				uploads and deletes files.
+				Read only lists and downloads; read and write also uploads and deletes files.
 			</p>
 			{#if data.buckets.length}
 				<ul class="grants">

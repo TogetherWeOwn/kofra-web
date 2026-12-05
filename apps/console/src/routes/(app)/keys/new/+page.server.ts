@@ -16,10 +16,21 @@ async function bucketNames(locals: App.Locals) {
 	return [...new Set(names)].sort();
 }
 
-export const load: PageServerLoad = async ({ locals }) => {
+async function bucketChoices(locals: App.Locals, url: URL) {
+	const names = await bucketNames(locals);
+	const requested = url.searchParams.get('bucket');
+	const bucket = requested && names.includes(requested) ? requested : null;
+	return {
+		bucket,
+		buckets: bucket ? [bucket] : names,
+		next: bucket ? `${url.pathname}?${new URLSearchParams({ bucket })}` : url.pathname
+	};
+}
+
+export const load: PageServerLoad = async ({ locals, url }) => {
 	try {
 		return {
-			buckets: await bucketNames(locals),
+			...(await bucketChoices(locals, url)),
 			// Shown before the form, so a key that can write is not typed and then lost
 			// to the confirm-identity step.
 			writeNeedsStep: !hasFreshStep(locals),
@@ -34,18 +45,18 @@ export const load: PageServerLoad = async ({ locals }) => {
 };
 
 export const actions: Actions = {
-	default: async ({ locals, request }) => {
+	default: async ({ locals, request, url }) => {
 		const form = await request.formData();
 		const name = String(form.get('name') ?? '').trim();
-		let names: string[];
+		let choices;
 		try {
-			names = await bucketNames(locals);
+			choices = await bucketChoices(locals, url);
 		} catch (err) {
 			return actionFailed(err, { name });
 		}
-		const grants = grantsFromForm(form, names);
+		const grants = grantsFromForm(form, choices.buckets);
 		// A key that can write is a credential change: it needs a fresh step.
-		if (grants.some((g) => g.access !== 'read')) requireFreshStep(locals, '/keys/new');
+		if (grants.some((g) => g.access !== 'read')) requireFreshStep(locals, choices.next);
 		const chosen = Object.fromEntries(grants.map((g) => [g.bucket, g.access]));
 		if (name.length > 64) return fail(400, { name, chosen, invalid: 'name' as const });
 		if (grants.length === 0) return fail(400, { name, chosen, invalid: 'grants' as const });
