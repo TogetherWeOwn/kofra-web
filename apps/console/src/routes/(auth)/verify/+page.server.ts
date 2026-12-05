@@ -28,7 +28,10 @@ export const actions: Actions = {
 		} catch (err) {
 			return refused(err, '/verify', {}, { invalid_credentials: 'password' });
 		}
-		redirect(303, '/sign-in?verified=1');
+		const params = new URLSearchParams({ verified: '1' });
+		// General sign-up and confirmation in another browser may have no plan cookie.
+		if (event.locals.selfServe?.on) params.set('next', '/start');
+		redirect(303, `/sign-in?${params}`);
 	},
 	resend: async (event) => {
 		const client = account(event);
