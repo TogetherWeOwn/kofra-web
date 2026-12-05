@@ -299,6 +299,7 @@ export class Tenant0Api {
 					JSON.stringify({
 						event: 'tenant0-error',
 						requestId: this.#requestId ?? requestId,
+						problemId: requestId,
 						status: err instanceof StorageError ? err.status : undefined
 					})
 				);

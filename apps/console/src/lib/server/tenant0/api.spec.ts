@@ -9,7 +9,7 @@ import { tokenKey } from '../tokens.js';
 import { LOCAL_TOKEN, Tenant0Api } from './api.js';
 import { PART_SIZE, Tenant0Files } from './files.js';
 
-function setup() {
+function setup(requestId?: string) {
 	const fake = new FakeStorage();
 	const cfg = readTenant0({
 		ACCESS_TEAM_DOMAIN: 'example-team.cloudflareaccess.com',
@@ -25,7 +25,7 @@ function setup() {
 	if (typeof cfg === 'string') throw new Error(cfg);
 	cfg.storage.upstream = { fetch: fake.fetch };
 	const storage = createStorageClient(cfg.storage);
-	const tenant = new Tenant0Api(cfg, storage);
+	const tenant = new Tenant0Api(cfg, storage, { requestId });
 	const checked = contractChecked(tenant.fetch);
 	const api = new Kofra({
 		token: LOCAL_TOKEN,
@@ -49,16 +49,24 @@ async function code(p: Promise<unknown>): Promise<string> {
 }
 
 it('logs the status without the storage provider error text', async () => {
-	const { storage, api } = setup();
+	const requestId = '0123456789abcdef-AMS';
+	const { storage, tenant } = setup(requestId);
 	const signedUrl = 'https://storage.example.test/object?X-Amz-Signature=synthetic-signature';
 	vi.spyOn(storage, 'listBuckets').mockRejectedValue(new StorageError(500, signedUrl));
 	const log = vi.spyOn(console, 'log').mockImplementation(() => {});
 	try {
-		expect(await code(api.buckets.list())).toBe('internal_error');
+		const response = await tenant.fetch('https://api.kofra.app/v1/buckets', {
+			headers: { Authorization: `Bearer ${LOCAL_TOKEN}` }
+		});
+		const problem = await response.json<{ code: string; request_id: string }>();
+		expect(problem.code).toBe('internal_error');
+		expect(problem.request_id).toMatch(/^req_t0[0-9a-f]{20}$/);
+		expect(response.headers.get('Kofra-Request-Id')).toBe(problem.request_id);
 		expect(log).toHaveBeenCalledTimes(1);
 		expect(JSON.parse(log.mock.calls[0][0])).toEqual({
 			event: 'tenant0-error',
-			requestId: expect.stringMatching(/^req_t0[0-9a-f]{20}$/),
+			requestId,
+			problemId: problem.request_id,
 			status: 500
 		});
 	} finally {
