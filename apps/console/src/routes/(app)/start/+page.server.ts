@@ -113,7 +113,10 @@ export const actions: Actions = {
 	provision: async ({ locals, request }) => {
 		open(locals);
 		const form = await request.formData();
-		const bucket = String(form.get('bucket') ?? '').trim();
+		// Bucket names are lowercase only, and phone keyboards capitalize the first letter.
+		const bucket = String(form.get('bucket') ?? '')
+			.trim()
+			.toLowerCase();
 		if (!BUCKET_NAME.test(bucket)) return fail(400, { bucket, invalid: 'bucket' as const });
 		// A key that can write is a credential change: it needs a fresh sign-in step.
 		requireFreshStep(locals, '/start');

@@ -107,13 +107,14 @@
 				<div class="field">
 					<label for="bucket">Bucket name</label>
 					<input
-						class="input"
+						class="input mono"
 						id="bucket"
 						name="bucket"
 						required
 						minlength="3"
 						maxlength="63"
 						autocomplete="off"
+						autocapitalize="none"
 						spellcheck="false"
 						value={form && 'bucket' in form ? form.bucket : data.bucket}
 						aria-describedby="bucket-help{invalid === 'bucket' ? ' bucket-err' : ''}"
