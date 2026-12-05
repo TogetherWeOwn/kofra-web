@@ -72,10 +72,12 @@ jobs:
                   full=true
                   break
                   ;;
-                docs/*|*.md) ;;
+                # Both Playwright configurations use this fixture.
+                apps/site/e2e/legal-config.json) site=true; console=true ;;
                 apps/site/e2e/*) site=true ;;
                 apps/site/*) site=true; lighthouse=true ;;
                 apps/console/*) console=true ;;
+                docs/*|*.md) ;;
                 *)
                   full=true
                   break
@@ -94,9 +96,9 @@ jobs:
             console=true
             lighthouse=true
           elif [[ "$site" == true && "$console" == false ]]; then
-            app=@kofra/site
+            app=apps/site
           elif [[ "$console" == true && "$site" == false ]]; then
-            app=@kofra/console
+            app=apps/console
           elif [[ "$site" == false && "$console" == false ]]; then
             code=false
           fi
@@ -218,7 +220,7 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm ${APP:+--filter "$APP"} run check
+      - run: pnpm ${APP:+--filter "./$APP"} run check
         env:
           APP: ${{ needs.changes.outputs.app }}
 
@@ -238,7 +240,7 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm ${APP:+--filter "$APP"} run test:unit
+      - run: pnpm ${APP:+--filter "./$APP"} run test:unit
         env:
           APP: ${{ needs.changes.outputs.app }}
 
@@ -258,7 +260,7 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm ${APP:+--filter "$APP"} run build
+      - run: pnpm ${APP:+--filter "./$APP"} run build
         env:
           APP: ${{ needs.changes.outputs.app }}
       # Hard gates on the build output: per-page JS and CSS bytes, and the
@@ -272,7 +274,14 @@ jobs:
         working-directory: apps/console
         run: node scripts/budgets.mjs
       - name: Forbidden words (build output)
-        run: node scripts/forbidden-words.mjs apps/*/.svelte-kit/cloudflare
+        env:
+          APP: ${{ needs.changes.outputs.app }}
+        run: |
+          if [[ -n "$APP" ]]; then
+            node scripts/forbidden-words.mjs "$APP/.svelte-kit/cloudflare"
+          else
+            node scripts/forbidden-words.mjs apps/site/.svelte-kit/cloudflare apps/console/.svelte-kit/cloudflare
+          fi
       # The adapter output plus the pointer wrangler uses to find it; the
       # e2e job serves exactly this build.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -333,7 +342,7 @@ jobs:
       - run: pnpm --filter @kofra/site exec playwright install --with-deps chromium
       # Each app's build is served by the local Workers runtime (wrangler
       # dev); no Cloudflare credentials are used.
-      - run: pnpm ${APP:+--filter "$APP"} run test:e2e
+      - run: pnpm ${APP:+--filter "./$APP"} run test:e2e
         env:
           APP: ${{ needs.changes.outputs.app }}
           KOFRA_E2E_PREBUILT: '1'
