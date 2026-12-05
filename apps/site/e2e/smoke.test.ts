@@ -155,6 +155,51 @@ test('pricing explains the first pay-as-you-go payment in HTML and Markdown', as
 	expect(guide).toContain('3. Return to Kofra and wait for payment confirmation before uploading.');
 });
 
+test('pricing compares the two storage models and links to the calculator', async ({
+	page,
+	request
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/pricing');
+	const comparison = page.getByRole('region', { name: 'Which storage plan fits?' });
+	const table = comparison.getByRole('table', {
+		name: 'Pay-as-you-go and prepaid capacity compared'
+	});
+	await expect(table.getByRole('columnheader')).toHaveText([
+		'What to compare',
+		'Pay-as-you-go',
+		'Prepaid capacity'
+	]);
+	const payment = table
+		.getByRole('row')
+		.filter({ has: page.getByRole('rowheader', { name: 'Payment' }) });
+	await expect(payment.getByRole('cell')).toHaveText([
+		'Billed monthly. Check the plan for a minimum.',
+		'Paid up front for each term'
+	]);
+	const tableRegion = comparison.getByRole('region', {
+		name: 'Pay-as-you-go and prepaid capacity compared'
+	});
+	await tableRegion.focus();
+	await expect(tableRegion).toBeFocused();
+	await page.keyboard.press('Tab');
+	const calculator = comparison.getByRole('link', { name: 'storage cost calculator' });
+	await expect(calculator).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL('/calculator');
+
+	const twin = await request.get('/pricing.md');
+	const negotiated = await request.get('/pricing', { headers: { Accept: 'text/markdown' } });
+	await expect(twin).toBeOK();
+	await expect(negotiated).toBeOK();
+	const markdown = await twin.text();
+	expect(await negotiated.text()).toBe(markdown);
+	expect(markdown).toContain(
+		'| Payment | Billed monthly. Check the plan for a minimum. | Paid up front for each term |'
+	);
+	expect(markdown).toContain('[storage cost calculator](https://kofra.app/calculator)');
+});
+
 test('static assets are not indexable', async ({ page, request }) => {
 	await page.goto('/');
 	const src = await page

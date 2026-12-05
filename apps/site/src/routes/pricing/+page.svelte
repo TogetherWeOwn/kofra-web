@@ -5,10 +5,11 @@
 	import PageHead from '#lib/components/PageHead.svelte';
 	import { FAQ_PRICING, FOUNDING_BLOCKS, PRIMARY_CTA, SWITCH_TO_KOFRA } from '#lib/content.js';
 	import { BENCHMARKS } from '#lib/pages/benchmarks.js';
-	import { CALCULATOR } from '#lib/pages/calculator.js';
 	import {
 		PAYG_START,
 		PAYG_START_BLOCKS,
+		PLAN_COMPARISON,
+		PLAN_COMPARISON_BLOCKS,
 		PRICING,
 		livePricingFaq,
 		planCards
@@ -33,6 +34,13 @@
 
 <PageHead heading={PRICING.heading} lead={PRICING.lead} />
 
+<section class="sec sec-tight" aria-labelledby={PLAN_COMPARISON.id}>
+	<div class="wrap">
+		<h2 id={PLAN_COMPARISON.id} class="h2-sm">{PLAN_COMPARISON.heading}</h2>
+		<Blocks blocks={PLAN_COMPARISON_BLOCKS} />
+	</div>
+</section>
+
 {#if cards}
 	<section class="sec sec-tight" aria-labelledby="plans-h">
 		<div class="wrap">
@@ -52,7 +60,6 @@
 				<li><Check size={17} strokeWidth={1.75} aria-hidden="true" />{line}</li>
 			{/each}
 		</ul>
-		<p><Link href="/calculator">{CALCULATOR.label}</Link></p>
 		<p><Link href={SWITCH_TO_KOFRA.href}>{SWITCH_TO_KOFRA.label}</Link></p>
 		<p><Link href={BENCHMARKS.path}>{BENCHMARKS.label}</Link></p>
 	</div>

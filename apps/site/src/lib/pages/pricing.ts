@@ -37,6 +37,36 @@ export const PAYG_START = {
 	heading: 'Start with pay-as-you-go'
 };
 
+export const PLAN_COMPARISON = {
+	id: 'compare-plans',
+	heading: 'Which storage plan fits?'
+};
+
+export const PLAN_COMPARISON_BLOCKS: Block[] = [
+	{
+		type: 'table',
+		caption: 'Pay-as-you-go and prepaid capacity compared',
+		head: ['What to compare', 'Pay-as-you-go', 'Prepaid capacity'],
+		rows: [
+			[
+				'Best fit',
+				'Storage needs that change or are hard to predict',
+				'A predictable storage footprint'
+			],
+			['Storage', 'Billed on your monthly average', 'A fixed amount reserved for the term'],
+			['Payment', 'Billed monthly. Check the plan for a minimum.', 'Paid up front for each term']
+		]
+	},
+	{
+		type: 'p',
+		text: 'For prepaid capacity, allow for peak storage, including any data you plan to migrate. Check the monthly download allowance on the plan before choosing.'
+	},
+	{
+		type: 'p',
+		text: 'For pay-as-you-go, estimate your monthly bill with the [storage cost calculator](/calculator).'
+	}
+];
+
 export const PAYG_START_BLOCKS: Block[] = [
 	{
 		type: 'p',
