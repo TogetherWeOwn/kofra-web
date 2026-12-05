@@ -13,7 +13,10 @@
 	const created = $derived(form && 'created' in form ? form.created : null);
 	const replay = $derived(form && 'replay' in form ? form.replay : null);
 	const upload = $derived(
-		created ?? (replay && data.account ? { ...replay, endpoint: data.account.s3_endpoint } : null)
+		created ??
+			(replay && data.account && !form?.problem
+				? { ...replay, endpoint: data.account.s3_endpoint }
+				: null)
 	);
 	const invalid = $derived(form && 'invalid' in form ? form.invalid : null);
 	// Stages that wait on something outside the page reload themselves.
