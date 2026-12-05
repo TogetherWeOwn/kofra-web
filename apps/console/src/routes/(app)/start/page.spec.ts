@@ -68,8 +68,7 @@ describe('/start held plan', () => {
 	const hold = {
 		title: 'Your payment is overdue',
 		message: 'Uploads are paused until the payment is settled.',
-		action: 'Open Billing to review the payment',
-		pending: false
+		action: 'Open Billing to review the payment'
 	};
 	const held = (extra: object) => {
 		const { head, body } = render(Start, {
@@ -89,8 +88,9 @@ describe('/start held plan', () => {
 		expect(html).not.toContain('http-equiv="refresh"');
 	});
 
-	it('reloads itself only while a payment is being confirmed', () => {
-		const html = held({ hold: { ...hold, title: 'Waiting for your payment', pending: true } });
-		expect(html).toContain('http-equiv="refresh" content="10"');
+	it('does not reload itself while the payment waits on the customer', () => {
+		const html = held({ hold: { ...hold, title: 'Waiting for your payment' } });
+		expect(html).toContain('Waiting for your payment');
+		expect(html).not.toContain('http-equiv="refresh"');
 	});
 });

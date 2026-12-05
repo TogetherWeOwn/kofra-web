@@ -7,8 +7,6 @@ export interface PlanHold {
 	message: string;
 	// The Billing link says what the customer can do there.
 	action: string;
-	// A payment Stripe is still confirming: the page reloads itself.
-	pending: boolean;
 }
 
 export function planHold({
@@ -19,28 +17,25 @@ export function planHold({
 		return {
 			title: 'Waiting for your payment',
 			message:
-				'Storage access starts after your payment is confirmed. This page continues on its own.',
-			action: 'Open Billing',
-			pending: true
+				'Storage access starts after your payment is confirmed. If your bank asked you to confirm it, finish that step and reload this page.',
+			action: 'Open Billing'
 		};
 	if (capacity_status === 'paused' && (status === 'past_due' || status === 'unpaid'))
 		return {
 			title: 'Your payment is overdue',
 			message: 'Uploads are paused until the payment is settled.',
-			action: 'Open Billing to review the payment',
-			pending: false
+			action: 'Open Billing to review the payment'
 		};
 	if (capacity_status === 'paused')
 		return {
 			title: 'Your storage capacity is paused',
-			message: 'Uploads wait until it is active again.',
-			action: 'Open Billing to see why',
-			pending: false
+			message: 'Billing shows what to do next.',
+			action: 'Open Billing to see why'
 		};
+	// Defensive: the API sends nothing else on this stage today.
 	return {
 		title: 'Your plan is not active',
 		message: 'Billing shows its status.',
-		action: 'Open Billing',
-		pending: false
+		action: 'Open Billing'
 	};
 }

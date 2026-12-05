@@ -27,7 +27,7 @@
 			? null
 			: data.stage === 'setting_up'
 				? 3
-				: data.stage === 'waiting' || (data.stage === 'billing' && data.hold?.pending)
+				: data.stage === 'waiting'
 					? 10
 					: null
 	);
@@ -79,7 +79,7 @@
 	</Notice>
 {:else if data.stage === 'billing'}
 	{#if data.hold}
-		<Notice tone="info" title={data.hold.title} live={data.hold.pending}>
+		<Notice tone="info" title={data.hold.title}>
 			<p>{data.hold.message}</p>
 			<p><a href={resolve('/(app)/billing')}>{data.hold.action}</a></p>
 		</Notice>
