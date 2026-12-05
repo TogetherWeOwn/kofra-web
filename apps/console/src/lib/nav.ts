@@ -4,6 +4,7 @@ import KeyRound from '@lucide/svelte/icons/key-round';
 import KeySquare from '@lucide/svelte/icons/key-square';
 import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
 import Receipt from '@lucide/svelte/icons/receipt-text';
+import Rocket from '@lucide/svelte/icons/rocket';
 import Settings from '@lucide/svelte/icons/settings';
 import type { Component } from 'svelte';
 import { resolve } from '$app/paths';
@@ -17,6 +18,7 @@ export interface NavEntry {
 
 export const NAV: NavEntry[] = [
 	{ label: 'Overview', href: resolve('/(app)'), icon: LayoutDashboard as NavEntry['icon'] },
+	{ label: 'Get started', href: resolve('/(app)/start'), icon: Rocket as NavEntry['icon'] },
 	{ label: 'Buckets', href: resolve('/(app)/buckets'), icon: Database as NavEntry['icon'] },
 	{ label: 'Access keys', href: resolve('/(app)/keys'), icon: KeyRound as NavEntry['icon'] },
 	{ label: 'API tokens', href: resolve('/(app)/tokens'), icon: KeySquare as NavEntry['icon'] },
