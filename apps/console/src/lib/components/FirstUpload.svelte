@@ -104,7 +104,7 @@
 		/>{/if}
 	<CopyField id="key-endpoint" label="S3 endpoint" value={upload.endpoint} />
 	<p class="muted">
-		Run one command in a macOS, Linux or WSL terminal. It needs
+		Run one command in a macOS, Linux or WSL terminal. Install
 		<a href="https://rclone.org/install/" rel="external">rclone</a>
 		or the
 		<a
@@ -112,7 +112,9 @@
 			rel="external"
 		>
 			AWS CLI
-		</a>, so install one first.
+		</a>
+		first.{#if webdav}
+			The WebDAV command needs only curl.{/if}
 	</p>
 	{#each steps as s (s.id)}
 		<div class="snip">
