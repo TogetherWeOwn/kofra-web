@@ -10,6 +10,7 @@ import {
 	validBeaconToken
 } from '../packages/web-analytics/beacon.js';
 import { parseLegalSettings, readLegalConfig } from '../packages/billing-policy/legal-config.ts';
+import { cloudflare, restore, watch } from './release-health.mjs';
 
 const apex = 'kofra.app';
 const www = `www.${apex}`;
@@ -174,14 +175,28 @@ async function deploy() {
 		'exec',
 		'wrangler',
 		'deploy',
+		...(!staging ? ['--message', releaseMessage()] : []),
 		'--config',
 		join('../..', configPath)
 	];
 	// Wrangler opens /dev/stdin as a file, so keep binding values in a pipe.
+	// GNU timeout kills the process group, including Wrangler, before rollback can run.
 	const result = spawnSync(
-		'bash',
-		['-o', 'pipefail', '-c', 'cat | "$@"', '--', ...deployArgs, '--secrets-file', '/dev/stdin'],
-		{ input: JSON.stringify(workerSecrets), timeout: 180_000 }
+		'timeout',
+		[
+			'--signal=KILL',
+			'180s',
+			'bash',
+			'-o',
+			'pipefail',
+			'-c',
+			'cat | "$@"',
+			'--',
+			...deployArgs,
+			'--secrets-file',
+			'/dev/stdin'
+		],
+		{ input: JSON.stringify(workerSecrets) }
 	);
 	assert.ok(result.status === 0, `Site deploy failed (exit ${result.status ?? 'unavailable'})`);
 
@@ -367,7 +382,112 @@ async function smoke() {
 	}
 }
 
+function releaseMessage() {
+	const { GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt } = process.env;
+	assert.match(run ?? '', /^[1-9][0-9]*$/, 'Missing release run');
+	assert.match(attempt ?? '', /^[1-9][0-9]*$/, 'Missing release attempt');
+	return `release ${run}.${attempt}`;
+}
+
+async function releaseHealth(command) {
+	assert.ok(!staging, 'The release health commands require production');
+	const {
+		CLOUDFLARE_ACCOUNT_ID: account,
+		CLOUDFLARE_API_TOKEN: token,
+		RUNNER_TEMP: temp
+	} = process.env;
+	assert.ok(temp, 'Missing release state directory');
+	const path = join(temp, 'site-release-previous');
+	const cf = cloudflare({ account, token, worker });
+	const message = releaseMessage();
+	if (command === 'capture') {
+		const previous = await cf.active();
+		if (process.env.GITHUB_RUN_ATTEMPT !== '1') {
+			const prefix = message.slice(0, message.lastIndexOf('.') + 1);
+			const activeMessage = await cf.versionMessage(previous.id);
+			assert.ok(
+				!activeMessage?.startsWith(prefix),
+				'An earlier attempt is still active. Restore the last healthy version before retrying.'
+			);
+		}
+		// Check the deployment credential can read analytics before making changes.
+		const end = Date.now();
+		await cf.traffic(previous.id, end - 180_000, end);
+		writeFileSync(path, previous.id, { mode: 0o600, flag: 'wx' });
+		return;
+	}
+	const previous = readFileSync(path, 'utf8');
+	if (command === 'rollback') {
+		const restored = await restore({
+			cf,
+			previous,
+			message,
+			checkAgain: process.env.DEPLOY_OUTCOME !== 'success',
+			rollback(version) {
+				const result = spawnSync(
+					'pnpm',
+					[
+						'--filter',
+						'@kofra/site',
+						'exec',
+						'wrangler',
+						'rollback',
+						version,
+						'--name',
+						worker,
+						'--yes'
+					],
+					{ timeout: 60_000 }
+				);
+				assert.ok(
+					result.status === 0,
+					`Worker rollback command failed (exit ${result.status ?? result.signal ?? 'unavailable'})`
+				);
+			}
+		});
+		console.log(
+			restored
+				? 'Restored and verified the previous site version.'
+				: 'The previous site version is already active.'
+		);
+		return;
+	}
+	await watch({
+		cf,
+		previous,
+		message,
+		async probe() {
+			try {
+				const path = '/docs?release=1';
+				const checks = await Promise.all(
+					[
+						[hostname, '/', 200],
+						[hostname, '/pricing', 200],
+						[www, path, 301]
+					].map(async ([host, route, status]) => {
+						const response = await fetch(`https://${host}${route}`, {
+							headers: { 'Cache-Control': 'no-cache' },
+							redirect: 'manual',
+							signal: AbortSignal.timeout(10_000)
+						});
+						await response.arrayBuffer();
+						return (
+							response.status === status &&
+							(status !== 301 || response.headers.get('location') === `https://${hostname}${path}`)
+						);
+					})
+				);
+				return checks.every(Boolean);
+			} catch {
+				return false;
+			}
+		}
+	});
+}
+
 const command = process.argv[2];
 if (command === 'deploy') await deploy();
 else if (command === 'smoke') await smoke();
-else throw new Error('Expected deploy or smoke');
+else if (command === 'verify') await Promise.all([smoke(), releaseHealth('health')]);
+else if (command === 'capture' || command === 'rollback') await releaseHealth(command);
+else throw new Error('Expected deploy, smoke, verify, capture or rollback');

@@ -83,7 +83,7 @@ jobs:
     name: Deploy ${{ inputs.target }}
     needs: prepare
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     environment: ${{ inputs.target }}
     env:
       TARGET: ${{ inputs.target }}
@@ -103,7 +103,15 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
+      - name: Record the current production version
+        id: previous
+        if: inputs.target == 'production'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/site-release.mjs capture
       - name: Deploy the checked site artifact
+        id: deploy
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -117,7 +125,11 @@ jobs:
           KOFRA_SIGNUP_ORIGIN: ${{ vars.KOFRA_SIGNUP_ORIGIN }}
         run: node scripts/site-release.mjs deploy
       - name: Verify the site at the edge
+        timeout-minutes: 10
         env:
+          VERIFY_COMMAND: ${{ inputs.target == 'production' && 'verify' || 'smoke' }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
           KOFRA_WEB_ANALYTICS_TOKEN: ${{ secrets.KOFRA_WEB_ANALYTICS_TOKEN }}
@@ -127,4 +139,12 @@ jobs:
           KOFRA_API_WORKER: ${{ vars.KOFRA_API_WORKER }}
           KOFRA_SIGNUP_LINKS: ${{ vars.KOFRA_SIGNUP_LINKS }}
           KOFRA_SIGNUP_ORIGIN: ${{ vars.KOFRA_SIGNUP_ORIGIN }}
-        run: node scripts/site-release.mjs smoke
+        run: node scripts/site-release.mjs "$VERIFY_COMMAND"
+      - name: Restore the recorded production site version
+        if: (failure() || cancelled()) && steps.previous.outcome == 'success'
+        timeout-minutes: 2
+        env:
+          DEPLOY_OUTCOME: ${{ steps.deploy.outcome }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/site-release.mjs rollback

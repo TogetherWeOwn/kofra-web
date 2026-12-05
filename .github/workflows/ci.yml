@@ -204,6 +204,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run lint
+      - run: node --test scripts/release-health.test.mjs
 
   typecheck:
     name: typecheck (svelte-check, tsc)

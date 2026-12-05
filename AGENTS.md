@@ -60,5 +60,9 @@ Maximum and ultra effort are prohibited. Keep model settings out of repository h
   outbound traffic from the restore, and remove the temporary copy and credentials the same day.
   For a first release with no live users or data, confirm production is empty, take a snapshot
   before the first schema change, and document how to switch the product off.
-- Get independent approval of the release plan and evidence. Monitor production health and errors
-  for at least 30 minutes after deployment and roll back promptly on a regression.
+- Get independent approval of the release plan and evidence. The protected marketing-site workflow
+  checks edge health for about four minutes after deployment, reads three minutes of Cloudflare
+  Analytics for the active version, and restores the previous version on a regression. Record the
+  workflow verdict. For other production releases, monitor health and errors for at least 30
+  minutes, verify the first successful run of any scheduled work, and roll back promptly on a
+  regression.
