@@ -5,7 +5,7 @@
 	import CopyField from './CopyField.svelte';
 	import Notice from './Notice.svelte';
 	import { grantSummary } from '#lib/grants.js';
-	import { awsCliCommands, envLines, rcloneConfig } from '#lib/snippets.js';
+	import { awsCliCommands, envLines, rcloneConfig, rcloneFirstUpload } from '#lib/snippets.js';
 
 	let {
 		created,
@@ -24,9 +24,24 @@
 	const material = $derived(
 		created.secret ? { id: created.id, secret: created.secret, endpoint: created.endpoint } : null
 	);
+	const firstUpload = $derived.by(() => {
+		if (!material || sample) return null;
+		const [grant, other] = created.grants.filter((grant) => grant.access === 'read_write');
+		if (!grant || other) return null;
+		return {
+			id: 'first-upload',
+			title: 'Upload a test file with rclone',
+			text: rcloneFirstUpload({
+				id: material.id,
+				endpoint: material.endpoint,
+				bucket: grant.bucket
+			})
+		};
+	});
 	const blocks = $derived(
 		material
 			? [
+					...(firstUpload ? [firstUpload] : []),
 					{ id: 'env', title: 'Environment variables', text: envLines(material) },
 					{
 						id: 'rclone',
@@ -62,6 +77,9 @@
 					<h3 id="snip-{b.id}">{b.title}</h3>
 					<CopyButton value={b.text} label="Copy {b.title}" />
 				</div>
+				{#if b.id === 'first-upload'}
+					<p class="muted">Run in Bash and enter the secret access key when prompted.</p>
+				{/if}
 				<pre class="code-block wrap" aria-labelledby="snip-{b.id}">{b.text}</pre>
 			</div>
 		{/each}
