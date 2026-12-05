@@ -67,12 +67,28 @@ export const RCLONE_BLOCKS: Block[] = [
 		]
 	},
 
+	{ type: 'h2', text: 'Check your destination bucket', id: 'check-bucket' },
+	{
+		type: 'p',
+		text: 'After you [create a bucket and an access key](/docs#start), replace `my-bucket` with your bucket name here and in the copy commands below.'
+	},
+	{
+		type: 'code',
+		title: 'List files in your bucket',
+		lang: 'sh',
+		code: 'rclone lsf kofra:my-bucket'
+	},
+	{
+		type: 'p',
+		text: 'If the bucket is empty, the command succeeds with no output. If rclone reports `AccessDenied`, check the bucket name and the access granted to the key in the Kofra console. The listing checks read access. To upload, give the key **Read and write** access to the bucket.'
+	},
+
 	{ type: 'h2', text: 'Copy, sync and mount', id: 'use' },
 	{
 		type: 'code',
 		title: 'Many files',
 		lang: 'sh',
-		code: `rclone lsd kofra:\nrclone copy ./projects kofra:my-bucket/projects --transfers ${PROFILE.concurrency} --progress\nrclone sync ./photos kofra:my-bucket/photos --transfers ${PROFILE.concurrency} --dry-run`
+		code: `rclone copy ./projects kofra:my-bucket/projects --transfers ${PROFILE.concurrency} --progress\nrclone sync ./photos kofra:my-bucket/photos --transfers ${PROFILE.concurrency} --dry-run`
 	},
 	{
 		type: 'p',
