@@ -80,7 +80,7 @@ export const RCLONE_BLOCKS: Block[] = [
 	},
 	{
 		type: 'p',
-		text: 'If the bucket is empty, the command succeeds with no output. If rclone reports `AccessDenied`, check the bucket name and the access granted to the key in the Kofra console. The listing checks read access. To upload, give the key **Read and write** access to the bucket.'
+		text: 'If the bucket is empty, the command succeeds with no output. If rclone reports `directory not found` or `AccessDenied`, check the bucket name and the key’s access to it in the Kofra console. The listing checks read access. To upload, give the key **Read and write** access to the bucket.'
 	},
 
 	{ type: 'h2', text: 'Copy, sync and mount', id: 'use' },
