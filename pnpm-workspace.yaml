@@ -10,9 +10,11 @@ onlyBuiltDependencies:
 
 engineStrict: true
 
-# Patched WebSocket dependency for pinned Cloudflare development tools.
 overrides:
+  # Patched WebSocket dependency for pinned Cloudflare development tools.
   'ws@>=8.21.0 <8.23.0': 8.23.0
+  # Lighthouse CI's older launcher pulls in vulnerable glob through rimraf.
+  '@lhci/cli@0.16.1>chrome-launcher': 1.2.3
 
 # Lighthouse (via @lhci/cli) loads intl-messageformat, which requires tslib without
 # declaring it; pnpm's strict layout then cannot resolve it.
