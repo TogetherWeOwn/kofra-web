@@ -136,7 +136,10 @@ export const MIGRATION_BLOCKS: Block[] = [
 ];
 
 const EXAMPLES = { source: 'source-bucket', destination: 'destination-bucket' };
-const { copy, check } = migrationCommands(
+export const MIGRATION_PREVIEW_NOTICE =
+	'The dry run lists what rclone would copy without writing objects. Your providers may charge for listing and metadata requests.';
+
+const { preview, copy, check } = migrationCommands(
 	EXAMPLES.source,
 	EXAMPLES.destination,
 	'',
@@ -156,15 +159,18 @@ export function migrationGuide(provider: MigrationProvider) {
 			text: `Find your local config with \`rclone config file\`. Add these sections and replace the uppercase placeholders locally. If a remote name is already in use, choose a new one and update the commands to match. Keep the file private and use [rclone config encryption](https://rclone.org/docs/#configuration-encryption) if it holds secrets. [Source setup reference](${provider.reference}), checked 4 December 2026.`
 		},
 		{ type: 'code', title: 'rclone.conf', lang: 'ini', code: migrationConfig(provider) },
-		{ type: 'h2', text: 'Copy the objects' },
+		{ type: 'h2', text: 'Preview the copy' },
 		{
 			type: 'p',
-			text: `Run this in a POSIX shell with your two bucket names. To copy a folder, append the same path, such as \`/reports/2025\`, to both bucket paths. Keep the quotes or use the [command generator](${SWITCH_TO_KOFRA.href}#command-generator).`
+			text: `Run the commands in a POSIX shell with your two bucket names. To copy a folder, append the same path, such as \`/reports/2025\`, to both bucket paths in each command. Keep the quotes or use the [command generator](${SWITCH_TO_KOFRA.href}#command-generator).`
 		},
+		{ type: 'p', text: MIGRATION_PREVIEW_NOTICE },
+		{ type: 'code', lang: 'sh', code: preview },
+		{ type: 'h2', text: 'Copy the objects' },
 		{ type: 'code', lang: 'sh', code: copy },
 		{
 			type: 'p',
-			text: 'Add `--dry-run` to preview the copy. `copy` can overwrite changed objects and leaves extra destination objects in place. Start with an empty destination. These commands copy current objects. Plan separately for version history and for any bucket policies, notifications or other settings your app needs.'
+			text: '`copy` can overwrite changed objects and leaves extra destination objects in place. Start with an empty destination. These commands copy current objects. Plan separately for version history and for any bucket policies, notifications or other settings your app needs.'
 		},
 		...(provider.aws !== null ? awsAlternative(provider) : []),
 		{ type: 'h2', text: 'Verify the copy' },
