@@ -1,9 +1,10 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { resolve } from '$app/paths';
 	import Csrf from '#lib/components/account/Csrf.svelte';
 	import CheckoutForm from '#lib/components/CheckoutForm.svelte';
 	import CheckoutReturn from '#lib/components/CheckoutReturn.svelte';
-	import CreditCard from '@lucide/svelte/icons/credit-card';
+	import { CreditCard } from '#lib/icons.js';
 	import Notice from '#lib/components/Notice.svelte';
 	import ProblemNotice from '#lib/components/ProblemNotice.svelte';
 	import { bytes } from '#lib/format.js';
@@ -171,7 +172,7 @@
 		</section>
 		<section class="card pad" aria-labelledby="pay-h">
 			<h2 id="pay-h">Payment details</h2>
-			<p class="big"><CreditCard class="icon" aria-hidden="true" />No payment method</p>
+			<p class="big"><Icon icon={CreditCard} class="icon" />No payment method</p>
 			<p class="muted">
 				Cards, invoices, tax details and cancellation are managed on a secure page run by our
 				payment provider. Card numbers never reach Kofra.

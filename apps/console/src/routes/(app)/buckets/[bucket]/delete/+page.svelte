@@ -1,7 +1,8 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import Csrf from '#lib/components/account/Csrf.svelte';
 	import { bucketHref, stopUploadsAction } from '#lib/links.js';
-	import CircleAlert from '@lucide/svelte/icons/circle-alert';
+	import { CircleAlert } from '#lib/icons.js';
 	import Notice from '#lib/components/Notice.svelte';
 	import PlanSummary from '#lib/components/PlanSummary.svelte';
 	import ProblemNotice from '#lib/components/ProblemNotice.svelte';
@@ -88,7 +89,7 @@
 			/>
 			{#if form && 'mismatch' in form}
 				<p class="err" id="confirm-err">
-					<CircleAlert class="icon" aria-hidden="true" />The name you typed does not match.
+					<Icon icon={CircleAlert} class="icon" />The name you typed does not match.
 				</p>
 			{/if}
 		</div>

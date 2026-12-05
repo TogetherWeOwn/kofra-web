@@ -1,5 +1,6 @@
 <script lang="ts">
-	import CircleAlert from '@lucide/svelte/icons/circle-alert';
+	import Icon from '#lib/components/Icon.svelte';
+	import { CircleAlert } from '#lib/icons.js';
 	import { resolve } from '$app/paths';
 	import Csrf from '#lib/components/account/Csrf.svelte';
 	import CheckoutForm from '#lib/components/CheckoutForm.svelte';
@@ -123,8 +124,8 @@
 						Lowercase letters, digits and hyphens. The key can read and write this bucket only.
 					</p>
 					{#if invalid === 'bucket'}<p class="err" id="bucket-err">
-							<CircleAlert class="icon" aria-hidden="true" />Use 3 to 63 lowercase letters, digits
-							or hyphens, starting and ending with a letter or digit.
+							<Icon icon={CircleAlert} class="icon" />Use 3 to 63 lowercase letters, digits or
+							hyphens, starting and ending with a letter or digit.
 						</p>{/if}
 				</div>
 				<button class="btn-plain" type="submit">Create bucket and key</button>

@@ -1,5 +1,6 @@
 <script lang="ts">
-	import Upload from '@lucide/svelte/icons/upload';
+	import Icon from '#lib/components/Icon.svelte';
+	import { Upload } from '#lib/icons.js';
 	import { onDestroy } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
@@ -259,7 +260,7 @@
 		ondragleave={() => (dragging = false)}
 		ondrop={dropped}
 	>
-		<Upload class="icon" aria-hidden="true" />
+		<Icon icon={Upload} class="icon" />
 		<p>Drop files here, or</p>
 		<label class="btn-plain btn-sm pick">
 			Choose files

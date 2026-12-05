@@ -1,7 +1,8 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import Plus from '@lucide/svelte/icons/plus';
+	import { Plus } from '#lib/icons.js';
 	import { Button } from '@kofra/ui';
 	import Notice from '#lib/components/Notice.svelte';
 	import CopyField from '#lib/components/CopyField.svelte';
@@ -83,11 +84,11 @@
 		<div class="ph-act">
 			{#if !firstBucket && !form?.problem}
 				<Button href={resolve('/(app)/buckets?create')}>
-					<Plus aria-hidden="true" />Create bucket
+					<Icon icon={Plus} />Create bucket
 				</Button>
 			{/if}
 			<Button href={resolve('/(app)/keys/new')} variant="secondary">
-				<Plus aria-hidden="true" />Create access key
+				<Icon icon={Plus} />Create access key
 			</Button>
 		</div>
 	</div>

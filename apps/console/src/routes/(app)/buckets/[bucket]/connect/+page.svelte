@@ -1,8 +1,9 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import Csrf from '#lib/components/account/Csrf.svelte';
 	import { resolve } from '$app/paths';
 	import { Button } from '@kofra/ui';
-	import CircleAlert from '@lucide/svelte/icons/circle-alert';
+	import { CircleAlert } from '#lib/icons.js';
 	import ProblemNotice from '#lib/components/ProblemNotice.svelte';
 	import { bytes, count } from '#lib/format.js';
 
@@ -58,7 +59,7 @@
 			</span>
 		</label>
 		{#if form && 'unchosen' in form}
-			<p class="err"><CircleAlert class="icon" aria-hidden="true" />Choose one.</p>
+			<p class="err"><Icon icon={CircleAlert} class="icon" />Choose one.</p>
 		{/if}
 	</fieldset>
 	<p class="muted">

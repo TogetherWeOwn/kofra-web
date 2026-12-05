@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import {
 		bucketConnectHref,
 		bucketDeleteHref,
@@ -8,10 +9,7 @@
 		deleteFilesAction,
 		downloadHref
 	} from '#lib/links.js';
-	import Download from '@lucide/svelte/icons/download';
-	import FileIcon from '@lucide/svelte/icons/file';
-	import Folder from '@lucide/svelte/icons/folder';
-	import Trash from '@lucide/svelte/icons/trash-2';
+	import { Download, File as FileIcon, Folder, Trash2 } from '#lib/icons.js';
 	import Notice from '#lib/components/Notice.svelte';
 	import Uploader from '#lib/components/Uploader.svelte';
 	import { bytes, count, date, dateTime } from '#lib/format.js';
@@ -122,7 +120,7 @@
 						<tr>
 							<th scope="row" colspan={cols}>
 								<a class="cell-link" href={bucketHref(b.name, parent)}>
-									<Folder class="icon" aria-hidden="true" />Up one level
+									<Icon icon={Folder} class="icon" />Up one level
 								</a>
 							</th>
 						</tr>
@@ -132,7 +130,7 @@
 							{#if data.canDelete}<td class="sel"></td>{/if}
 							<th scope="row">
 								<a class="cell-link" href={bucketHref(b.name, f.prefix)}>
-									<Folder class="icon" aria-hidden="true" />{f.name}/
+									<Icon icon={Folder} class="icon" />{f.name}/
 								</a>
 							</th>
 							<td class="num muted">–</td>
@@ -155,7 +153,7 @@
 								</td>
 							{/if}
 							<th scope="row" class="wrap-cell">
-								<span class="fname"><FileIcon class="icon" aria-hidden="true" />{f.name}</span>
+								<span class="fname"><Icon icon={FileIcon} class="icon" />{f.name}</span>
 							</th>
 							<td class="num">{bytes(f.size)}</td>
 							<td class="hs mono">{f.type || '–'}</td>
@@ -168,7 +166,7 @@
 										aria-label="Download {f.name}"
 										data-sveltekit-reload
 									>
-										<Download class="icon" aria-hidden="true" />Download
+										<Icon icon={Download} class="icon" />Download
 									</a>
 								{/if}
 							</td>
@@ -184,7 +182,7 @@
 			<div class="card-foot">
 				{#if data.canDelete && data.listing.files.length}
 					<button class="btn-plain btn-sm link-danger" type="submit" form="selection">
-						<Trash class="icon" aria-hidden="true" />Delete selected
+						<Icon icon={Trash2} class="icon" />Delete selected
 					</button>
 					<span class="muted small">Up to {data.maxDelete} files at a time.</span>
 				{/if}

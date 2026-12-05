@@ -1,8 +1,9 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import Csrf from '#lib/components/account/Csrf.svelte';
 	import { focusFirstInvalid } from '#lib/forms.js';
 	import { resolve } from '$app/paths';
-	import CircleAlert from '@lucide/svelte/icons/circle-alert';
+	import { CircleAlert } from '#lib/icons.js';
 	import { enhance } from '$app/forms';
 	import { Button } from '@kofra/ui';
 	import KeyReveal from '#lib/components/KeyReveal.svelte';
@@ -83,7 +84,7 @@
 					A label for you, such as the tool or computer that uses it.
 				</p>
 				{#if invalid === 'name'}<p class="err" id="name-err">
-						<CircleAlert class="icon" aria-hidden="true" />Use at most 64 characters.
+						<Icon icon={CircleAlert} class="icon" />Use at most 64 characters.
 					</p>{/if}
 			</div>{/if}
 		<fieldset
@@ -121,7 +122,7 @@
 				</p>
 			{/if}
 			{#if invalid === 'grants'}<p class="err" id="grants-err">
-					<CircleAlert class="icon" aria-hidden="true" />Give the key access to at least one bucket.
+					<Icon icon={CircleAlert} class="icon" />Give the key access to at least one bucket.
 				</p>{/if}
 		</fieldset>
 		<div class="actions">
