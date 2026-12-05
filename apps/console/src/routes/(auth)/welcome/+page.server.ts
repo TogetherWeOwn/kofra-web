@@ -9,12 +9,8 @@ const resumeStart = (event: Pick<RequestEvent, 'locals' | 'url'>) =>
 export const load: PageServerLoad = (event) => {
 	account(event);
 	const me = event.locals.me!;
-	if (me.workspaces.length && resumeStart(event)) redirect(303, '/start');
-	if (me.workspaces.length && me.user.totp) redirect(303, '/');
-	return {
-		workspace: me.workspaces.length > 0,
-		name: defaultWorkspaceName(me.user.name)
-	};
+	if (me.workspaces.length) redirect(303, resumeStart(event) ? '/start' : '/');
+	return { name: defaultWorkspaceName(me.user.name) };
 };
 
 export const actions: Actions = {
@@ -28,6 +24,7 @@ export const actions: Actions = {
 		}
 		if (resumeStart(event) || (event.locals.selfServe?.on && chosenPlan(event.cookies)))
 			redirect(303, '/start');
+		// Kofra API's fixture-smoke.mjs expects /welcome after workspace creation.
 		redirect(303, event.locals.me?.user.totp ? '/' : '/welcome');
 	}
 };

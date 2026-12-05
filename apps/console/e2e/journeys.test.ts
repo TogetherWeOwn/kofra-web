@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { emptyDemoBuckets } from './empty-demo';
 
 // Each test starts with a fresh browser context, so a fresh demo workspace.
 
@@ -18,23 +19,7 @@ test.describe('first bucket on Overview', () => {
 		page,
 		baseURL
 	}) => {
-		await page.context().addCookies([
-			{
-				name: 'kofra-demo',
-				value: Buffer.from(
-					JSON.stringify({
-						v: 1,
-						b: [],
-						xb: ['backups', 'family-photos', 'projects', 'media-archive', 'shared-docs'],
-						k: [],
-						xk: [],
-						o: [],
-						d: 0
-					})
-				).toString('base64url'),
-				url: baseURL!
-			}
-		]);
+		await emptyDemoBuckets(page, baseURL!);
 		await page.goto('/');
 		const form = page.getByRole('form', { name: 'Create your first bucket' });
 		const name = form.getByLabel('Bucket name');
