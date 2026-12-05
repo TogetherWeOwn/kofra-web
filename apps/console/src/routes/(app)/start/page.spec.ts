@@ -26,6 +26,10 @@ describe('/start upload instructions', () => {
 		expect(html).toContain('AWS_ACCESS_KEY_ID');
 		expect(html).toContain(endpoint);
 		expect(html).toContain('Check again');
+		expect(html).toContain('href="https://rclone.org/install/"');
+		expect(html).toContain('getting-started-install.html');
+		expect(html).toContain('WSL terminal');
+		expect(html).not.toContain('needs only curl');
 		expect(html).toContain('action="?/replace"');
 		expect(html).not.toContain('id="key-secret"');
 		expect(html).not.toContain('Copy the secret now');
