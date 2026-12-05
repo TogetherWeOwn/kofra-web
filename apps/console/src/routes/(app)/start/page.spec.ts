@@ -63,3 +63,34 @@ describe('/start first bucket', () => {
 		expect(html).toContain(help);
 	});
 });
+
+describe('/start held plan', () => {
+	const hold = {
+		title: 'Your payment is overdue',
+		message: 'Uploads are paused until the payment is settled.',
+		action: 'Open Billing to review the payment'
+	};
+	const held = (extra: object) => {
+		const { head, body } = render(Start, {
+			props: {
+				data: { stage: 'billing', hold, ...extra } as unknown as PageProps['data'],
+				form: null
+			}
+		});
+		return head + body;
+	};
+
+	it('shows the reason and a Billing link instead of a bare status', () => {
+		const html = held({});
+		expect(html).toContain('Your payment is overdue');
+		expect(html).toContain('Uploads are paused until the payment is settled.');
+		expect(html).toContain('href="/billing"');
+		expect(html).not.toContain('http-equiv="refresh"');
+	});
+
+	it('does not reload itself while the payment waits on the customer', () => {
+		const html = held({ hold: { ...hold, title: 'Waiting for your payment' } });
+		expect(html).toContain('Waiting for your payment');
+		expect(html).not.toContain('http-equiv="refresh"');
+	});
+});

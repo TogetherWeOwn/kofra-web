@@ -3,6 +3,7 @@ import { KofraError, paginate } from '@kofra/api';
 import { hasFreshStep, requireFreshStep } from '#lib/server/account/actions.js';
 import { actionFailed } from '#lib/server/api.js';
 import { BillingError, firstPutStored, getBilling } from '#lib/server/billing.js';
+import { planHold } from '#lib/server/plan-hold.js';
 import {
 	checkoutRetry,
 	checkoutReturnState,
@@ -89,6 +90,7 @@ export const load: PageServerLoad = async ({
 	const kept = url.searchParams.get('bucket');
 	return {
 		stage,
+		hold: stage === 'billing' ? planHold(live) : null,
 		firstStored,
 		crumbs,
 		checkout,

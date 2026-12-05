@@ -78,9 +78,12 @@
 		<p>Your workspace is getting its storage ready. The page continues on its own.</p>
 	</Notice>
 {:else if data.stage === 'billing'}
-	<Notice tone="info" title="Your plan is not active">
-		<p><a href={resolve('/(app)/billing')}>Open Billing</a> to see its status.</p>
-	</Notice>
+	{#if data.hold}
+		<Notice tone="info" title={data.hold.title}>
+			<p>{data.hold.message}</p>
+			<p><a href={resolve('/(app)/billing')}>{data.hold.action}</a></p>
+		</Notice>
+	{/if}
 {:else if data.stage === 'choose'}
 	{#if data.checkout === 'cancelled'}
 		<Notice tone="info" title="Checkout cancelled" live />
