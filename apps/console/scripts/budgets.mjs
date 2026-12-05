@@ -15,7 +15,9 @@ const APP = fileURLToPath(new URL('..', import.meta.url));
 // all client JS 82.5 KB) plus headroom. Raise them only with a reason in the PR.
 // 2026-12-02: total 120 -> 128 KB for the self-serve pages (/start, open sign-up: about 4.5 KB
 // together); every route stays far under its own 80 KB.
-export const BUDGET = { routeJs: 80 * 1024, totalJs: 128 * 1024, routeCss: 12 * 1024 };
+// 2026-12-05: total 128 -> 132 KB for the signup, payment and first-upload guidance in #93-#99
+// (main measured 128.1 KB); the largest route is still 63 KB.
+export const BUDGET = { routeJs: 80 * 1024, totalJs: 132 * 1024, routeCss: 12 * 1024 };
 
 const dir = process.argv[2]
 	? path.resolve(process.argv[2])
