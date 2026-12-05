@@ -1,4 +1,4 @@
-import { error, fail } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import { KofraError, paginate } from '@kofra/api';
 import { requireFreshStep } from '#lib/server/account/actions.js';
 import { actionFailed } from '#lib/server/api.js';
@@ -33,7 +33,7 @@ export const load: PageServerLoad = async ({ locals, url, cookies, request, plat
 	const crumbs = [{ label: 'Get started' }];
 	// A new workspace gets its storage within seconds; the page waits for it here.
 	if (locals.member?.state !== 'active') return { stage: 'setting_up' as const, crumbs };
-	billingFor(locals);
+	if (!locals.workspace.features.billing) redirect(303, '/');
 	// ?plan only preselects for this page; the sign-up and checkout posts keep the choice.
 	const asked = planId(url.searchParams.get('plan'));
 	let live;
