@@ -18,6 +18,7 @@
 		ws,
 		signedIn = false,
 		workspaceReady = true,
+		canResumeSetup = false,
 		children
 	}: {
 		path: string;
@@ -28,13 +29,15 @@
 		signedIn?: boolean;
 		/** False while the workspace is still being set up: no section links yet. */
 		workspaceReady?: boolean;
+		canResumeSetup?: boolean;
 		children: Snippet;
 	} = $props();
 	const nav = $derived(
 		NAV.filter(
 			(e) =>
 				(ws.features.billing || e.label !== 'Billing') &&
-				(ws.features.apiTokens || e.label !== 'API tokens')
+				(ws.features.apiTokens || e.label !== 'API tokens') &&
+				(canResumeSetup || e.label !== 'Get started')
 		)
 	);
 

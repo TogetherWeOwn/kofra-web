@@ -13,6 +13,7 @@ export const load: LayoutServerLoad = async ({ locals, route }) => {
 			workspace: locals.workspace.name,
 			ws: locals.workspace,
 			workspaceReady,
+			canResumeSetup: locals.selfServe?.on === true && locals.workspace.features.billing,
 			mode: locals.mode,
 			csrf: locals.me?.csrf
 		};
