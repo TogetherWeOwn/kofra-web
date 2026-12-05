@@ -163,6 +163,18 @@ describe('PricingTable', () => {
 			true
 		]);
 	});
+
+	it('shows availability in place of a signup link on a sold-out card', async () => {
+		const [vault, storage] = plans;
+		const a = await audit(PricingTable, {
+			plans: [{ ...vault!, cta: undefined, availability: 'Founders spots sold out' }, storage!]
+		});
+		const [soldOut, available] = all(a.document, '.plan');
+		expect(a.violations).toEqual([]);
+		expect(text(soldOut!)).toContain('Founders spots sold out');
+		expect(soldOut!.querySelector('a, button')).toBeNull();
+		expect(q(available!, 'a').getAttribute('href')).toBe('/early-access');
+	});
 });
 
 describe('ComparisonTable', () => {

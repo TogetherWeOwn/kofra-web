@@ -6,7 +6,7 @@
 	let { plans, headingLevel = 2 }: { plans: Plan[]; headingLevel?: HeadingLevel } = $props();
 </script>
 
-<!-- Plan cards: name, price with its unit, one call to action and what is included. -->
+<!-- Plan cards: name, price with its unit, availability or action, and what is included. -->
 <ul class="plans">
 	{#each plans as plan (plan.id)}
 		<li class="plan" class:featured={plan.featured}>
@@ -15,9 +15,13 @@
 				<span class="amt">{plan.price}</span> <span class="unit">{plan.unit}</span>
 			</p>
 			<p class="blurb">{plan.blurb}</p>
-			<Button href={plan.cta.href} variant={plan.featured ? 'primary' : 'secondary'} block>
-				{plan.cta.label}
-			</Button>
+			{#if plan.cta}
+				<Button href={plan.cta.href} variant={plan.featured ? 'primary' : 'secondary'} block>
+					{plan.cta.label}
+				</Button>
+			{:else}
+				<p class="availability">{plan.availability}</p>
+			{/if}
 			<ul class="checks" aria-label={`Included in ${plan.name}`}>
 				{#each plan.features as line (line)}
 					<li><Check size={17} strokeWidth={1.75} />{line}</li>
@@ -75,6 +79,10 @@
 		color: var(--color-ink-2);
 		margin: var(--space-2) 0 var(--space-6);
 		min-height: 3.2em;
+	}
+	.availability {
+		margin: 0;
+		font-weight: var(--font-weight-semibold);
 	}
 	.checks {
 		display: grid;

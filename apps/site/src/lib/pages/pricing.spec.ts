@@ -58,11 +58,28 @@ describe('planCards', () => {
 	});
 
 	it('prices a capacity plan per block with its first term and Founders spots', () => {
-		expect(capacity!).toMatchObject({ price: '$54', unit: 'per month' });
+		expect(capacity!).toMatchObject({
+			price: '$54',
+			unit: 'per month',
+			cta: { label: 'Choose Founders', href: '/x?plan=founders' }
+		});
 		expect(capacity!.blurb).toBe('10 TB of reserved capacity.');
 		expect(capacity!.features).toContain('$40.50 for the first term');
 		expect(capacity!.features).toContain('30 TB of downloads included each month');
 		expect(capacity!.features).toContain('1 Founders spot left');
+	});
+
+	it('shows sold-out capacity without offering signup or early access for the plan', () => {
+		const soldOut = { ...list.plans[1]!, founders_spots_left: 0 };
+		const [card] = planCards({ ...list, plans: [soldOut] }, () => {
+			throw new Error('Sold-out plans must not request an action');
+		});
+		expect(card).toMatchObject({
+			id: soldOut.id,
+			price: '$54',
+			availability: 'Founders spots sold out'
+		});
+		expect(card?.cta).toBeUndefined();
 	});
 
 	it('prices an annual and a two-year plan, with downloads still per month', () => {
