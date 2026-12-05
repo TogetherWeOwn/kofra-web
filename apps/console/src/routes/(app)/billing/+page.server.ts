@@ -81,13 +81,17 @@ export const load: PageServerLoad = async ({ locals, url, cookies, depends }) =>
 };
 
 function unavailable(message: string) {
-	return fail(503, { problem: { message, hint: 'Billing opens with the first release.' } });
+	return fail(503, {
+		checkoutRetry: undefined,
+		problem: { message, hint: 'Billing opens with the first release.' }
+	});
 }
 
 function stripeFailed(err: unknown, requestId: string | undefined) {
 	if (!(err instanceof StripeError)) throw err;
 	console.error({ event: 'payment_provider_refused', requestId, status: err.status });
 	return fail(502, {
+		checkoutRetry: undefined,
 		problem: { message: 'The payment page could not be opened.', hint: 'Try again in a minute.' }
 	});
 }
@@ -116,6 +120,7 @@ export const actions: Actions = {
 			const selection = readCheckout(await request.formData());
 			if (!selection)
 				return fail(400, {
+					checkoutRetry: undefined,
 					problem: { message: 'Choose a plan and confirm renewal before continuing.' }
 				});
 			return liveAction(locals, 'checkout', selection);

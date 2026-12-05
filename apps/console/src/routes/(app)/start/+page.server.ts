@@ -113,6 +113,7 @@ export const actions: Actions = {
 		const selection = readCheckout(await request.formData());
 		if (!selection)
 			return fail(400, {
+				checkoutRetry: undefined,
 				problem: { message: 'Choose a plan and confirm renewal before continuing.' }
 			});
 		// Stripe returns to /billing; these bring the person back to /start.

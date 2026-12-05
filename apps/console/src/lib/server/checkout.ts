@@ -55,8 +55,7 @@ export function readCheckout(fields: FormData): CheckoutSelection | null {
 		plan.length > 40 ||
 		typeof revision !== 'string' ||
 		!/^[0-9a-f]{64}$/.test(revision) ||
-		typeof region !== 'string' ||
-		!['EU', 'UK', 'other'].includes(region) ||
+		(region !== 'EU' && region !== 'UK' && region !== 'other') ||
 		fields.get('renewal') !== 'yes'
 	)
 		return null;
@@ -81,12 +80,17 @@ export async function liveAction(
 	} catch (err) {
 		if (!(err instanceof BillingError)) throw err;
 		return fail(err.status === 409 ? 409 : 503, {
+			// Restore choices on retry, with consent left for the next submission.
+			checkoutRetry: selection && { plan: selection.plan, region: selection.tax_region },
 			problem: {
 				message:
 					err.status === 409
 						? 'A plan or checkout is already in progress for this workspace.'
 						: 'The payment page could not be opened.',
-				hint: 'Check your billing status and try again.',
+				hint:
+					selection && err.status !== 409
+						? 'Review your choices and confirm renewal to try again.'
+						: 'Check your billing status and try again.',
 				requestId: err.requestId
 			}
 		});

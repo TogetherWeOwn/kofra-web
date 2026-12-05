@@ -45,7 +45,7 @@ export interface CheckoutSelection {
 	auto_renew_consent: boolean;
 	terms_revision: string;
 	start_now: boolean;
-	tax_region: string;
+	tax_region: 'EU' | 'UK' | 'other';
 }
 
 type ApiFetch = NonNullable<App.Locals['apiFetch']>;

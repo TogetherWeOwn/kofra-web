@@ -48,6 +48,36 @@ describe('hosted billing redirects', () => {
 			location: url
 		});
 	});
+
+	it('restores plan and region after a failed handoff without restoring consent', async () => {
+		const apiFetch = async () => new Response(null, { status: 503 });
+		const selection = readCheckout(form({ ...ok, start_now: 'yes' }));
+
+		const failure = await liveAction({ apiFetch }, 'checkout', selection!);
+		expect(failure).toMatchObject({
+			status: 503,
+			data: {
+				problem: { hint: 'Review your choices and confirm renewal to try again.' }
+			}
+		});
+		expect(failure.data.checkoutRetry).toEqual({ plan: 'storage', region: 'EU' });
+	});
+
+	it('leaves the billing status guidance for conflicts and portal failures', async () => {
+		const apiFetch = async () => new Response(null, { status: 409 });
+		const selection = readCheckout(form(ok));
+		const conflict = await liveAction({ apiFetch }, 'checkout', selection!);
+		expect(conflict).toMatchObject({
+			status: 409,
+			data: {
+				checkoutRetry: { plan: 'storage', region: 'EU' },
+				problem: { hint: 'Check your billing status and try again.' }
+			}
+		});
+		const portalFailure = await liveAction({ apiFetch }, 'portal');
+		expect(portalFailure.data.checkoutRetry).toBeUndefined();
+		expect(portalFailure.data.problem.hint).toBe('Check your billing status and try again.');
+	});
 });
 
 describe('checkout return state', () => {

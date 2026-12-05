@@ -21,6 +21,7 @@
 				: null)
 	);
 	const invalid = $derived(form && 'invalid' in form ? form.invalid : null);
+	const checkoutRetry = $derived(form && 'checkoutRetry' in form ? form.checkoutRetry : null);
 	// Stages that wait on something outside the page reload themselves.
 	const refresh = $derived(
 		created || replay
@@ -90,8 +91,8 @@
 		<CheckoutForm
 			live={data.live}
 			extraDownloadPrice={data.extraDownloadPrice}
-			preferredPlan={data.preferredPlan}
-			initialRegion={data.region}
+			preferredPlan={checkoutRetry?.plan ?? data.preferredPlan}
+			initialRegion={checkoutRetry?.region ?? data.region}
 			labelledBy="plan-h"
 			submitLabel="Continue to secure payment"
 		/>
