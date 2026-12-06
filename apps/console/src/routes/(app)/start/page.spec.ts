@@ -124,7 +124,7 @@ describe('/start waiting stages', () => {
 
 	it.each([
 		['setting_up', 'Setting up your workspace', '3;url=/start?waited=3'],
-		['waiting', 'Checkout opens in a moment', '10;url=/start?waited=10']
+		['waiting', 'Checkout opens in a moment', '5;url=/start?waited=5']
 	])('keeps reloading while the %s stage is within its minute', (stage, title, refresh) => {
 		const { html } = waiting(stage, { refresh, stalled: false });
 		expect(html).toContain(title);
