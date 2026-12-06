@@ -179,15 +179,15 @@ describe('waiting stages', () => {
 		});
 	});
 
-	it('reloads while billing has no plan to offer every 10 s, then stops after a minute', async () => {
+	it('reloads while billing has no plan to offer every 5 s, then stops after a minute', async () => {
 		expect(await start('?plan=pro', 'active', nothingYet)).toMatchObject({
 			stage: 'waiting',
-			refresh: '10;url=/start?plan=pro&waited=10',
+			refresh: '5;url=/start?plan=pro&waited=5',
 			stalled: false
 		});
-		expect(await start('?waited=50', 'active', nothingYet)).toMatchObject({
+		expect(await start('?waited=55', 'active', nothingYet)).toMatchObject({
 			stage: 'waiting',
-			refresh: '10;url=/start?waited=60',
+			refresh: '5;url=/start?waited=60',
 			stalled: false
 		});
 		expect(await start('?waited=60', 'active', nothingYet)).toMatchObject({
