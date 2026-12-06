@@ -22,7 +22,8 @@ describe('/start reload bound', () => {
 	it('reloads every 3 s while setting up, at most 20 times, then stalls', () => {
 		expect(startWait(at(''), 'setting_up')).toEqual({
 			refresh: '3;url=/start?waited=3',
-			stalled: false
+			stalled: false,
+			retry: '/start'
 		});
 		expect(reloads('setting_up')).toEqual({ count: 20, seconds: 60, stalled: true });
 	});
@@ -51,7 +52,7 @@ describe('/start reload bound', () => {
 	});
 
 	it('does not reload when the next reload would pass the minute', () => {
-		expect(startWait(at('?waited=57'), 'waiting')).toEqual({ refresh: null, stalled: true });
+		expect(startWait(at('?waited=57'), 'waiting')).toMatchObject({ refresh: null, stalled: true });
 		expect(startWait(at('?waited=57'), 'setting_up').refresh).toBe('3;url=/start?waited=60');
 	});
 
@@ -59,7 +60,8 @@ describe('/start reload bound', () => {
 		for (const waited of ['60', '61', '999999', '99999999999999999999999'])
 			expect(startWait(at(`?waited=${waited}`), 'setting_up')).toEqual({
 				refresh: null,
-				stalled: true
+				stalled: true,
+				retry: '/start'
 			});
 	});
 
@@ -75,8 +77,24 @@ describe('/start reload bound', () => {
 		expect(startWait(at('?waited=3&waited=50'), 'waiting').refresh).toBe('10;url=/start?waited=13');
 	});
 
+	it('offers a retry that keeps the request but not the count', () => {
+		expect(startWait(at('?plan=pro&bucket=photos&waited=60'), 'waiting').retry).toBe(
+			'/start?plan=pro&bucket=photos'
+		);
+	});
+
+	it('drops a form action key from the address it reloads and retries', () => {
+		const wait = startWait(at('?/checkout=&plan=pro'), 'waiting');
+		expect(wait.refresh).toBe('10;url=/start?plan=pro&waited=10');
+		expect(wait.retry).toBe('/start?plan=pro');
+	});
+
 	it('never reloads or stalls a stage that is not waiting', () => {
 		for (const stage of ['choose', 'billing', 'paid', 'checkout_return'])
-			expect(startWait(at('?waited=60'), stage)).toEqual({ refresh: null, stalled: false });
+			expect(startWait(at('?waited=60'), stage)).toEqual({
+				refresh: null,
+				stalled: false,
+				retry: null
+			});
 	});
 });

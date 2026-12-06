@@ -134,18 +134,23 @@ describe('/start waiting stages', () => {
 	});
 
 	it.each([
-		['setting_up', 'Setting up your workspace is taking longer than expected'],
-		['waiting', 'Checkout is taking longer than expected']
-	])('stops reloading and explains after the minute at the %s stage', (stage, title) => {
-		const { html } = waiting(stage, { refresh: null, stalled: true });
+		['setting_up', 'Setting up your workspace is taking longer than expected', false],
+		['waiting', 'Checkout is taking longer than expected', true]
+	])('stops reloading and explains after the minute at the %s stage', (stage, title, billing) => {
+		const { html } = waiting(stage, { refresh: null, stalled: true, retry: '/start?plan=pro' });
 		expect(html).toContain(title);
 		expect(html).toContain('This page stopped reloading itself.');
 		expect(html).not.toContain('http-equiv="refresh"');
 		expect(html).not.toContain('The page continues on its own');
-		expect(html).toContain('href="/billing"');
 		expect(html).toContain('href="https://kofra.app/support"');
-		expect(html).toContain('href="/start"');
+		expect(html).toContain('href="/start?plan=pro"');
 		expect(html).toContain('Check again');
+		// Billing is a dead end for a workspace that is still being set up.
+		expect(html.includes('href="/billing"')).toBe(billing);
+	});
+
+	it('retries at /start when the load gave no address', () => {
+		expect(waiting('waiting', { refresh: null, stalled: true }).html).toContain('href="/start"');
 	});
 
 	it('does not reload a started upload even if a wait is pending', () => {

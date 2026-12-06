@@ -19,6 +19,8 @@ export type StartWait = {
 	refresh: string | null;
 	/** The page has waited out its limit and now explains instead of reloading. */
 	stalled: boolean;
+	/** The address that starts a new wait (this one without the count), or null. */
+	retry: string | null;
 };
 
 /**
@@ -27,12 +29,18 @@ export type StartWait = {
  * another reload, however large, is a stalled one.
  */
 export function startWait(url: URL, stage: string): StartWait {
-	if (stage !== 'setting_up' && stage !== 'waiting') return { refresh: null, stalled: false };
+	if (stage !== 'setting_up' && stage !== 'waiting')
+		return { refresh: null, stalled: false, retry: null };
 	const raw = url.searchParams.get(WAITED_PARAM) ?? '';
 	const waited = /^\d+$/.test(raw) ? Number(raw) : 0;
 	const step = STEP_SECONDS[stage];
-	if (waited + step > WAIT_LIMIT_SECONDS) return { refresh: null, stalled: true };
+	// A form action's key (`?/checkout`) only means something on the POST that carried it.
 	const next = new URL(url);
+	for (const key of [...next.searchParams.keys()])
+		if (key.startsWith('/')) next.searchParams.delete(key);
+	next.searchParams.delete(WAITED_PARAM);
+	const retry = `${next.pathname}${next.search}`;
+	if (waited + step > WAIT_LIMIT_SECONDS) return { refresh: null, stalled: true, retry };
 	next.searchParams.set(WAITED_PARAM, String(waited + step));
-	return { refresh: `${step};url=${next.pathname}${next.search}`, stalled: false };
+	return { refresh: `${step};url=${next.pathname}${next.search}`, stalled: false, retry };
 }
