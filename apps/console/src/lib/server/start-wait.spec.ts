@@ -28,9 +28,9 @@ describe('/start reload bound', () => {
 		expect(reloads('setting_up')).toEqual({ count: 20, seconds: 60, stalled: true });
 	});
 
-	it('reloads every 10 s while waiting for checkout, at most 6 times, then stalls', () => {
-		expect(startWait(at(''), 'waiting').refresh).toBe('10;url=/start?waited=10');
-		expect(reloads('waiting')).toEqual({ count: 6, seconds: 60, stalled: true });
+	it('reloads every 5 s while waiting for checkout, at most 12 times, then stalls', () => {
+		expect(startWait(at(''), 'waiting').refresh).toBe('5;url=/start?waited=5');
+		expect(reloads('waiting')).toEqual({ count: 12, seconds: 60, stalled: true });
 	});
 
 	it('counts one minute across both stages, not one each', () => {
@@ -74,7 +74,7 @@ describe('/start reload bound', () => {
 		expect(startWait(at('?plan=pro&bucket=photos&waited=6'), 'setting_up').refresh).toBe(
 			'3;url=/start?plan=pro&bucket=photos&waited=9'
 		);
-		expect(startWait(at('?waited=3&waited=50'), 'waiting').refresh).toBe('10;url=/start?waited=13');
+		expect(startWait(at('?waited=3&waited=50'), 'waiting').refresh).toBe('5;url=/start?waited=8');
 	});
 
 	it('offers a retry that keeps the request but not the count', () => {
@@ -85,7 +85,7 @@ describe('/start reload bound', () => {
 
 	it('drops a form action key from the address it reloads and retries', () => {
 		const wait = startWait(at('?/checkout=&plan=pro'), 'waiting');
-		expect(wait.refresh).toBe('10;url=/start?plan=pro&waited=10');
+		expect(wait.refresh).toBe('5;url=/start?plan=pro&waited=5');
 		expect(wait.retry).toBe('/start?plan=pro');
 	});
 

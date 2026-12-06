@@ -8,8 +8,11 @@
 /** How long /start keeps reloading itself before it gives up and explains. */
 export const WAIT_LIMIT_SECONDS = 60;
 
-/** Seconds between reloads for each waiting stage. */
-const STEP_SECONDS = { setting_up: 3, waiting: 10 } as const;
+/**
+ * Seconds between reloads for each waiting stage. A customer sees the next step at most this
+ * long after it becomes ready, so neither passes 5.
+ */
+const STEP_SECONDS = { setting_up: 3, waiting: 5 } as const;
 
 /** The query parameter that carries the seconds waited so far. */
 export const WAITED_PARAM = 'waited';
