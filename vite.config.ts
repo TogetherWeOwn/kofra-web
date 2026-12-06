@@ -129,7 +129,7 @@ export default defineConfig({
 			// The release sets the root version with a two-space `"version"` line
 			// (.github/scripts/set-release-version.cjs).
 			{ files: ['./package.json'], options: { useTabs: false } },
-			// Blueprint workflow files keep t3code's style: the workflow script tests rewrite
+			// Blueprint workflow files keep the templates' style: the workflow script tests rewrite
 			// double-quoted constants (resolve-release.test.cjs), and updates diff cleanly.
 			{
 				files: ['.github/**'],
