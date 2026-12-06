@@ -4,7 +4,23 @@ Kofra Web is the public web front end of Kofra: the marketing site (`apps/site`,
 
 ## What makes Kofra Web special?
 
-- TODO(owner): the project's ranked priorities, for example reliability first.
+The site is how people find Kofra, and the console is where customers run it. Here's what we can never compromise on, in order.
+
+### 1. True to the product
+
+Prices, limits and features on the site match what the console and the API actually do. Never promise a feature that is not built.
+
+### 2. Fast
+
+Budgets are the design. Every page stays within its JS and CSS byte budget, and a slower page needs a reason in the PR.
+
+### 3. Accessible
+
+Every page passes axe in both themes at 390 and 1440 px, and works by keyboard.
+
+### 4. Measured
+
+We can't fix what we don't measure. Cloudflare Web Analytics runs on every page, the console included, and every console error shows a request ID the team can look up.
 
 ## A note from TODO(owner): owner first name
 
@@ -14,11 +30,11 @@ Channel both "measure twice, cut once" and "yagni". Fight scope creep. Try to ho
 
 The rest of this document is meant to help you navigate the codebase and make changes effectively. Think of these instructions less as "hard rules", more as "good defaults". The developer's preferences should be able to override anything here.
 
-TODO(owner): how the owner wants agents to work in this repo.
+Of note: Most Kofra Web changes come from AI agents running in T3 Code on a shared machine that also runs other projects' dev servers and agents. Be careful with processes, ports and data that are not yours. When you find a problem, fix its cause instead of working around it, and write code the next agent can read and change safely.
 
 ## Terminology
 
-- **you** = the agent reading this file. **we / us / maintainers** = TODO(owner): the people building Kofra. **visitor** = a person on the marketing site. **customer** = a person using the console.
+- **you** = the agent reading this file. **we / us / maintainers** = Ricky and the agents building Kofra. **visitor** = a person on the marketing site. **customer** = a person using the console.
 - Domain terms (site, console, demo mode, twin, registry, launch switch, forbidden words): [00_glossary.md](docs/internals/00_glossary.md).
 
 ## The ways to hurt yourself

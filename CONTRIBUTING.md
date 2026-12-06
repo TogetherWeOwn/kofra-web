@@ -13,7 +13,10 @@ a meaningful way.
 Things we are explicitly NOT interested in (and we will auto close):
 
 - New features (vouched contributors have [an exception](#vouched-features))
-- TODO(owner): the other kinds of PR this project closes on sight.
+- Redesigns and new themes
+- Prices, limits or product claims the product does not back
+- New frameworks, CSS libraries or analytics vendors
+- Third-party trackers or ad pixels
 
 The site has rules of its own:
 
@@ -57,7 +60,8 @@ A maintainer can ask you to open a PR that is not a bug fix. Link the request.
 <a id="vouched-features"></a>
 
 Vouched contributors in [.github/VOUCHED.td](.github/VOUCHED.td) can also open a small, focused
-feature PR without a request. Everything else on the list above is still closed: TODO(owner) DOC_NOT_INTERESTED_INLINE.
+feature PR without a request. Everything else on the list above is still closed: redesigns, product
+claims, new frameworks or libraries, and trackers.
 
 You can have 3 of these feature PRs open. A fourth is closed. Get one merged or closed, then open it
 again. Bug fix PRs do not count.
