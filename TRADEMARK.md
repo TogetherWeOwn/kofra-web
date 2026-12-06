@@ -34,4 +34,4 @@ The only official Kofra Web websites and distributions are:
 
 ## Contact
 
-For trademark permission requests or to report unauthorized use or impersonation, contact [TODO(owner) DOC_LEGAL_EMAIL](mailto:TODO(owner) DOC_LEGAL_EMAIL).
+For trademark permission requests or to report unauthorized use or impersonation, contact [legal@two.gg](mailto:legal@two.gg).

@@ -22,7 +22,7 @@ Every page passes axe in both themes at 390 and 1440 px, and works by keyboard.
 
 We can't fix what we don't measure. Cloudflare Web Analytics runs on every page, the console included, and every console error shows a request ID the team can look up.
 
-## A note from TODO(owner): owner first name
+## A note from Ricky
 
 I like ambitious ideas, simple systems, and software that feels obvious. Do not preserve complexity just because it already exists. Do not introduce machinery because it looks architecturally impressive. Understand the real constraint, then fight for the smallest model that makes the correct behavior unsurprising.
 
