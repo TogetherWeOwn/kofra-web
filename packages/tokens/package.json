@@ -9,8 +9,8 @@
 	},
 	"scripts": {
 		"build": "node scripts/build.ts",
-		"check": "tsc --noEmit",
-		"test:unit": "vitest --run"
+		"typecheck": "tsc --noEmit",
+		"test": "vitest --run"
 	},
 	"devDependencies": {
 		"@types/node": "^24",

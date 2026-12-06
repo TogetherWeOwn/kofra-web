@@ -8,7 +8,9 @@ import { assertSellerConfig } from '../../packages/billing-policy/seller-validat
 assertSellerConfig(seller);
 /** wrangler.jsonc vars (full-line // comments only, no trailing commas). */
 const vars: Record<string, string> =
-	JSON.parse(readFileSync('wrangler.jsonc', 'utf8').replace(/^\s*\/\/.*$/gm, '')).vars ?? {};
+	JSON.parse(
+		readFileSync(new URL('wrangler.jsonc', import.meta.url), 'utf8').replace(/^\s*\/\/.*$/gm, '')
+	).vars ?? {};
 const waitlistOn =
 	process.env.KOFRA_SIGNUP_OPEN !== 'true' &&
 	vars.WAITLIST_ENABLED === 'true' &&

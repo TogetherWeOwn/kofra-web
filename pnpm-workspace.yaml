@@ -1,24 +1,52 @@
 packages:
   - apps/*
   - packages/*
+  - oxlint-plugin-kofra
 
-# Only these packages may run install scripts (native binaries for the
-# Workers runtime and the bundler).
+catalog:
+  '@effect/platform-node': 4.2.0
+  '@effect/vitest': 4.2.0
+  # 24.19.2, not 24.12.4: packages/ui already needs ^24.19.2, and one version keeps a
+  # single vite-plus instance for vp test and @effect/vitest.
+  '@types/node': 24.19.2
+  effect: 4.2.0
+  # 1.9.0, not 1.8.0: it bundles vitest 5.1.2, the version the apps' own vitest
+  # (^5.1.2) needs for its @vitest/* peers under strictPeerDependencies.
+  vite-plus: 1.9.0
+
+overrides:
+  # vp test supplies vitest; a second copy breaks @effect/vitest in the oxlint plugin tests.
+  '@effect/vitest>vitest': '-'
+  # Lighthouse CI's older launcher pulls in vulnerable glob through rimraf (kept from 4da6d23).
+  '@lhci/cli@0.16.1>chrome-launcher': 1.2.3
+  # Patched WebSocket dependency for pinned Cloudflare development tools (kept from 4da6d23).
+  'ws@>=8.21.0 <8.23.0': 8.23.0
+  # One vite-plus everywhere, so the packageExtensions entry below resolves its catalog: spec.
+  vite-plus: 'catalog:'
+
+packageExtensions:
+  # Our patch makes @effect/vitest import vite-plus/test, so the oxlint plugin tests
+  # share vp test's vitest instead of whichever copy pnpm hoists. A catalog: spec here
+  # resolves through the vite-plus override above.
+  '@effect/vitest@*':
+    dependencies:
+      vite-plus: 'catalog:'
+  # Lighthouse (via @lhci/cli) loads intl-messageformat, which requires tslib without
+  # declaring it; pnpm's strict layout then cannot resolve it (kept from 4da6d23).
+  intl-messageformat@10:
+    dependencies:
+      tslib: ^2.8.1
+
+patchedDependencies:
+  '@effect/vitest@4.2.0': patches/@effect__vitest@4.2.0.patch
+
+# Unmet peers fail resolution, so a pin outside a dependency's peer range is
+# caught when the lockfile changes instead of scrolling past as a warning.
+strictPeerDependencies: true
+
+# pnpm 10 (packageManager): allowBuilds is pnpm 11+, so build scripts stay on the pnpm 10 list.
 onlyBuiltDependencies:
   - esbuild
   - workerd
 
 engineStrict: true
-
-overrides:
-  # Patched WebSocket dependency for pinned Cloudflare development tools.
-  'ws@>=8.21.0 <8.23.0': 8.23.0
-  # Lighthouse CI's older launcher pulls in vulnerable glob through rimraf.
-  '@lhci/cli@0.16.1>chrome-launcher': 1.2.3
-
-# Lighthouse (via @lhci/cli) loads intl-messageformat, which requires tslib without
-# declaring it; pnpm's strict layout then cannot resolve it.
-packageExtensions:
-  intl-messageformat@10:
-    dependencies:
-      tslib: ^2.8.1
