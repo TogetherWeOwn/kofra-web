@@ -140,3 +140,69 @@ it('suggests a new bucket name when no first-upload key exists or the keys canno
 		expect(data.resumed).toBe(false);
 	}
 });
+
+describe('waiting stages', () => {
+	const start = (search: string, state: string, billing: object) =>
+		load({
+			url: new URL(`https://console.example.test/start${search}`),
+			cookies: { get: () => undefined },
+			request: new Request('https://console.example.test/start'),
+			platform: undefined,
+			depends: vi.fn(),
+			locals: {
+				mode: 'live',
+				selfServe: { on: true },
+				member: { id: 'ws_1', state },
+				workspace: { features: { billing: true } },
+				apiFetch: vi.fn(async () => Response.json(billing))
+			}
+		} as unknown as Parameters<typeof load>[0]) as Promise<{
+			stage: string;
+			refresh: string | null;
+			stalled: boolean;
+		}>;
+	const nothingYet = { capacity_status: 'none', options: [], pricing: { extra_per_gb: 0.01 } };
+
+	it('reloads a new workspace every 3 s with the wait carried in the address', async () => {
+		expect(await start('', 'setting_up', nothingYet)).toMatchObject({
+			stage: 'setting_up',
+			refresh: '3;url=/start?waited=3',
+			stalled: false
+		});
+	});
+
+	it('stops reloading a workspace that is still not ready after a minute', async () => {
+		expect(await start('?waited=60', 'setting_up', nothingYet)).toMatchObject({
+			stage: 'setting_up',
+			refresh: null,
+			stalled: true
+		});
+	});
+
+	it('reloads while billing has no plan to offer every 10 s, then stops after a minute', async () => {
+		expect(await start('?plan=pro', 'active', nothingYet)).toMatchObject({
+			stage: 'waiting',
+			refresh: '10;url=/start?plan=pro&waited=10',
+			stalled: false
+		});
+		expect(await start('?waited=50', 'active', nothingYet)).toMatchObject({
+			stage: 'waiting',
+			refresh: '10;url=/start?waited=60',
+			stalled: false
+		});
+		expect(await start('?waited=60', 'active', nothingYet)).toMatchObject({
+			stage: 'waiting',
+			refresh: null,
+			stalled: true
+		});
+	});
+
+	it('does not reload a paid workspace even when the address carries a wait', async () => {
+		const paid = { capacity_status: 'paid', options: [], pricing: { extra_per_gb: 0.01 } };
+		expect(await start('?waited=9', 'active', paid)).toMatchObject({
+			stage: 'paid',
+			refresh: null,
+			stalled: false
+		});
+	});
+});

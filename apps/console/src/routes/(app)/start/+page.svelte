@@ -21,22 +21,27 @@
 				: null)
 	);
 	const invalid = $derived(form && 'invalid' in form ? form.invalid : null);
-	// Stages that wait on something outside the page reload themselves.
-	const refresh = $derived(
-		created || replay
-			? null
-			: data.stage === 'setting_up'
-				? 3
-				: data.stage === 'waiting'
-					? 10
-					: null
-	);
+	// Stages that wait on something outside the page reload themselves, for a minute at most
+	// (start-wait.ts); after that the page explains instead.
+	const refresh = $derived(created || replay ? null : data.refresh);
 </script>
 
 <svelte:head>
 	<title>Get started: Kofra console</title>
-	{#if refresh}<meta http-equiv="refresh" content={String(refresh)} />{/if}
+	{#if refresh}<meta http-equiv="refresh" content={refresh} />{/if}
 </svelte:head>
+
+{#snippet stalled(title: string, what: string, billing: boolean)}
+	<Notice tone="warning" {title}>
+		<p>{what}</p>
+		<p>
+			<a href={data.retry ?? resolve('/(app)/start')} data-sveltekit-reload>Check again</a>. If it
+			stays like this, {#if billing}open <a href={resolve('/(app)/billing')}>Billing</a> to see your plan,
+				or
+			{/if}<a href="https://kofra.app/support">contact Kofra support</a>.
+		</p>
+	</Notice>
+{/snippet}
 
 <div class="ph">
 	<div>
@@ -69,6 +74,18 @@
 			</form>
 		</section>
 	{/if}
+{:else if data.stage === 'setting_up' && data.stalled}
+	{@render stalled(
+		'Setting up your workspace is taking longer than expected',
+		'Your workspace is not ready yet, so there is nothing to pay for or upload to. This page stopped reloading itself.',
+		false
+	)}
+{:else if data.stage === 'waiting' && data.stalled}
+	{@render stalled(
+		'Checkout is taking longer than expected',
+		'Your workspace’s storage and billing are not ready yet, so plans are not offered. This page stopped reloading itself.',
+		true
+	)}
 {:else if data.stage === 'setting_up'}
 	<Notice tone="info" title="Setting up your workspace" live>
 		<p>This takes a few seconds. The page continues on its own.</p>

@@ -113,3 +113,53 @@ describe('/start held plan', () => {
 		expect(html).not.toContain('http-equiv="refresh"');
 	});
 });
+
+describe('/start waiting stages', () => {
+	const waiting = (stage: string, extra: object) => {
+		const { head, body } = render(Start, {
+			props: { data: { stage, ...extra } as unknown as PageProps['data'], form: null }
+		});
+		return { head, body, html: head + body };
+	};
+
+	it.each([
+		['setting_up', 'Setting up your workspace', '3;url=/start?waited=3'],
+		['waiting', 'Checkout opens in a moment', '10;url=/start?waited=10']
+	])('keeps reloading while the %s stage is within its minute', (stage, title, refresh) => {
+		const { html } = waiting(stage, { refresh, stalled: false });
+		expect(html).toContain(title);
+		expect(html).toContain(`<meta http-equiv="refresh" content="${refresh}"`);
+		expect(html).not.toContain('stopped reloading');
+		expect(html).not.toContain('href="/billing"');
+	});
+
+	it.each([
+		['setting_up', 'Setting up your workspace is taking longer than expected', false],
+		['waiting', 'Checkout is taking longer than expected', true]
+	])('stops reloading and explains after the minute at the %s stage', (stage, title, billing) => {
+		const { html } = waiting(stage, { refresh: null, stalled: true, retry: '/start?plan=pro' });
+		expect(html).toContain(title);
+		expect(html).toContain('This page stopped reloading itself.');
+		expect(html).not.toContain('http-equiv="refresh"');
+		expect(html).not.toContain('The page continues on its own');
+		expect(html).toContain('href="https://kofra.app/support"');
+		expect(html).toContain('href="/start?plan=pro"');
+		expect(html).toContain('Check again');
+		// Billing is a dead end for a workspace that is still being set up.
+		expect(html.includes('href="/billing"')).toBe(billing);
+	});
+
+	it('retries at /start when the load gave no address', () => {
+		expect(waiting('waiting', { refresh: null, stalled: true }).html).toContain('href="/start"');
+	});
+
+	it('does not reload a started upload even if a wait is pending', () => {
+		const { head } = render(Start, {
+			props: {
+				data: { ...data, refresh: '3;url=/start?waited=3' } as unknown as PageProps['data'],
+				form: { replay }
+			}
+		});
+		expect(head).not.toContain('http-equiv="refresh"');
+	});
+});
