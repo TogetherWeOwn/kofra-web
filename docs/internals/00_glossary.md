@@ -1,6 +1,6 @@
 # Glossary
 
-- **Site**: the marketing site at kofra.app (`apps/site`, Worker `kofra-site`; staging `kofra-site-staging`).
+- **Site**: the marketing site at kofra.app (`apps/site`, Worker `kofra-site`; each labeled PR gets its own test site `ts-kofra-web-pr<N>-site` on workers.dev).
 - **Console**: the customer console at console.kofra.app (`apps/console`). Deployed by kofra-api's release.
 - **Demo mode**: the console's only data mode today; an in-memory API that follows the contract, with each
   visitor's changes in one cookie.

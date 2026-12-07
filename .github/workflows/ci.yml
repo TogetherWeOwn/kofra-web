@@ -281,6 +281,24 @@ jobs:
         working-directory: apps/site
         run: node scripts/lh-ratchet.mjs | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # Every merge to main deploys production, and a database change cannot be taken back by
+  # redeploying the previous commit. A migration must be rollback-safe (expand/contract):
+  # see .github/scripts/check-migration-safety.cjs.
+  migrations:
+    name: Migrations are rollback-safe
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the migrations the change adds
+        run: node .github/scripts/check-migration-safety.cjs "${{ github.event.pull_request.base.sha }}" apps/site/migrations/
+
   # Branch protection requires this job by its name, `Check`. It fails when any
   # other job fails, is cancelled, or is skipped without a reason, so splitting
   # or resharding jobs needs no ruleset change. Add every new job to `needs`.
@@ -289,7 +307,7 @@ jobs:
   check:
     name: Check
     if: ${{ always() }}
-    needs: [changes, lint, build, test, test_web]
+    needs: [changes, lint, build, test, test_web, migrations]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -304,5 +322,6 @@ jobs:
             | {build: ["build", "typecheck"]} as $renamed
             | all(to_entries[];
                 .value.result == "success"
+                or (.key == "migrations" and .value.result == "skipped")
                 or (.value.result == "skipped"
                   and (($renamed[.key] // [.key]) | all(.[]; $gates[.] == "false"))))' > /dev/null

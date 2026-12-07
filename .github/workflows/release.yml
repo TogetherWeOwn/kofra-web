@@ -44,8 +44,7 @@ permissions:
 jobs:
   # Picks the commit every later job builds. Nightlies and tag pushes build the
   # triggering commit. Manual stable releases build the commit of the latest
-  # published nightly, so stable only ever ships a build that nightly users
-  # have already run. Scheduled runs also decide here whether a nightly is due.
+  # published nightly. Scheduled runs also decide here whether a nightly is due.
   # The PAUSE_NIGHTLY repository variable skips scheduled runs only; every later
   # job needs this one, so a skip here skips the whole run.
   resolve_commit:
@@ -159,7 +158,7 @@ jobs:
             # release for a commit end users must never receive. Never scheduled.
             # Same versioning as nightly under its own prerelease identifier.
             # A preview release stays a draft (see "Publish prerelease") and
-            # nothing is published or deployed for it, so no install can be offered one.
+            # nothing is published for it, so no install can be offered one.
             nightly_date="$(date -u -d "$NIGHTLY_DATE" +%Y%m%d)"
 
             node .github/scripts/resolve-release.cjs version \
@@ -247,118 +246,14 @@ jobs:
         run: |
           vp run test
 
-  # A nightly is the staging deploy of the triggering commit. The tag and the GitHub
-  # prerelease below exist only after this job succeeds, so a failed deploy leaves
-  # no orphaned tag. $RELEASE_SHA is the commit to deploy; build the image from it
-  # once here and let production reuse that image.
-  deploy_staging:
-    name: Deploy to staging
-    needs: [preflight, quality, test]
-    if: ${{ !failure() && !cancelled() && needs.preflight.result == 'success' && needs.quality.result == 'success' && needs.test.result == 'success' && needs.preflight.outputs.release_channel == 'nightly' }}
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_HEAVY_RUNNER == 'boat' && 'boat' || 'ubuntu-24.04' }}
-    timeout-minutes: 30
-    environment: staging
-    permissions:
-      contents: read
-      # Cloud deploys authenticate with OIDC federation instead of a stored key.
-      # Remove this if the deploy command uses a static token.
-      id-token: write
-    env:
-      RELEASE_SHA: ${{ needs.preflight.outputs.ref }}
-      RELEASE_VERSION: ${{ needs.preflight.outputs.package_version }}
-      RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
-      RELEASE_CHANNEL: ${{ needs.preflight.outputs.release_channel }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          ref: ${{ needs.preflight.outputs.ref }}
-
-      - name: Setup dependencies
-        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
-        with:
-          node-version-file: package.json
-          cache: true
-
-      - name: Align package versions to release version
-        run: node .github/scripts/set-release-version.cjs "${{ needs.preflight.outputs.package_version }}"
-
-      - name: Deploy to staging
-        run: bash scripts/release-deploy.sh staging
-        # The staging environment's Cloudflare credentials and site settings.
-        env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
-          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
-          KOFRA_WEB_ANALYTICS_TOKEN: ${{ secrets.KOFRA_WEB_ANALYTICS_TOKEN }}
-          KOFRA_LEGAL_SETTINGS: ${{ secrets.KOFRA_LEGAL_SETTINGS }}
-          SITE_STAGING_HOST: ${{ secrets.SITE_STAGING_HOST }}
-          WORKERS_OBSERVABILITY_ENABLED: ${{ vars.WORKERS_OBSERVABILITY_ENABLED }}
-          KOFRA_PRICES_LIVE: ${{ vars.KOFRA_PRICES_LIVE }}
-          KOFRA_API_WORKER: ${{ vars.KOFRA_API_WORKER }}
-          KOFRA_SIGNUP_LINKS: ${{ vars.KOFRA_SIGNUP_LINKS }}
-          KOFRA_SIGNUP_ORIGIN: ${{ vars.KOFRA_SIGNUP_ORIGIN }}
-
-  # A stable release deploys the exact commit of the latest published nightly (see
-  # resolve_commit), so production never runs a commit that did not run on staging.
-  # The `production` environment admits only main and v* tags. Promote the
-  # staging image by $RELEASE_SHA rather than building it again.
-  deploy_production:
-    name: Deploy to production
-    needs: [preflight, quality, test]
-    if: ${{ !failure() && !cancelled() && needs.preflight.result == 'success' && needs.quality.result == 'success' && needs.test.result == 'success' && needs.preflight.outputs.release_channel == 'stable' }}
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_HEAVY_RUNNER == 'boat' && 'boat' || 'ubuntu-24.04' }}
-    timeout-minutes: 30
-    environment: production
-    permissions:
-      contents: read
-      # Cloud deploys authenticate with OIDC federation instead of a stored key.
-      # Remove this if the deploy command uses a static token.
-      id-token: write
-    env:
-      RELEASE_SHA: ${{ needs.preflight.outputs.ref }}
-      RELEASE_VERSION: ${{ needs.preflight.outputs.package_version }}
-      RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
-      RELEASE_CHANNEL: ${{ needs.preflight.outputs.release_channel }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          ref: ${{ needs.preflight.outputs.ref }}
-
-      - name: Setup dependencies
-        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
-        with:
-          node-version-file: package.json
-          cache: true
-
-      - name: Align package versions to release version
-        run: node .github/scripts/set-release-version.cjs "${{ needs.preflight.outputs.package_version }}"
-
-      - name: Deploy to production
-        run: bash scripts/release-deploy.sh production
-        # The production environment's Cloudflare credentials and site settings.
-        env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
-          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
-          KOFRA_WEB_ANALYTICS_TOKEN: ${{ secrets.KOFRA_WEB_ANALYTICS_TOKEN }}
-          KOFRA_LEGAL_SETTINGS: ${{ secrets.KOFRA_LEGAL_SETTINGS }}
-          SITE_STAGING_HOST: ${{ secrets.SITE_STAGING_HOST }}
-          WORKERS_OBSERVABILITY_ENABLED: ${{ vars.WORKERS_OBSERVABILITY_ENABLED }}
-          KOFRA_PRICES_LIVE: ${{ vars.KOFRA_PRICES_LIVE }}
-          KOFRA_API_WORKER: ${{ vars.KOFRA_API_WORKER }}
-          KOFRA_SIGNUP_LINKS: ${{ vars.KOFRA_SIGNUP_LINKS }}
-          KOFRA_SIGNUP_ORIGIN: ${{ vars.KOFRA_SIGNUP_ORIGIN }}
-
-  # Tags and publishes the release record last, after the deploy it describes.
-  # A service has no assets; the release is the tag and its notes.
+  # Tags and publishes the release record last. A nightly or stable release only
+  # names a commit that main has already deployed to production (deploy-production.yml
+  # runs on every merge); nothing is deployed here. A service has no assets; the
+  # release is the tag and its notes.
   release:
     name: Publish GitHub Release
-    needs: [preflight, quality, test, deploy_staging, deploy_production]
-    if: ${{ !failure() && !cancelled() && needs.preflight.result == 'success' && needs.quality.result == 'success' && needs.test.result == 'success' && (needs.deploy_staging.result == 'success' || needs.deploy_staging.result == 'skipped') && (needs.deploy_production.result == 'success' || needs.deploy_production.result == 'skipped') }}
+    needs: [preflight, quality, test]
+    if: ${{ !failure() && !cancelled() && needs.preflight.result == 'success' && needs.quality.result == 'success' && needs.test.result == 'success' }}
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_HEAVY_RUNNER == 'boat' && 'boat' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     permissions:

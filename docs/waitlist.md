@@ -200,7 +200,7 @@ repository, or in CI logs.
    - The build log ends with `waitlist=true`.
    - `/early-access` shows the form, and its `Content-Security-Policy` header lists
      `https://challenges.cloudflare.com` in `script-src` and `frame-src`. Every other page still
-     has `script-src 'self'` only. On staging, verify that the actual Turnstile widget loads
+     has `script-src 'self'` only. On a PR preview, verify that the actual Turnstile widget loads
      and completes the challenge without CSP errors.
    - Sign up with your own address, confirm from the email, and see "You are on the list".
    - The Worker's settings show the hourly cron trigger.
