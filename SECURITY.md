@@ -15,7 +15,7 @@ in their area.
 Both apps are public Cloudflare Workers. The site holds no user data except the early-access waitlist, which is
 off. The console's only mode today is the demo: an in-memory API per visitor cookie, with sample data, no
 identity and no secret; any other mode answers 503 on every page. Secrets reach the Workers only through the
-protected `staging` and `production` GitHub environments at release time and are never committed (`.env`,
+protected `staging` (previews) and `production` GitHub environments at deploy time and are never committed (`.env`,
 `.dev.vars`). The console sends a CSP with per-response nonces and no inline styles, and destructive
 console actions are confirmed on the server. Public material must not name back-end vocabulary or internal
 names (the forbidden-word check). Out of scope: the Kofra API and the console's production deploy (kofra-api),
@@ -37,7 +37,7 @@ and Cloudflare's own platform.
 - Check the reported commit against `main`. Reports often trail fixes.
 - Prove a finding with a failing test at the lowest layer that shows it, as
   [Verifying](AGENTS.md#verifying) describes. Do not run a PoC against
-  kofra.app, console.kofra.app, the staging site or any live environment; use a dev server on seeded data.
+  kofra.app, console.kofra.app, a preview site or any live environment; use a dev server on seeded data.
 - Treat report attachments as untrusted. Extract them into an empty directory
   outside the worktree and read PoCs before running anything.
 - Fix confirmed findings rather than filing them. Keep advisory details out of

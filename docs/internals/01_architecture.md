@@ -33,7 +33,7 @@ Also off for every build unless set to `true` (see `src/lib/site.ts`):
 
 "Sign in" (`https://console.kofra.app/sign-in`) is linked in every build. CI builds the site with both switches
 on (`scripts/check-launch.mjs`) and with indexing on (`scripts/check-indexable.mjs`) and checks the result.
-Turn `KOFRA_SIGNUP_OPEN` on only once the console serves `/signup`. Verify the status page on staging before
+Turn `KOFRA_SIGNUP_OPEN` on only once the console serves `/signup`. Verify the status page on a PR preview before
 setting `KOFRA_STATUS_LIVE=true` for a public build.
 
 ## Live prices

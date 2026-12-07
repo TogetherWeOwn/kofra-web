@@ -15,12 +15,14 @@ import { cloudflare, restore, watch } from './release-health.mjs';
 const apex = 'kofra.app';
 const www = `www.${apex}`;
 const target = process.env.TARGET;
-assert.ok(target === 'staging' || target === 'production', 'Invalid release target');
-const staging = target === 'staging';
-const hostname = staging ? process.env.SITE_STAGING_HOST : apex;
-assert.ok(hostname && /^[a-z0-9.-]+$/.test(hostname), 'Missing or invalid site hostname');
-assert.ok(!staging || (hostname.endsWith(`.${apex}`) && hostname !== www));
-const worker = staging ? 'kofra-site-staging' : 'kofra-site';
+assert.ok(target === 'preview' || target === 'production', 'Invalid release target');
+// A preview is an isolated test site for one pull request: its own Worker on workers.dev,
+// never a Custom Domain, route or DNS record on kofra.app.
+const preview = target === 'preview';
+const stage = process.env.PREVIEW_STAGE ?? '';
+assert.ok(!preview || /^pr[1-9][0-9]{0,8}$/.test(stage), 'Invalid preview stage');
+let hostname = preview ? '' : apex;
+const worker = preview ? `ts-kofra-web-${stage}-site` : 'kofra-site';
 const bundle = 'release-bundle';
 const rumToken = process.env.KOFRA_WEB_ANALYTICS_TOKEN;
 assert.ok(!rumToken || validBeaconToken(rumToken), 'Invalid Web Analytics site token');
@@ -67,16 +69,53 @@ assert.ok(
 	})(),
 	'Invalid sign-up origin'
 );
-// Staging plan buttons must never send testers to the production console.
+// Preview plan buttons must never send testers to the production console.
 assert.ok(
-	!(staging && signupLinks === 'true') ||
+	!(preview && signupLinks === 'true') ||
 		(process.env.KOFRA_SIGNUP_ORIGIN && signupOrigin !== 'https://console.kofra.app'),
-	'Staging sign-up links need KOFRA_SIGNUP_ORIGIN set to a console other than production'
+	'Preview sign-up links need KOFRA_SIGNUP_ORIGIN set to a console other than production'
 );
 const workerSecrets = {
 	...(rumToken && { KOFRA_WEB_ANALYTICS_TOKEN: rumToken }),
 	KOFRA_LEGAL_SETTINGS: legalSettings
 };
+
+async function cloudflareRequest(method, path) {
+	const { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: token } = process.env;
+	assert.ok(account && token, 'Missing Cloudflare deployment credentials');
+	const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}${path}`, {
+		method,
+		redirect: 'error',
+		headers: { Authorization: `Bearer ${token}` },
+		signal: AbortSignal.timeout(30000)
+	});
+	const info = await response.json().catch(() => ({}));
+	return { response, info };
+}
+
+// The preview's own workers.dev address: <Worker>.<account subdomain>.workers.dev.
+async function previewHostname() {
+	const { response, info } = await cloudflareRequest('GET', '/workers/subdomain');
+	assert.ok(
+		response.ok && info.success && /^[a-z0-9-]+$/.test(info.result?.subdomain ?? ''),
+		'The account has no workers.dev subdomain'
+	);
+	return `${worker}.${info.result.subdomain}.workers.dev`;
+}
+
+// Removes the preview Worker, which takes its secrets with it. A missing Worker counts as done.
+async function destroy() {
+	assert.ok(preview, 'Only a preview can be destroyed');
+	const { response, info } = await cloudflareRequest(
+		'DELETE',
+		`/workers/scripts/${worker}?force=true`
+	);
+	assert.ok(
+		response.ok || response.status === 404,
+		`Preview delete failed (HTTP ${response.status}, codes: ${info.errors?.map(({ code }) => code).join(', ')})`
+	);
+	console.log(`Removed ${worker}.`);
+}
 
 async function deploy() {
 	const { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: token } = process.env;
@@ -98,13 +137,12 @@ async function deploy() {
 	}
 
 	const domainsPath = `/accounts/${account}/workers/domains`;
-	const domains = await api(domainsPath);
-	const hosts = staging ? [hostname] : [apex, www];
+	const domains = preview ? [] : await api(domainsPath);
+	const hosts = preview ? [] : [apex, www];
 	const missing = [];
 	for (const host of hosts) {
 		const domain = domains.find((entry) => entry.hostname === host);
 		if (!domain) {
-			assert.ok(!staging, 'The expected staging Custom Domain is missing');
 			missing.push(host);
 			continue;
 		}
@@ -142,8 +180,10 @@ async function deploy() {
 		delete config[key];
 	}
 	config.name = worker;
-	config.workers_dev = false;
+	config.workers_dev = preview;
 	config.preview_urls = false;
+	// A preview runs no scheduled jobs.
+	if (preview) config.triggers = { crons: [] };
 	config.analytics_engine_datasets = [
 		{ binding: 'WORKER_ERRORS', dataset: `kofra_site_errors_${target}` },
 		// Funnel step counts; a data point holds the step name only.
@@ -175,7 +215,7 @@ async function deploy() {
 		'exec',
 		'wrangler',
 		'deploy',
-		...(!staging ? ['--message', releaseMessage()] : []),
+		...(!preview ? ['--message', releaseMessage()] : []),
 		'--config',
 		join('../..', configPath)
 	];
@@ -213,12 +253,7 @@ async function deploy() {
 
 async function smoke() {
 	const headers = { 'Cache-Control': 'no-cache' };
-	if (staging) {
-		const { CF_ACCESS_CLIENT_ID: id, CF_ACCESS_CLIENT_SECRET: secret } = process.env;
-		assert.ok(id && secret, 'Missing staging Access service credentials');
-		headers['CF-Access-Client-Id'] = id;
-		headers['CF-Access-Client-Secret'] = secret;
-	}
+	if (preview) hostname = await previewHostname();
 	const get = (host, path, requestHeaders = {}) =>
 		fetch(`https://${host}${path}`, {
 			redirect: 'manual',
@@ -294,19 +329,10 @@ async function smoke() {
 	};
 
 	// Allow time for DNS, certificates and the Worker version to reach the edge.
-	const deadline = Date.now() + (staging ? 120_000 : 480_000);
+	const deadline = Date.now() + (preview ? 180_000 : 480_000);
 	while (true) {
 		try {
-			if (staging) {
-				const anonymous = await get(hostname, '/');
-				const login = anonymous.headers.get('location');
-				assert.ok(
-					anonymous.status === 302 &&
-						login &&
-						new URL(login).hostname.endsWith('.cloudflareaccess.com'),
-					'Anonymous staging requests must redirect to Access'
-				);
-			} else {
+			if (!preview) {
 				const path = '/docs?release=1';
 				const redirect = await get(www, path);
 				assert.ok(
@@ -390,7 +416,7 @@ function releaseMessage() {
 }
 
 async function releaseHealth(command) {
-	assert.ok(!staging, 'The release health commands require production');
+	assert.ok(!preview, 'The release health commands require production');
 	const {
 		CLOUDFLARE_ACCOUNT_ID: account,
 		CLOUDFLARE_API_TOKEN: token,
@@ -486,8 +512,11 @@ async function releaseHealth(command) {
 }
 
 const command = process.argv[2];
-if (command === 'deploy') await deploy();
+if (command === 'deploy') {
+	await deploy();
+	if (preview) console.log(`Preview: https://${await previewHostname()}`);
+} else if (command === 'destroy') await destroy();
 else if (command === 'smoke') await smoke();
 else if (command === 'verify') await Promise.all([smoke(), releaseHealth('health')]);
 else if (command === 'capture' || command === 'rollback') await releaseHealth(command);
-else throw new Error('Expected deploy, smoke, verify, capture or rollback');
+else throw new Error('Expected deploy, smoke, verify, capture, rollback or destroy');

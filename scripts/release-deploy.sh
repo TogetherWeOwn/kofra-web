@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# Deploys one release of the marketing site (apps/site). Called by
-# .github/workflows/release.yml with the matching GitHub environment's secrets
-# and variables in the step env.
-#   staging     builds the site, deploys it to kofra-site-staging, smoke-tests it.
+# Deploys the marketing site (apps/site). Called by
+# .github/workflows/deploy-production.yml and .github/workflows/site-preview.yml
+# with the matching GitHub environment's secrets and variables in the step env.
+#   preview     builds the site, deploys it to its own workers.dev test site
+#               (ts-kofra-web-pr<N>-site, set by PREVIEW_STAGE), smoke-tests it.
 #   production  builds the site, records the live version, deploys it to
 #               kofra-site, watches its health, and restores the recorded version
 #               if the deploy or the watch fails or the run is cancelled.
-# The console is deployed by kofra-api's release, not here.
+# The console is deployed by kofra-api's deploy, not here.
 set -euo pipefail
 
-target="${1:?usage: scripts/release-deploy.sh staging|production}"
+target="${1:?usage: scripts/release-deploy.sh preview|production}"
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root"
 export TARGET="$target"
@@ -26,7 +27,8 @@ rm -rf release-bundle
 cp -R apps/site/.svelte-kit/cloudflare release-bundle
 
 case "$target" in
-  staging)
+  preview)
+    : "${PREVIEW_STAGE:?PREVIEW_STAGE is required (pr<N>)}"
     node scripts/site-release.mjs deploy
     timeout 600 node scripts/site-release.mjs smoke
     ;;
