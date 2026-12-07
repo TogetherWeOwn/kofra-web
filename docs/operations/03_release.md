@@ -9,7 +9,7 @@ with a version tag. This page covers what a person has to know or set up once.
 Every push to `main` runs `Deploy production`: it builds the marketing site from the merge commit, deploys it to
 the `kofra-site` Worker, watches its health, and posts a `deploy / production` commit status
 ([04_site_release.md](./04_site_release.md) has the details). Runs queue one after another and are never cancelled,
-and a run that takes more than 15 minutes fails. The console is deployed by kofra-api's deploy, not here.
+and a run that takes more than 15 minutes fails. The console is built and deployed by kofra-api's Deploy production; this repository's deploy starts it after the site deploy.
 
 - **Redeploy after a variable or secret change:** run `Deploy production` from `main` (`workflow_dispatch`).
 - **A bad deploy:** the deploy restores the previous site version by itself when its health watch fails. For a
