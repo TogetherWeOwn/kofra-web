@@ -1,6 +1,6 @@
 # Kofra Web
 
-Kofra Web is the public web front end of Kofra: the marketing site (`apps/site`, kofra.app) and the customer console (`apps/console`, console.kofra.app), both SvelteKit apps on Cloudflare Workers, plus the shared UI kit (`packages/ui`), design tokens (`packages/tokens`) and the Kofra API client with the console's demo API (`packages/api`). This repo releases the marketing site; the console is deployed by kofra-api's Deploy production, which this repository's deploy starts.
+Kofra Web is the public web front end of Kofra: the marketing site (`apps/site`, kofra.app) and the customer console (`apps/console`, console.kofra.app), both SvelteKit apps on Cloudflare Workers, plus the shared UI kit (`packages/ui`), design tokens (`packages/tokens`) and the Kofra API client with the console's demo API (`packages/api`). This repo releases the marketing site; the console is deployed by kofra-api's Deploy production, not by this repository's deploy.
 
 ## What makes Kofra Web special?
 
