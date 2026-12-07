@@ -7,7 +7,7 @@ The [MIT License](./LICENSE) in this repository applies **only to the source cod
 TWO Gaming LLC owns the following marks and brand assets, whether registered or unregistered:
 
 - The names **Kofra** and **Kofra Web**
-- TODO(owner): the Kofra wordmark, logos and other brand assets this policy covers
+- The Kofra logo and wordmark (`packages/ui/src/Logo.svelte`, `apps/site/static/logo.png`), the site and console favicons, and any other logos used for Kofra
 - Official domains (`kofra.app`, `console.kofra.app`)
 
 ## Forks and derivative projects
