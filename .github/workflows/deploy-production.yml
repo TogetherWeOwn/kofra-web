@@ -72,27 +72,3 @@ jobs:
               description: "Production deploy completed.",
               target_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
             });
-
-  # The console is built from this repository's main by kofra-api's Deploy production,
-  # so a merge here reaches production by starting that workflow.
-  deploy_console:
-    name: Deploy production console
-    needs: deploy_production
-    if: github.repository == 'TogetherWeOwn/kofra-web' && github.ref == 'refs/heads/main'
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_HEAVY_RUNNER == 'boat' && 'boat' || 'ubuntu-24.04' }}
-    timeout-minutes: 5
-    steps:
-      - id: app_token
-        name: Mint a token that can start kofra-api's deploy
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
-        with:
-          app-id: ${{ secrets.RELEASE_APP_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          owner: TogetherWeOwn
-          repositories: kofra-api
-          permission-actions: write
-
-      - name: Start kofra-api's Deploy production
-        env:
-          GH_TOKEN: ${{ steps.app_token.outputs.token }}
-        run: gh workflow run deploy-production.yml --repo TogetherWeOwn/kofra-api --ref main
