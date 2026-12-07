@@ -1,0 +1,308 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Skips jobs a pull request cannot affect: a change to one app does not run
+  # the browser suite when neither app is affected, and a docs change runs only lint.
+  # .github/scripts/ci-changes.cjs maps changed files to workspace packages and
+  # their dependents. Pushes to main still run every job. Detection fails
+  # open: if the diff cannot be resolved, everything runs.
+  changes:
+    name: Changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      typecheck: ${{ steps.detect.outputs.typecheck }}
+      build: ${{ steps.detect.outputs.build }}
+      test: ${{ steps.detect.outputs.test }}
+      test_packages: ${{ steps.detect.outputs.test_packages }}
+      test_web: ${{ steps.detect.outputs.test_web }}
+    steps:
+      # Only the package manifests the script reads to build the dependency graph.
+      # Depth 2 brings the base commit the change is diffed against.
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+          sparse-checkout: |
+            /pnpm-workspace.yaml
+            /.github/scripts/ci-changes.cjs
+            /.github/actions/ci-changes/
+            /*/package.json
+            /*/*/package.json
+          sparse-checkout-cone-mode: false
+
+      - name: Detect affected jobs
+        id: detect
+        uses: ./.github/actions/ci-changes
+
+  # Lint and the build each get a runner so they run side by side.
+  # Typecheck shares the build's install. Lint always runs: it formats every
+  # file, docs included, and checks every tracked file for forbidden words.
+  # The `Check` job at the end of this file passes only when every other job
+  # passes or was skipped by `changes`.
+  lint:
+    name: Lint
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_HEAVY_RUNNER == 'boat' && 'boat' || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+          sparse-checkout-cone-mode: false
+
+      - name: Reject repository-owned PR assets
+        run: |
+          files="$(git ls-files .github/pr-assets)"
+          if test -n "$files"; then
+            printf 'PR evidence must be uploaded to GitHub, not committed:\n%s\n' "$files" >&2
+            exit 1
+          fi
+
+      - name: Setup Vite+
+        uses: ./.github/actions/setup-ci-deps
+
+      # Files/dependencies are repo-wide; export checks cover clean workspaces only.
+      - name: Check unused code
+        run: vp run knip:check
+
+      # Back-end vocabulary and internal names must never reach a public Kofra
+      # surface; the terms are stored hashed (scripts/forbidden-words.mjs).
+      - name: Forbidden words (self-test)
+        run: node scripts/forbidden-words.mjs --self-test
+
+      - name: Forbidden words (tracked files)
+        run: node scripts/forbidden-words.mjs
+
+      - name: Check
+        run: vp check
+
+  build:
+    name: Build and Typecheck
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.outputs.build != 'false' || needs.changes.outputs.typecheck != 'false') }}
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_HEAVY_RUNNER == 'boat' && 'boat' || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Vite+
+        uses: ./.github/actions/setup-ci-deps
+
+      # Runs in the background while the build runs, and reports in the last
+      # step: neither result hides the other.
+      - name: Start typecheck
+        id: typecheck
+        if: ${{ !cancelled() && needs.changes.outputs.typecheck != 'false' }}
+        env:
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          (
+            set +e
+            vpr typecheck
+            echo "$?" > "$RUNNER_TEMP/typecheck-status"
+          ) > "$RUNNER_TEMP/typecheck.log" 2>&1 < /dev/null &
+
+      - name: Build
+        id: build
+        if: ${{ !cancelled() && needs.changes.outputs.build != 'false' }}
+        env:
+          WRANGLER_SEND_METRICS: "false"
+        run: vp run build
+
+      # Hard gates on the build output: per-page JS and CSS bytes (the console's
+      # client JS budget caught a 128 KB overrun in #104), and the forbidden-word
+      # list over everything that would be deployed.
+      - name: Byte budgets (site)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: apps/site
+        run: node scripts/budgets.mjs
+
+      - name: Byte budgets (console)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: apps/console
+        run: node scripts/budgets.mjs
+
+      - name: Forbidden words (build output)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node scripts/forbidden-words.mjs apps/site/.svelte-kit/cloudflare apps/console/.svelte-kit/cloudflare
+
+      # The production flip (KOFRA_INDEXABLE=true) must remove every noindex and
+      # open robots.txt; the launch flip (KOFRA_SIGNUP_OPEN, KOFRA_STATUS_LIVE)
+      # must link the console sign-up and the status page from every page.
+      # Each rebuilds the site, so they run on main only, as before.
+      - name: Indexable build check (site)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && github.event_name == 'push' }}
+        working-directory: apps/site
+        env:
+          KOFRA_INDEXABLE: "true"
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          vp run build
+          node scripts/check-indexable.mjs
+
+      - name: Launch build check (site)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && github.event_name == 'push' }}
+        working-directory: apps/site
+        env:
+          KOFRA_SIGNUP_OPEN: "true"
+          KOFRA_STATUS_LIVE: "true"
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          vp run build
+          node scripts/check-launch.mjs
+
+      - name: Typecheck
+        if: ${{ !cancelled() && steps.typecheck.outcome == 'success' }}
+        timeout-minutes: 5
+        run: |
+          until test -s "$RUNNER_TEMP/typecheck-status"; do sleep 1; done
+          cat "$RUNNER_TEMP/typecheck.log"
+          exit "$(cat "$RUNNER_TEMP/typecheck-status")"
+
+  # Every package's unit tests (Vitest). The Playwright and Lighthouse suites
+  # have their own job below. `--parallel` drops the package dependency ordering
+  # that `vp run` applies by default: these `test` tasks declare no `dependsOn`
+  # and resolve workspace deps from source, so ordering only buys idle runners.
+  test:
+    name: Test
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.test != 'false' }}
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_HEAVY_RUNNER == 'boat' && 'boat' || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Vite+
+        uses: ./.github/actions/setup-ci-deps
+
+      # `changes` lists the affected packages, or nothing when all of them are.
+      - name: Test
+        env:
+          TEST_PACKAGES: ${{ needs.changes.outputs.test_packages }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          filters=(--filter '!@kofra/monorepo')
+          if [[ -n "$TEST_PACKAGES" ]]; then
+            filters=()
+            for package in $TEST_PACKAGES; do filters+=(--filter "$package"); done
+          fi
+          vp run --parallel --concurrency-limit 4 "${filters[@]}" test
+      - name: Test workflow scripts
+        run: node --test .github/scripts/*.test.cjs
+      # The production health watch and automatic rollback (#85).
+      - name: Test release scripts
+        run: node --test scripts/*.test.mjs
+
+  # The browser suites get their own runner so a slow browser test never holds
+  # the shared Test job. Playwright runs each built app in the local Workers
+  # runtime (wrangler dev; no Cloudflare credentials): axe on every page in both
+  # themes at 390 and 1440 px, and the user journeys.
+  test_web:
+    name: Test Web
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.test_web != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Vite+
+        uses: ./.github/actions/setup-ci-deps
+
+      # The apps' preview server (scripts/preview-legal.mjs) starts `pnpm run preview`;
+      # the version comes from packageManager in package.json.
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      # Chromium only; the version comes from the locked @playwright/test.
+      - name: Install Chromium
+        run: vp exec --filter @kofra/site playwright install --with-deps chromium
+
+      - name: Build
+        run: vp run build
+
+      # Serves exactly the build above (KOFRA_E2E_PREBUILT); Lighthouse reuses it.
+      - name: Playwright
+        env:
+          KOFRA_E2E_PREBUILT: "1"
+        run: vp run test:e2e
+
+      # Main only, as before: shared runners make the scores noisy. Hard: accessibility
+      # 100 and CLS <= 0.1 (lhci assert) and no regression beyond the noise margin
+      # against apps/site/lighthouse-baseline.json (lh-ratchet).
+      - name: Lighthouse collect
+        if: ${{ github.event_name == 'push' }}
+        working-directory: apps/site
+        run: |
+          CHROME_PATH="$(node -e "console.log(require('@playwright/test').chromium.executablePath())")"
+          export CHROME_PATH
+          vp exec lhci collect
+
+      - name: Lighthouse assert
+        if: ${{ github.event_name == 'push' }}
+        working-directory: apps/site
+        run: vp exec lhci assert
+
+      # Runs even when assert failed, so the job summary always says what to fix.
+      - name: Lighthouse ratchet and summary
+        if: ${{ !cancelled() && github.event_name == 'push' }}
+        working-directory: apps/site
+        run: node scripts/lh-ratchet.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Branch protection requires this job by its name, `Check`. It fails when any
+  # other job fails, is cancelled, or is skipped without a reason, so splitting
+  # or resharding jobs needs no ruleset change. Add every new job to `needs`.
+  # `always()` rather than `!cancelled()`: a skipped job reports success to
+  # branch protection, so a cancelled run must still produce a failing check.
+  check:
+    name: Check
+    if: ${{ always() }}
+    needs: [changes, lint, build, test, test_web]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to pass
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          # A job may skip only when `changes` said every gate it represents was
+          # not needed. Gates are keyed by job name, except merged Build.
+          echo "$RESULTS" | jq -e '.changes.outputs as $gates
+            | {build: ["build", "typecheck"]} as $renamed
+            | all(to_entries[];
+                .value.result == "success"
+                or (.value.result == "skipped"
+                  and (($renamed[.key] // [.key]) | all(.[]; $gates[.] == "false"))))' > /dev/null

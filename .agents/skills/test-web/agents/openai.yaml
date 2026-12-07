@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Kofra Web Testing'
+  short_description: 'Run the site or console locally and verify a change'
+  default_prompt: 'Use $test-web to verify the affected page in a local run of Kofra Web.'

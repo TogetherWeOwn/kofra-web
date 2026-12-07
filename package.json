@@ -1,30 +1,39 @@
 {
-	"name": "kofra-web",
-	"private": true,
-	"type": "module",
-	"packageManager": "pnpm@10.34.9",
-	"engines": {
-		"node": ">=24"
-	},
-	"scripts": {
-		"lint": "prettier --check . && eslint .",
-		"format": "prettier --write .",
-		"check": "pnpm -r --workspace-concurrency=1 run check",
-		"typecheck": "pnpm run check",
-		"test:unit": "pnpm -r run test:unit",
-		"build": "pnpm -r run build",
-		"test:e2e": "pnpm -r --workspace-concurrency=1 run test:e2e"
-	},
-	"devDependencies": {
-		"@eslint/js": "^10.0.1",
-		"eslint": "^10.16.0",
-		"eslint-config-prettier": "^10.1.9",
-		"eslint-plugin-svelte": "^3.24.1",
-		"globals": "^17.14.0",
-		"prettier": "^3.10.1",
-		"prettier-plugin-svelte": "^4.2.0",
-		"svelte": "^5.59.2",
-		"typescript": "^6.0.3",
-		"typescript-eslint": "^8.74.0"
-	}
+  "name": "@kofra/monorepo",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare": "vp config --no-agent",
+    "dev": "node scripts/dev-runner.ts site",
+    "dev:console": "node scripts/dev-runner.ts console",
+    "typecheck": "vp run -r --cache --concurrency-limit 4 typecheck",
+    "tc": "vp run -r --cache --concurrency-limit 4 typecheck",
+    "check:changed": "node scripts/check-changed.ts",
+    "lint": "vp lint --report-unused-disable-directives",
+    "lint:words": "node scripts/forbidden-words.mjs",
+    "knip": "knip",
+    "knip:check": "node scripts/knip-check.ts",
+    "knip:production": "knip --production",
+    "build": "vp run --filter './apps/*' build",
+    "tokens:build": "vp run --filter @kofra/tokens build",
+    "test": "vp run -r test",
+    "test:cached": "node scripts/test-cached.ts",
+    "test:e2e": "vp run -r --concurrency-limit 1 test:e2e",
+    "test:scripts": "node --test scripts/*.test.mjs",
+    "fmt": "vp fmt",
+    "fmt:check": "vp fmt --check",
+    "sync:repos": "node scripts/sync-reference-repos.ts"
+  },
+  "devDependencies": {
+    "@coderabbitai/config": "1.2.0",
+    "@effect/tsgo": "0.67.1",
+    "@types/node": "catalog:",
+    "knip": "6.34.0",
+    "vite-plus": "catalog:"
+  },
+  "engines": {
+    "node": "24"
+  },
+  "packageManager": "pnpm@10.34.9"
 }

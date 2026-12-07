@@ -1,0 +1,60 @@
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index 0db951b23f21c8e28c69451ee46dc79ef46605f5..d6b6a6b4b6be52d5d6cf6bb5baecbc02a9d8e97e 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -10,14 +10,14 @@ import type * as Effect from "effect/Effect";
+ import type * as Layer from "effect/Layer";
+ import type * as Schema from "effect/Schema";
+ import type * as Scope from "effect/Scope";
+-import type * as V from "vitest";
++import type * as V from "vite-plus/test";
+ /**
+  * Re-exports the `vitest` API unchanged.
+  *
+  * @stability unstable
+  * @since 4.0.0
+  */
+-export * from "vitest";
++export * from "vite-plus/test";
+ /**
+  * Vitest test API without additional fixtures.
+  *
+diff --git a/dist/index.js b/dist/index.js
+index d10d1e739846d58868a459494168d0233620ef9f..6839558b597dc1467b04a4215835d0675ad9ff08 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -5,7 +5,7 @@ import * as internal from "./internal/internal.js";
+  * @stability unstable
+  * @since 4.0.0
+  */
+-export * from "vitest";
++export * from "vite-plus/test";
+ /**
+  * Invokes the Effect Vitest equality-tester registration hook.
+  *
+diff --git a/dist/internal/internal.js b/dist/internal/internal.js
+index 84bf8452b84415ee71655bd942e1c9be55ff349c..6a1553dba42eeca921ebbc011abe027d66042871 100644
+--- a/dist/internal/internal.js
++++ b/dist/internal/internal.js
+@@ -13,7 +13,7 @@ import * as Schedule from "effect/Schedule";
+ import * as Scope from "effect/Scope";
+ import * as TestClock from "effect/testing/TestClock";
+ import * as TestConsole from "effect/testing/TestConsole";
+-import * as V from "vitest";
++import * as V from "vite-plus/test";
+ const getCurrentSuite = V.TestRunner.getCurrentSuite;
+ const runPromise = (effect, ctx) => Effect.runPromise(
+ // Only the test is interruptible: once the signal aborts, the fiber stops
+diff --git a/dist/utils.js b/dist/utils.js
+index b97edbe54c33fc5dd343ff902414a1199c2664b5..7dfd64ae44ea8f62fc55f6bb4bd58120a16837d8 100644
+--- a/dist/utils.js
++++ b/dist/utils.js
+@@ -4,7 +4,7 @@ import * as Option from "effect/Option";
+ import * as Predicate from "effect/Predicate";
+ import * as Result from "effect/Result";
+ import * as assert from "node:assert";
+-import { assert as vassert } from "vitest";
++import { assert as vassert } from "vite-plus/test";
+ // ----------------------------
+ // Primitives
+ // ----------------------------
