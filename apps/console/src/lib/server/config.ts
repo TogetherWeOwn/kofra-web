@@ -52,8 +52,6 @@ export interface ConsoleConfig {
 	problem: string | null;
 	billing: BillingConfig;
 	liveBilling?: boolean;
-	/** Live only: show the file browser and signed download controls. Defaults to off. */
-	liveDownloads?: boolean;
 	/** Live only: the self-serve sign-up path (self-serve.ts), off unless SELF_SERVE=on. */
 	selfServe?: SelfServe;
 	tenant0: Tenant0Config | null;
@@ -205,7 +203,6 @@ export function readConfig(env: Env): ConsoleConfig {
 			mode: 'live',
 			problem: null,
 			liveBilling: env.BILLING_ENABLED === 'true',
-			liveDownloads: env.CONSOLE_DOWNLOAD_LINKS === 'true',
 			selfServe: readSelfServe(env),
 			billing,
 			tenant0: null,

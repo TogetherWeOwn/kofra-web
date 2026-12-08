@@ -20,12 +20,11 @@ const key = prefix + 'café & tea.txt';
 const date = '2026-01-02T00:00:00Z';
 const target = 'https://storage.example.test/synthetic-download';
 
-function liveConsole(flag?: string) {
+function liveConsole() {
 	const paths: string[] = [];
 	const handle = makeHandle(() =>
 		readConfig({
 			CONSOLE_DATA: 'live',
-			CONSOLE_DOWNLOAD_LINKS: flag,
 			ASSERTION_KEY: '0a'.repeat(32),
 			ACCOUNT: {
 				async fetch() {
@@ -106,7 +105,7 @@ function liveConsole(flag?: string) {
 const folderUrl = `${path}?prefix=reports%2F&cursor=test%2Bcursor`;
 
 it('renders a live Download link and passes its full key to the presign route', async () => {
-	const { open, paths } = liveConsole('true');
+	const { open, paths } = liveConsole();
 	const page = await open(folderUrl);
 	expect(page.status).toBe(200);
 	const html = await page.text();
@@ -122,14 +121,4 @@ it('renders a live Download link and passes its full key to the presign route', 
 	expect(result.status).toBe(303);
 	expect(result.headers.get('cache-control')).toBe('no-store');
 	expect(result.headers.get('location')).toBe(target);
-});
-
-it.each([undefined, 'false'])('hides live Download links when the flag is %s', async (flag) => {
-	const { open, paths } = liveConsole(flag);
-	const page = await open(folderUrl);
-	expect(page.status).toBe(200);
-	const html = await page.text();
-	expect(html).toContain('and an S3 client to upload files');
-	expect(html).not.toContain('/download?key=');
-	expect(paths).toEqual([`/v1${path}`]);
 });
