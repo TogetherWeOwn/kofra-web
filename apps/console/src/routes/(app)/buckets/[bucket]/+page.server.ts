@@ -21,17 +21,14 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		loadFailed(err);
 	}
 	const features = locals.workspace.features;
-	const filesUnavailable = !features.browseFiles;
 	const live = locals.mode === 'live';
 	let listing: FileListing, access: ConsoleAccess | null, countsComplete: boolean;
 	try {
-		[listing, access, countsComplete] = filesUnavailable
-			? [{ folders: [], files: [], next: null }, 'read', await locals.countsComplete()]
-			: await Promise.all([
-					locals.files.list(bucket.name, prefix, cursor),
-					locals.files.access(bucket.name),
-					locals.countsComplete()
-				]);
+		[listing, access, countsComplete] = await Promise.all([
+			locals.files.list(bucket.name, prefix, cursor),
+			locals.files.access(bucket.name),
+			locals.countsComplete()
+		]);
 	} catch (err) {
 		if (err instanceof FileError) error(err.status, { message: err.message, hint: err.hint });
 		throw err;
@@ -49,7 +46,6 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		canDelete: features.deleteFiles && access === 'read_write',
 		maxDelete: MAX_DELETE,
 		sample: features.sample,
-		filesUnavailable,
 		uploadHint: live ? `and an S3 client to upload files. ${S3_OBJECT_SIZE_LIMIT}` : '',
 		connect: features.connect,
 		countsComplete,
