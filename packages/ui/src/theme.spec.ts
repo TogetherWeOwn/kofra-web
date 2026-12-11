@@ -6,10 +6,6 @@ const script = readFileSync(new URL('./theme.js', import.meta.url), 'utf8');
 
 type Win = Window & typeof globalThis & { eval(src: string): void };
 
-/**
- * Runs theme.js the way a page does: in <head>, before the body (and its toggle buttons)
- * exists. Then adds two toggles and fires DOMContentLoaded, as the parser would.
- */
 function load({
 	saved,
 	systemDark = false,
@@ -96,7 +92,7 @@ describe('theme.js', () => {
 		const t = load();
 		t.systemChange(true);
 		expect(t.root.getAttribute('data-theme')).toBe('dark');
-		t.click(); // choose light explicitly
+		t.click();
 		t.systemChange(true);
 		expect(t.root.getAttribute('data-theme')).toBe('light');
 	});
@@ -111,7 +107,7 @@ describe('theme.js', () => {
 
 	it('falls back to the system setting when another tab clears storage', () => {
 		const t = load({ systemDark: true });
-		t.click(); // choose light on this page
+		t.click();
 		expect(t.root.getAttribute('data-theme')).toBe('light');
 		t.win.localStorage.clear();
 		t.win.dispatchEvent(new t.win.StorageEvent('storage', { key: null }));
@@ -123,7 +119,7 @@ describe('theme.js', () => {
 	it('re-applies the theme when a page returns from the back-forward cache', () => {
 		const t = load();
 		t.root.setAttribute('data-theme', 'light');
-		t.win.localStorage.setItem('kofra-theme', 'dark'); // chosen elsewhere while cached
+		t.win.localStorage.setItem('kofra-theme', 'dark');
 		const show = new t.win.Event('pageshow') as Event & { persisted: boolean };
 		Object.defineProperty(show, 'persisted', { value: true });
 		t.win.dispatchEvent(show);
@@ -137,7 +133,6 @@ describe('theme.js', () => {
 		t.click();
 		expect(t.root.getAttribute('data-theme')).toBe('light');
 		expect(t.pressed()).toEqual(['false', 'false']);
-		// The choice holds for the life of the page even though it could not be saved.
 		t.systemChange(false);
 		t.systemChange(true);
 		expect(t.root.getAttribute('data-theme')).toBe('light');

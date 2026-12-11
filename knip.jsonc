@@ -1,8 +1,6 @@
 {
 	"$schema": "https://unpkg.com/knip@6/schema.json",
-	// Exported types are part of our contracts even before they have consumers.
 	"rules": { "types": "off", "nsTypes": "off" },
-	// Helpers are exported for their spec files; one also used in its own module is not dead.
 	"ignoreExportsUsedInFile": true,
 	"workspaces": {
 		".": {
@@ -12,27 +10,22 @@
 		},
 		"apps/console": {
 			"entry": ["scripts/*.mjs", "e2e/**/*.ts"],
-			// The CSP that only vite.config.ts imports, and the test issuer, are not production code.
 			"project": ["src/**/*.{js,ts,svelte}!", "!src/lib/csp.ts!", "!src/lib/server/testing/**!"],
 			// `cloudflare:workers` is a Workers runtime module, not an npm package. The font
 			// files load from CSS url()s; icons.spec.ts resolves icon sources by path.
 			"ignoreDependencies": ["cloudflare", "@fontsource/ibm-plex-mono", "@lucide/svelte"],
-			// These files export helpers their spec files test directly.
 			"ignoreIssues": {
 				"src/lib/server/self-serve.ts": ["exports"]
 			}
 		},
 		"apps/site": {
 			"entry": ["scripts/*.mjs", "e2e/**/*.ts", "src/params.ts"],
-			// The build scripts' helpers (postbuild, budgets) are not production code.
 			"project": [
 				"src/**/*.{js,ts,svelte}!",
 				"!src/lib/schema-check.ts!",
 				"!src/lib/turnstile-csp.js!"
 			],
-			// Lighthouse CI runs as `vp exec lhci` in the Test Web job.
 			"ignoreDependencies": ["cloudflare", "@fontsource/ibm-plex-mono", "@lhci/cli"],
-			// These files export helpers their spec files test directly.
 			"ignoreIssues": {
 				"src/lib/{negotiate,site,waitlist-purge}.{js,ts}": ["exports"],
 				"src/lib/server/{plans,proof,waitlist}.ts": ["exports"]
@@ -40,18 +33,15 @@
 		},
 		"packages/api": {
 			"entry": ["scripts/*.mjs"],
-			// Vendored unchanged from kofra-api; src/vendor.spec.ts pins the hashes.
 			"ignore": ["vendor/**"],
 			"project": ["**/*.{js,mjs,ts}", "!scripts/**!"]
 		},
 		"packages/tokens": {
 			"entry": ["scripts/*.ts"],
-			// The generator's helpers run at build time, not in production code.
 			"project": ["**/*.ts", "!scripts/**!", "!src/{contrast,css}.ts!"]
 		},
 		"packages/ui": {
 			"project": ["src/**/*.{ts,svelte}!", "!src/test/**!"],
-			// Consumers load @kofra/tokens/tokens.css before @kofra/ui/base.css.
 			"ignoreDependencies": ["@kofra/tokens"]
 		},
 		"packages/*": {

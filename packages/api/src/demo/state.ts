@@ -1,24 +1,13 @@
-// The changes a visitor has made to the demo workspace, kept small enough for one cookie.
-// The seed (seed.ts) is fixed; this state records only what was added or removed since.
-
-/** A grant in compact form: [bucket, 'r' | 'rw']. */
 export type CompactGrant = [string, 'r' | 'rw'];
 
 export interface DemoState {
 	v: 1;
-	/** Buckets created: [name, created (Unix seconds)]. */
 	b: [string, number][];
-	/** Seed buckets deleted. */
 	xb: string[];
-	/** Keys created: [id, name or null, grants, created (Unix seconds)]. */
 	k: [string, string | null, CompactGrant[], number][];
-	/** Seed keys revoked. */
 	xk: string[];
-	/** Files uploaded: [bucket, key, size, content type, created (Unix seconds)]. */
 	o: [string, string, number, string, number][];
-	/** Workspace deletion requested at (Unix seconds), or 0. */
 	d: number;
-	/** The latest creation time handed out (Unix seconds), kept after the item is removed. */
 	t?: number;
 }
 
@@ -62,10 +51,6 @@ export function decodeState(value: string | undefined | null): DemoState {
 	}
 }
 
-/**
- * Accepts only state this code could have written: well-formed names and IDs, bounded
- * times, no duplicates. Anything else would make the demo answer outside the contract.
- */
 function validState(x: unknown): x is DemoState {
 	if (typeof x !== 'object' || x === null) return false;
 	const s = x as Record<string, unknown>;
@@ -112,5 +97,4 @@ function validState(x: unknown): x is DemoState {
 	);
 }
 
-/** True when the encoded state fits in one cookie. */
 export const fits = (state: DemoState) => encodeState(state).length <= MAX_STATE_BYTES;

@@ -19,7 +19,6 @@ export function requestId(request) {
 }
 
 /**
- * Forward the generated ID into independently bundled handlers.
  * @param {Request} request
  * @param {string} id
  */
@@ -129,7 +128,6 @@ export function scrubIngressSpan(ctx, request, route, id) {
 }
 
 /**
- * Observe the deployed Worker's final response, including immutable redirects.
  * @param {Request} request
  * @param {Parameters<typeof scrubIngressSpan>[0]} ctx
  * @param {string} route
@@ -176,7 +174,6 @@ export function recordRequest(request, errors, route, status, started) {
 }
 
 /**
- * Observe the marketing Worker's final response, including assets and redirects.
  * @param {Request} request
  * @param {Parameters<typeof recordRequest>[1]} errors
  * @param {ReadonlySet<string>} routes

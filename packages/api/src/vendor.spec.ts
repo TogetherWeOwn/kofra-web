@@ -41,7 +41,6 @@ describe('vendored SDK and contract', () => {
 		]);
 	});
 
-	// Edit nothing under vendor/ by hand: re-run scripts/sync.mjs against a kofra-api checkout.
 	for (const { path: file, sha256: hash } of manifest.files) {
 		it(`${file} matches its recorded hash`, () => {
 			expect(

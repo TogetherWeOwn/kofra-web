@@ -10,13 +10,11 @@ import { render } from 'svelte/server';
 export interface Audit {
 	document: Document;
 	html: string;
-	/** axe violations as "rule-id (impact): first failing node" strings, so failures read well. */
 	violations: string[];
 }
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 
-/** A snippet that renders fixed HTML, for children and other snippet props. */
 export const html = (markup: string): Snippet => createRawSnippet(() => ({ render: () => markup }));
 
 export async function audit<P extends Record<string, unknown>>(
@@ -25,8 +23,6 @@ export async function audit<P extends Record<string, unknown>>(
 	opts: { landmark?: 'main' | 'page' } = {}
 ): Promise<Audit> {
 	const { body } = render(component as Component<Record<string, unknown>>, { props });
-	// `main`: the component sits inside <main> after the page heading.
-	// `page`: the component is itself a landmark (header, footer) and sits beside <main>.
 	const content =
 		opts.landmark === 'page'
 			? `${body}<main><h1>Test page</h1></main>`

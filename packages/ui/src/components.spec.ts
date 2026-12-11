@@ -67,7 +67,6 @@ describe('Logo', () => {
 		expect(link.getAttribute('aria-label')).toBe('Kofra home');
 		expect(link.getAttribute('href')).toBe('/');
 		expect(q(a.document, 'svg').getAttribute('aria-hidden')).toBe('true');
-		// The mark is styled by class, never an inline style (the site's CSP forbids them).
 		expect(a.html).not.toMatch(/style=/);
 	});
 });
@@ -93,7 +92,6 @@ describe('Nav', () => {
 		const current = all(a.document, '[aria-current]').map(
 			(el) => `${text(el)}=${el.getAttribute('aria-current')}`
 		);
-		// Desktop list and phone menu each mark the same item; a page inside a section is "true".
 		expect(current).toEqual(['Docs=true', 'Docs=true']);
 		expect(all(a.document, 'nav[aria-label="Main"]')).toHaveLength(2);
 	});

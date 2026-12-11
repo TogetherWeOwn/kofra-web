@@ -26,8 +26,6 @@ interface CalleeChain {
 	readonly calls: ReadonlyArray<ESTree.CallExpression>;
 }
 
-// Flattens `it.live.skipIf(cond)` or `it.layer(L, opts)` into the root name, the member
-// names, and the curried calls whose arguments carry options like `excludeTestServices`.
 const calleeChain = (callee: unknown): Option.Option<CalleeChain> => {
 	const members: Array<string> = [];
 	const calls: Array<ESTree.CallExpression> = [];
@@ -136,8 +134,6 @@ const LOOPS = new Set([
 	'WhileStatement'
 ]);
 
-// `while (...) { yield* Effect.sleep(...) }`: a statement of the loop body itself, not a
-// conditional delay inside it.
 const isPollingLoopStep = (node: ESTree.Node): boolean => {
 	let statement: ESTree.Node | null = node.parent;
 	while (statement && statement.type !== 'ExpressionStatement') {
@@ -179,7 +175,6 @@ export default defineRule({
 	create(context) {
 		if (!TEST_FILE_PATTERN.test(context.filename)) return {};
 		let drivesTestClock = false;
-		// Whether the file drives the TestClock is only known after the whole file is walked.
 		const untilDrivenReports: Array<{ node: ESTree.Node; message: string }> = [];
 		const timerPromiseLocals = new Set<string>();
 		const timerPromiseNamespaces = new Set<string>();
@@ -253,8 +248,6 @@ export default defineRule({
 
 				const tester = enclosingTester(node);
 				if (Option.isNone(tester)) {
-					// A shared helper can serve TestClock tests, so only report it when nothing in
-					// the file drives the TestClock or it polls in a loop, which only a real clock ends.
 					if (isPollingLoopStep(node)) {
 						reportFor(REAL_CLOCK_MESSAGE);
 					} else {

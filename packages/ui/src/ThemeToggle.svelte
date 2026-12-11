@@ -2,11 +2,6 @@
 	let { label = 'Dark theme' }: { label?: string } = $props();
 </script>
 
-<!--
-	A toggle button: the name stays "Dark theme" and aria-pressed carries the state.
-	theme.js sets aria-pressed and handles clicks. Hidden until theme.js has run
-	(html.js), because without script the button could not work.
--->
 <button type="button" class="tt" data-theme-toggle aria-pressed="false" title={label}>
 	<!-- Lucide's moon and sun (ISC licence) drawn inline: the console loads this toggle on every
 		page, and Lucide's icon components would add their renderer to its bundle. -->

@@ -1,5 +1,3 @@
-// Unknown paths run every job; recognized packages pull in their dependents.
-// scripts/check-changed.ts shares these decisions so local checks match CI.
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -7,17 +5,11 @@ const root = path.resolve(__dirname, "../..");
 
 const INERT = [/^docs\//, /^\.(agents|cursor|vscode|devcontainer)\//, /^[^/]+\.md$/, /^LICENSE$/];
 
-// Shared files outside any workspace package (packages/billing-policy,
-// packages/storage-policy, packages/web-analytics, packages/worker-observability
-// and the release scripts) have no owner, so they run everything.
 const RUNS_EVERYTHING = [];
 
-// Cross-package reads that package.json dependencies do not declare.
 const EXTRA_OWNERS = [];
 
-// Tests that read other packages without declaring dependencies.
 const TEST_ONLY_DEPS = {};
-// Packages whose build does not need a workspace dependency's build.
 const BUILD_ONLY_DEPS = {};
 
 const OWN_TEST_JOB = new Set(["@kofra/monorepo"]);
@@ -61,11 +53,9 @@ function readWorkspace() {
   return packages;
 }
 
-// [] means inert; null means unknown and requires every job.
 function ownersOf(file, packages) {
   const extra = EXTRA_OWNERS.flatMap(([pattern, names]) => (pattern.test(file) ? names : []));
   if (INERT.some((pattern) => pattern.test(file))) return extra;
-  // A manifest can change dependencies or versions other packages read.
   if (path.posix.basename(file) === "package.json") return null;
   if (RUNS_EVERYTHING.some((pattern) => pattern.test(file))) return null;
 
@@ -120,7 +110,6 @@ function decide(files, packages, full) {
       typecheck: affected.size > 0,
       build: has("@kofra/site") || has("@kofra/console"),
       test: tested.length > 0,
-      // Empty means every package the Test job covers.
       test_packages: everything ? "" : tested.map((pkg) => pkg.name).join(" "),
       test_web: has("@kofra/site") || has("@kofra/console"),
     },

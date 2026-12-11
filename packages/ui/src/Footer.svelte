@@ -50,7 +50,6 @@
 	}
 	.grid {
 		display: grid;
-		/* The brand column is twice as wide; one equal column per link group, however many there are. */
 		grid-template-columns: 2fr;
 		grid-auto-flow: column;
 		grid-auto-columns: minmax(0, 1fr);

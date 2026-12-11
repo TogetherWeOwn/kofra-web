@@ -1,5 +1,3 @@
-// Writes tokens.css from tokens.json. The unit tests fail when the committed
-// tokens.css differs from this output, so run this after every token change.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { toCss, type Json } from '../src/css.ts';
 

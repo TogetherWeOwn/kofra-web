@@ -15,7 +15,6 @@ const FUNCTIONS = new Set(['ArrowFunctionExpression', 'FunctionExpression']);
 const MESSAGE =
 	'Frame and transition waits race the renderer. Assert with `expect.element`/`vi.waitFor` (auto-retry), or install `fakeTimers()` (full set) and advance the timer the component sets.';
 
-/** Name of a bare global (`requestAnimationFrame`) or one read off `window`/`globalThis`/`self`. */
 const globalName = (node: unknown): Option.Option<string> => {
 	const expression = unwrapExpression(node);
 	if (Option.isNone(expression)) return Option.none();
@@ -52,7 +51,6 @@ const EXECUTOR_WAITS = new Set(['requestAnimationFrame', 'setTimeout', 'setInter
 const isPromiseConstructor = (node: ESTree.Node | null | undefined): node is ESTree.NewExpression =>
 	node?.type === 'NewExpression' && isIdentifier(unwrapExpression(node.callee), 'Promise');
 
-// A frame call inside a mock is the fake's implementation, not the test waiting on a frame.
 const isInsideMock = (node: ESTree.Node): boolean => {
 	let child: ESTree.Node = node;
 	let current = node.parent;

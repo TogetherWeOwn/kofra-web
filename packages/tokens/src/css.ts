@@ -1,19 +1,8 @@
-// Turns the DTCG token tree (tokens.json) into CSS custom properties.
-//
-// Every token becomes `--<path joined by ->`, for example `color.ink` ->
-// `--color-ink` and `font.size.base` -> `--font-size-base`. Light values are
-// the defaults on :root. Colour tokens with a dark value in
-// $extensions["app.kofra.modes"].dark are emitted twice more: under
-// `prefers-color-scheme: dark` (unless the page pinned light) and under
-// `[data-theme='dark']` (the saved choice of the theme toggle).
-
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type Obj = { [key: string]: Json };
 
 export interface FlatToken {
-	/** CSS custom property name, including the leading `--`. */
 	name: string;
-	/** Dot path in tokens.json. */
 	path: string;
 	type: string;
 	value: string;
@@ -49,14 +38,12 @@ function num(v: Json | undefined, path: string): number {
 	return v;
 }
 
-/** Formats a number without float noise: 0.1 + 0.2 never shows up as 0.30000000000000004. */
 const fmt = (n: number) => String(+n.toFixed(4));
 
 function color(v: Json | undefined, path: string): string {
 	if (!isObj(v)) fail(path, 'colour $value must be an object with colorSpace and components');
 	if (v.colorSpace !== 'srgb')
 		fail(path, `only the srgb colour space is supported, got ${String(v.colorSpace)}`);
-	// DTCG 2025.10: components are authoritative; hex is an optional fallback that must agree.
 	const comps = v.components;
 	if (!Array.isArray(comps) || comps.length !== 3)
 		fail(path, 'srgb components must be three numbers or "none"');
@@ -130,7 +117,6 @@ function cubicBezier(v: Json | undefined, path: string): string {
 	return `cubic-bezier(${[x1, y1, x2, y2].map(fmt).join(', ')})`;
 }
 
-/** Converts one DTCG $value of the given $type to a CSS value. */
 export function cssValue(type: string, v: Json | undefined, path: string): string {
 	switch (type) {
 		case 'color':
@@ -153,7 +139,6 @@ export function cssValue(type: string, v: Json | undefined, path: string): strin
 	}
 }
 
-/** Flattens the token tree in document order. Group $type values are inherited (DTCG §6.4). */
 export function flatten(tree: Json): FlatToken[] {
 	const out: FlatToken[] = [];
 	const walk = (node: Json, path: string[], inherited: string | undefined) => {
@@ -179,7 +164,6 @@ export function flatten(tree: Json): FlatToken[] {
 			return;
 		}
 		for (const [key, child] of Object.entries(node)) {
-			// DTCG 2025.10 "$root": the group's own token, named after the group.
 			if (key === '$root') {
 				if (path.length === 0) fail('$root', 'a $root token needs a parent group');
 				if (!isObj(child) || !('$value' in child))
@@ -202,7 +186,6 @@ export function flatten(tree: Json): FlatToken[] {
 const block = (selector: string, decls: string[]) =>
 	`${selector} {\n${decls.map((d) => `\t${d}\n`).join('')}}\n`;
 
-/** The complete tokens.css text for a token tree. */
 export function toCss(tree: Json): string {
 	const tokens = flatten(tree);
 	const light = tokens.map((t) => `${t.name}: ${t.value};`);

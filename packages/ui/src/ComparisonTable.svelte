@@ -9,7 +9,6 @@
 		rows: CompareRow[];
 		/** Names the table (visually hidden caption) and, through it, the scroll region. */
 		label: string;
-		/** Header of the row-label column. */
 		rowHeader?: string;
 		/** Show the row-label header; hidden by default, when the row labels speak for themselves. */
 		showRowHeader?: boolean;
@@ -93,7 +92,6 @@
 	tbody th {
 		font-weight: var(--font-weight-semibold);
 	}
-	/* Descriptive row labels (a feature list) get a fixed share of the width and a lighter weight. */
 	.labels tbody th {
 		font-weight: var(--font-weight-medium);
 		width: 34%;

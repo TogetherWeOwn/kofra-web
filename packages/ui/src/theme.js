@@ -1,13 +1,8 @@
-// Kofra theme switch: the only script the marketing site ships.
-// Load it in <head> without defer or async: it sets data-theme on <html> before
-// the first paint (no flash), then wires every [data-theme-toggle] button.
-// Order: the visitor's saved choice, else the system setting. Without script,
-// tokens.css follows the system setting and the toggle stays hidden.
 (function () {
 	var KEY = 'kofra-theme';
 	var root = document.documentElement;
 	var media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-	/** The choice made on this page, kept even when storage is blocked. @type {'light' | 'dark' | null} */
+	/** @type {'light' | 'dark' | null} */
 	var chosen = null;
 
 	function saved() {
@@ -41,10 +36,8 @@
 	document.addEventListener('DOMContentLoaded', function () {
 		apply(root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light');
 	});
-	// Another tab changed the choice, or the page came back from the back-forward cache.
 	window.addEventListener('storage', function (event) {
 		if (event.key !== KEY && event.key !== null) return;
-		// The other tab's choice (or its clearing of storage) replaces this page's own choice.
 		chosen = null;
 		apply(saved() || system());
 	});

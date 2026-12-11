@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# One-time container setup, baked into prebuilds. Content-dependent work
-# (dependency install, Chromium) lives in update-content.sh.
 set -euo pipefail
 
 # The Vite+ CLI is the repo task runner (vp i, vp run dev, vp test run).

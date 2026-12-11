@@ -46,7 +46,6 @@ const validator = (pointer: string) =>
 
 const NOW = Date.parse('2026-11-20T12:00:00Z');
 
-/** A demo client whose every request and response is checked against the contract. */
 function harness(state: DemoState = emptyState()) {
 	const demo = new DemoApi(state, { now: () => NOW });
 	const problems: string[] = [];
@@ -64,7 +63,6 @@ function harness(state: DemoState = emptyState()) {
 		}
 		covered.add(op.id);
 		const base = `/paths/${ptr(op.template)}/${op.method.toLowerCase()}`;
-		// Requests the demo refused are wrong on purpose; only accepted ones must be valid.
 		if (reqBody && res.ok) {
 			const v = validator(`${base}/requestBody/content/application~1json/schema`);
 			if (!v(JSON.parse(reqBody))) problems.push(`${op.id} request: ${ajv.errorsText(v.errors)}`);
@@ -314,7 +312,6 @@ describe('demo API edge cases', () => {
 			body: { grants: [{ bucket: 'backups', access: 'read' }] }
 		});
 		const grants = names.map((bucket) => ({ bucket, access: 'read_write' as const }));
-		// Fill the cookie with uploads until the demo refuses one.
 		let full = null;
 		for (let i = 0; i < 40 && !full; i++)
 			full = demo.recordUpload('backups', `${'f'.repeat(120)}-${i}`, 1, 'text/plain');
@@ -510,7 +507,6 @@ describe('demo state', () => {
 		expect(decodeState(encodeState({ ...s, v: 2 } as unknown as DemoState))).toEqual(emptyState());
 		expect(decodeState(encodeState({ ...s, b: [['a', -1]] }))).toEqual(emptyState());
 		expect(decodeState('x'.repeat(MAX_STATE_BYTES + 1))).toEqual(emptyState());
-		// Only state this code could have written: names, IDs, times and no duplicates.
 		expect(decodeState(encodeState({ ...s, b: [['A', 1]] }))).toEqual(emptyState());
 		expect(decodeState(encodeState({ ...s, d: 9e12 }))).toEqual(emptyState());
 		expect(

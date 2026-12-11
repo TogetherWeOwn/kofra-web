@@ -1,12 +1,8 @@
-// The fixed starting point of the demo workspace. Dates are relative to "now", so the demo
-// always looks current; sizes and counts are invented but add up across every screen.
-
 const GB = 1_000_000_000;
 const MB = 1_000_000;
 
 export interface SeedBucket {
 	name: string;
-	/** Days before now. */
 	createdDaysAgo: number;
 	storedBytes: number;
 	objectCount: number;
@@ -27,7 +23,6 @@ export const SEED_BUCKETS: SeedBucket[] = [
 		storedBytes: Math.round(26.1 * GB),
 		objectCount: 179
 	},
-	// Empty, so the demo has a bucket that can be deleted.
 	{ name: 'shared-docs', createdDaysAgo: 2, storedBytes: 0, objectCount: 0 }
 ];
 
@@ -36,7 +31,6 @@ export interface SeedKey {
 	name: string;
 	grants: { bucket: string; access: 'read' | 'read_write' }[];
 	createdDaysAgo: number;
-	/** Hours before now, or null when never used. */
 	lastUsedHoursAgo: number | null;
 }
 
@@ -67,7 +61,6 @@ export const SEED_KEYS: SeedKey[] = [
 	}
 ];
 
-/** Sample files shown in each seed bucket: [key, size, content type, days before now]. */
 export const SEED_FILES: Record<string, [string, number, string, number][]> = {
 	backups: [
 		['laptop/2026-11-18.tar.zst', Math.round(18.4 * GB), 'application/zstd', 2],
@@ -104,7 +97,6 @@ export const SEED_FILES: Record<string, [string, number, string, number][]> = {
 	]
 };
 
-/** Account limits of the demo plan. */
 export const DEMO_LIMITS = {
 	storage_bytes: 1_000_000_000_000,
 	upload_24h_bytes: 200_000_000_000,
@@ -112,5 +104,4 @@ export const DEMO_LIMITS = {
 	active_keys: 20
 };
 
-/** Age of the demo workspace, in days. */
 export const DEMO_WORKSPACE_CREATED_DAYS_AGO = 80;

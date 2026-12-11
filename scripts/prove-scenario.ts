@@ -1,6 +1,3 @@
-// Proves a fix: the test must fail on the base commit and pass on HEAD.
-// Usage: node scripts/prove-scenario.ts <test-file> [--base main]
-// Exit codes: 0 proven, 1 not proven.
 // @effect-diagnostics nodeBuiltinImport:off - standalone Node tooling.
 import * as NodeChildProcess from 'node:child_process';
 import * as NodeFS from 'node:fs';

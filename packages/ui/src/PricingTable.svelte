@@ -6,7 +6,6 @@
 	let { plans, headingLevel = 2 }: { plans: Plan[]; headingLevel?: HeadingLevel } = $props();
 </script>
 
-<!-- Plan cards: name, price with its unit, availability or action, and what is included. -->
 <ul class="plans">
 	{#each plans as plan (plan.id)}
 		<li class="plan" class:featured={plan.featured}>
@@ -39,7 +38,6 @@
 	}
 	.plans {
 		display: grid;
-		/* One equal column per plan; stacked on phones. */
 		grid-auto-flow: column;
 		grid-auto-columns: minmax(0, 1fr);
 		gap: var(--space-6);

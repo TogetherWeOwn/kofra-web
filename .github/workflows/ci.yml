@@ -14,11 +14,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Skips jobs a pull request cannot affect: a change to one app does not run
-  # the browser suite when neither app is affected, and a docs change runs only lint.
-  # .github/scripts/ci-changes.cjs maps changed files to workspace packages and
-  # their dependents. Pushes to main still run every job. Detection fails
-  # open: if the diff cannot be resolved, everything runs.
   changes:
     name: Changes
     runs-on: ubuntu-24.04
@@ -48,11 +43,6 @@ jobs:
         id: detect
         uses: ./.github/actions/ci-changes
 
-  # Lint and the build each get a runner so they run side by side.
-  # Typecheck shares the build's install. Lint always runs: it formats every
-  # file, docs included, and checks every tracked file for forbidden words.
-  # The `Check` job at the end of this file passes only when every other job
-  # passes or was skipped by `changes`.
   lint:
     name: Lint
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_HEAVY_RUNNER == 'boat' && 'boat' || 'ubuntu-24.04' }}
@@ -76,12 +66,9 @@ jobs:
       - name: Setup Vite+
         uses: ./.github/actions/setup-ci-deps
 
-      # Files/dependencies are repo-wide; export checks cover clean workspaces only.
       - name: Check unused code
         run: vp run knip:check
 
-      # Back-end vocabulary and internal names must never reach a public Kofra
-      # surface; the terms are stored hashed (scripts/forbidden-words.mjs).
       - name: Forbidden words (self-test)
         run: node scripts/forbidden-words.mjs --self-test
 
@@ -108,8 +95,6 @@ jobs:
       - name: Setup Vite+
         uses: ./.github/actions/setup-ci-deps
 
-      # Runs in the background while the build runs, and reports in the last
-      # step: neither result hides the other.
       - name: Start typecheck
         id: typecheck
         if: ${{ !cancelled() && needs.changes.outputs.typecheck != 'false' }}
@@ -129,9 +114,6 @@ jobs:
           WRANGLER_SEND_METRICS: "false"
         run: vp run build
 
-      # Hard gates on the build output: per-page JS and CSS bytes (the console's
-      # client JS budget caught a 128 KB overrun in #104), and the forbidden-word
-      # list over everything that would be deployed.
       - name: Byte budgets (site)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         working-directory: apps/site
@@ -146,10 +128,6 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node scripts/forbidden-words.mjs apps/site/.svelte-kit/cloudflare apps/console/.svelte-kit/cloudflare
 
-      # The production flip (KOFRA_INDEXABLE=true) must remove every noindex and
-      # open robots.txt; the launch flip (KOFRA_SIGNUP_OPEN, KOFRA_STATUS_LIVE)
-      # must link the console sign-up and the status page from every page.
-      # Each rebuilds the site, so they run on main only, as before.
       - name: Indexable build check (site)
         if: ${{ !cancelled() && steps.build.outcome == 'success' && github.event_name == 'push' }}
         working-directory: apps/site
@@ -200,7 +178,6 @@ jobs:
       - name: Setup Vite+
         uses: ./.github/actions/setup-ci-deps
 
-      # `changes` lists the affected packages, or nothing when all of them are.
       - name: Test
         env:
           TEST_PACKAGES: ${{ needs.changes.outputs.test_packages }}
@@ -214,14 +191,9 @@ jobs:
           vp run --parallel --concurrency-limit 4 "${filters[@]}" test
       - name: Test workflow scripts
         run: node --test .github/scripts/*.test.cjs
-      # The production health watch and automatic rollback (#85).
       - name: Test release scripts
         run: node --test scripts/*.test.mjs
 
-  # The browser suites get their own runner so a slow browser test never holds
-  # the shared Test job. Playwright runs each built app in the local Workers
-  # runtime (wrangler dev; no Cloudflare credentials): axe on every page in both
-  # themes at 390 and 1440 px, and the user journeys.
   test_web:
     name: Test Web
     needs: changes
@@ -241,27 +213,20 @@ jobs:
       - name: Setup Vite+
         uses: ./.github/actions/setup-ci-deps
 
-      # The apps' preview server (scripts/preview-legal.mjs) starts `pnpm run preview`;
-      # the version comes from packageManager in package.json.
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      # Chromium only; the version comes from the locked @playwright/test.
       - name: Install Chromium
         run: vp exec --filter @kofra/site playwright install --with-deps chromium
 
       - name: Build
         run: vp run build
 
-      # Serves exactly the build above (KOFRA_E2E_PREBUILT); Lighthouse reuses it.
       - name: Playwright
         env:
           KOFRA_E2E_PREBUILT: "1"
         run: vp run test:e2e
 
-      # Main only, as before: shared runners make the scores noisy. Hard: accessibility
-      # 100 and CLS <= 0.1 (lhci assert) and no regression beyond the noise margin
-      # against apps/site/lighthouse-baseline.json (lh-ratchet).
       - name: Lighthouse collect
         if: ${{ github.event_name == 'push' }}
         working-directory: apps/site
@@ -275,15 +240,11 @@ jobs:
         working-directory: apps/site
         run: vp exec lhci assert
 
-      # Runs even when assert failed, so the job summary always says what to fix.
       - name: Lighthouse ratchet and summary
         if: ${{ !cancelled() && github.event_name == 'push' }}
         working-directory: apps/site
         run: node scripts/lh-ratchet.mjs | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # Every merge to main deploys production, and a database change cannot be taken back by
-  # redeploying the previous commit. A migration must be rollback-safe (expand/contract):
-  # see .github/scripts/check-migration-safety.cjs.
   migrations:
     name: Migrations are rollback-safe
     if: ${{ github.event_name == 'pull_request' }}
@@ -316,8 +277,6 @@ jobs:
           RESULTS: ${{ toJSON(needs) }}
         run: |
           echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          # A job may skip only when `changes` said every gate it represents was
-          # not needed. Gates are keyed by job name, except merged Build.
           echo "$RESULTS" | jq -e '.changes.outputs as $gates
             | {build: ["build", "typecheck"]} as $renamed
             | all(to_entries[];

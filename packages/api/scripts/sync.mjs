@@ -1,9 +1,3 @@
-// Copies the TypeScript SDK and the published contract from a checkout of the kofra-api
-// repository into vendor/, and records the source commit and SHA-256 of every file in
-// vendor/VENDOR.json (plus the standard vendored-tree metadata in vendor/VENDORED.json). A unit test (src/vendor.spec.ts) fails when a vendored file no longer
-// matches its recorded hash, so the copies are never edited by hand.
-//
-// Usage: node scripts/sync.mjs <path to a kofra-api checkout>
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -13,7 +7,6 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const vendor = path.join(here, '..', 'vendor');
 
-/** [source path in kofra-api, destination under vendor/] */
 export const FILES = [
 	['sdk/typescript/src/core.ts', 'sdk/core.ts'],
 	['sdk/typescript/src/index.ts', 'sdk/index.ts'],
@@ -42,7 +35,6 @@ if (dirty) {
 	console.error('the kofra-api checkout has uncommitted changes under sdk/ or generated/');
 	process.exit(1);
 }
-// Read everything that can fail before writing anything, so a failed run leaves vendor/ as it was.
 const version = JSON.parse(
 	execFileSync('git', ['-C', source, 'show', `${commit}:sdk/typescript/package.json`], {
 		encoding: 'utf8'
