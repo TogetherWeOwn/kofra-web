@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { ANNOUNCER_STYLE_HASH } from './csp.js';
 
@@ -15,5 +16,23 @@ describe('CSP style hash', () => {
 		expect(`sha256-${createHash('sha256').update(styles[0]!).digest('base64')}`).toBe(
 			ANNOUNCER_STYLE_HASH
 		);
+	});
+});
+
+describe('CSP inline styles', () => {
+	it('no console markup sets an inline style', () => {
+		const src = fileURLToPath(new URL('..', import.meta.url));
+		const markup = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter(
+			(file) => file.endsWith('.svelte') || file === 'app.html'
+		);
+		const inline = markup.filter((file) =>
+			/\sstyle(?:\s*=|:[\w-])/.test(
+				readFileSync(path.join(src, file), 'utf8').replace(/<(script|style)\b[\s\S]*?<\/\1>/g, '')
+			)
+		);
+		expect(
+			inline,
+			'The CSP blocks inline styles in the built Worker. Move them to a class in a stylesheet.'
+		).toEqual([]);
 	});
 });
