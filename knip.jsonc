@@ -20,7 +20,8 @@
 			"project": [
 				"src/**/*.{js,ts,svelte}!",
 				"!src/lib/schema-check.ts!",
-				"!src/lib/turnstile-csp.js!"
+				"!src/lib/turnstile-csp.js!",
+				"!src/lib/server/testing/**!"
 			],
 			"ignoreDependencies": ["cloudflare", "@fontsource/ibm-plex-mono", "@lhci/cli"],
 			"ignoreIssues": {
