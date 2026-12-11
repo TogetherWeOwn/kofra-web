@@ -1,34 +1,25 @@
-// Console configuration from Worker variables, secrets and bindings. Pure: the caller passes
-// the environment, so tests need no Workers runtime.
 import { parseEmails } from './access.js';
 import { fakeAccount } from './account/fake.js';
 import { readSelfServe, type SelfServe } from './self-serve.js';
 
 export interface BillingConfig {
-	/** Billing actions work only when this is true. */
 	enabled: boolean;
-	/** Why billing is off, for the billing page. */
 	reason: string | null;
 	secretKey: string | null;
 	priceId: string | null;
 	portalCustomer: string | null;
 }
 
-/** Something that answers requests: a service binding, or `fetch` itself in local tests. */
 export interface Upstream {
 	fetch(request: Request): Promise<Response>;
-	/** Attach the timeout where the HTTP request is sent, after any RPC hop. */
 	fetchWithTimeout?(request: Request, timeoutMs: number): Promise<Response>;
 }
 
-/** Everything `tenant0` needs. Holds secrets: never put any of it in a page or a log. */
 export interface Tenant0Config {
 	access: { teamDomain: string; aud: string; allowedEmails: string[] };
 	storage: {
 		upstream: Upstream;
-		/** Set only for a loopback fake in local tests; requests then go there over http. */
 		origin: string | null;
-		/** The public S3 host, signed into every request and presigned URL. */
 		host: string;
 		region: string;
 		keyId: string;
@@ -36,30 +27,17 @@ export interface Tenant0Config {
 		adminToken: string;
 	};
 	workspaceName: string;
-	/** Buckets the console never deletes; always holds "files". */
 	protectedBuckets: string[];
-	/** `DEV_AUTH=local`; the gate honours it only for a loopback fake (see gate.ts). */
 	devAuth: boolean;
 }
 
 export interface ConsoleConfig {
-	/**
-	 * "demo": sample data per visitor. "tenant0": the operator's own storage account, behind
-	 * Cloudflare Access. "unconfigured": every request is refused.
-	 */
 	mode: 'demo' | 'tenant0' | 'live' | 'live-fake' | 'unconfigured';
-	/** For "unconfigured": the name of the first missing or invalid setting, never a value. */
 	problem: string | null;
 	billing: BillingConfig;
 	liveBilling?: boolean;
-	/** Live only: the self-serve sign-up path (self-serve.ts), off unless SELF_SERVE=on. */
 	selfServe?: SelfServe;
 	tenant0: Tenant0Config | null;
-	/**
-	 * "live": customer sign-in through the account service (`ACCOUNT` binding), workspace
-	 * calls over the `API` binding signed with `ASSERTION_KEY`. "live-fake": the same pages on
-	 * an in-memory account service, for tests on loopback only.
-	 */
 	account: Upstream | null;
 	api: Upstream | null;
 	assertionKey: Uint8Array | null;
@@ -71,13 +49,8 @@ const str = (env: Env, name: string): string | null => {
 	return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
 };
 
-/**
- * True for a Stripe test-mode secret or restricted key. The console refuses live keys
- * outright: real charges wait for real sign-in and the owner's go-ahead.
- */
 export const isTestKey = (key: string) => /^(sk|rk)_test_[A-Za-z0-9]{10,}$/.test(key);
 
-/** The bucket that holds the owner's synced files: never deleted from the console. */
 export const ALWAYS_PROTECTED = 'files';
 
 const TEAM_DOMAIN = /^[a-z0-9][a-z0-9-]{0,62}\.cloudflareaccess\.com$/;
@@ -109,7 +82,6 @@ function readBilling(env: Env, allowed: boolean): BillingConfig {
 const isUpstream = (v: unknown): v is Upstream =>
 	typeof v === 'object' && v !== null && typeof (v as Upstream).fetch === 'function';
 
-/** The `tenant0` settings, or the name of the first one that is missing or invalid. */
 export function readTenant0(env: Env): Tenant0Config | string {
 	const teamDomain = str(env, 'ACCESS_TEAM_DOMAIN');
 	if (!teamDomain || !TEAM_DOMAIN.test(teamDomain)) return 'ACCESS_TEAM_DOMAIN';
@@ -119,8 +91,6 @@ export function readTenant0(env: Env): Tenant0Config | string {
 	if (allowedEmails.length === 0 || allowedEmails.some((e) => !/^[^\s@,]+@[^\s@,]+$/.test(e)))
 		return 'ALLOWED_EMAILS';
 
-	// Exactly one way to reach the storage service: the binding when deployed, a loopback
-	// origin in local tests. Both, or neither, is a configuration error.
 	const binding = env.STORAGE;
 	const origin = str(env, 'STORAGE_ORIGIN');
 	let upstream: Upstream;
@@ -163,9 +133,6 @@ export function readTenant0(env: Env): Tenant0Config | string {
 const none = { account: null, api: null, assertionKey: null } as const;
 
 export function readConfig(env: Env): ConsoleConfig {
-	// CONSOLE_DATA picks the data source. Without it, the older CONSOLE_MODE=demo still works.
-	// A CONSOLE_MODE that disagrees with CONSOLE_DATA refuses every request instead of
-	// silently serving one of the two.
 	const legacy = str(env, 'CONSOLE_MODE');
 	const chosen = str(env, 'CONSOLE_DATA');
 	if (legacy !== null && chosen !== null && legacy !== chosen)
@@ -211,7 +178,6 @@ export function readConfig(env: Env): ConsoleConfig {
 			assertionKey: Uint8Array.from((key as string).match(/../g)!, (p) => Number.parseInt(p, 16))
 		};
 	}
-	// Nothing is served while unconfigured; the billing reading is kept for its own tests.
 	if (data !== 'tenant0')
 		return {
 			mode: 'unconfigured',
@@ -220,7 +186,6 @@ export function readConfig(env: Env): ConsoleConfig {
 			tenant0: null,
 			...none
 		};
-	// No billing for the operator's own workspace.
 	const off = readBilling(env, false);
 	const t = readTenant0(env);
 	if (typeof t === 'string')

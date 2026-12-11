@@ -51,7 +51,6 @@ export const actions: Actions = {
 		if (!files.deleteFiles) error(404, { message: 'Files cannot be deleted here.' });
 		const form = await request.formData();
 		const prefix = prefixOf(form.get('prefix'));
-		// The confirmation is checked here, not only in the browser.
 		if (form.get('confirm') !== 'yes') return fail(400, { unconfirmed: true });
 		const keys = form.getAll('key').map(String);
 		const etags = form.getAll('etag').map(String);

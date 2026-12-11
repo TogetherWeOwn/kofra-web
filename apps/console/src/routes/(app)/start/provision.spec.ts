@@ -22,7 +22,6 @@ const problem = (status: number, code: string) =>
 		retryable: false
 	});
 
-/** `secret` is the create answer's secret (null: a replay); `listed` the workspace's keys. */
 function event(
 	fields: Record<string, string>,
 	o: {

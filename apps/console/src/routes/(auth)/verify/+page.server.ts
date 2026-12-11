@@ -29,7 +29,6 @@ export const actions: Actions = {
 			return refused(err, '/verify', {}, { invalid_credentials: 'password' });
 		}
 		const params = new URLSearchParams({ verified: '1' });
-		// General sign-up and confirmation in another browser may have no plan cookie.
 		if (event.locals.selfServe?.on) params.set('next', '/start');
 		redirect(303, `/sign-in?${params}`);
 	},

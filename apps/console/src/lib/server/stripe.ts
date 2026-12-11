@@ -1,9 +1,3 @@
-// Hosted Stripe Checkout and Customer Portal sessions, in test mode only (config.ts refuses
-// live keys). Card data never reaches the console: both pages are hosted by Stripe.
-//
-// TODO(billing): the customer and subscription records belong to the workspace once real
-// sign-in exists. Until then Checkout creates a new test customer each time, and the portal
-// opens the one test customer named by STRIPE_PORTAL_CUSTOMER.
 import { isTestKey } from './config.js';
 
 const API = 'https://api.stripe.com/v1';
@@ -21,7 +15,6 @@ export class StripeError extends Error {
 interface Call {
 	key: string;
 	fetch?: typeof fetch;
-	/** Stripe retries a request with the same key safely. */
 	idempotencyKey?: string;
 }
 
@@ -71,7 +64,6 @@ async function post(
 	return { url: body.url };
 }
 
-/** A hosted Checkout page for the plan's price (a subscription). */
 export function createCheckoutSession(
 	args: { priceId: string; successUrl: string; cancelUrl: string; clientReference?: string },
 	call: Call
@@ -87,7 +79,6 @@ export function createCheckoutSession(
 	return post('/checkout/sessions', form, call);
 }
 
-/** A Customer Portal session: payment methods, invoices, cancellation. */
 export function createPortalSession(args: { customer: string; returnUrl: string }, call: Call) {
 	return post(
 		'/billing_portal/sessions',

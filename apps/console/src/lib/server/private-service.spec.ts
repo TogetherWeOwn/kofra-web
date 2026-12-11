@@ -7,7 +7,6 @@ type Entrypoint = {
 	send(service: string, request: Request, timeoutMs?: number): Promise<Response>;
 };
 
-/** The Dynamic Worker's entrypoint class, run in Node with a stand-in for WorkerEntrypoint. */
 async function loadEntrypoint() {
 	const runtimeImport = "import { WorkerEntrypoint } from 'cloudflare:workers';";
 	expect(privateServiceSource).toContain(runtimeImport);
@@ -21,7 +20,6 @@ async function loadEntrypoint() {
 	return mod.default;
 }
 
-/** Private bindings as deployed: every call goes through the loaded entrypoint. */
 async function release(storage: Fetch) {
 	const Service = await loadEntrypoint();
 	const STORAGE = { fetch: storage };

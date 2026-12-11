@@ -62,7 +62,6 @@ test('invite, sign-up and workspace setup lead directly to the first bucket', as
 	await expect(page.getByText('The legal documents changed.')).toBeVisible();
 	await page.goto(signup);
 	await submit();
-	// The invite for exactly this address confirms it: the new account is signed in at once.
 	await expect(page.getByLabel('Workspace name')).toHaveValue("New's workspace");
 	await axe(page);
 	const cookie = (await page.context().cookies()).find((c) => c.name === '__Host-kofra_session');
@@ -71,7 +70,6 @@ test('invite, sign-up and workspace setup lead directly to the first bucket', as
 	await page.getByRole('button', { name: 'Create workspace' }).click();
 	await expect(page).toHaveURL('/');
 	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
-	// The release smoke signs in a new account at this same step and reads these pages.
 	for (const { path, marker } of smokePages) {
 		const response = await page.request.get(path, { maxRedirects: 0 });
 		expect(response.status(), path).toBe(200);
@@ -215,7 +213,6 @@ test('registers a passkey and uses it to sign in', async ({ page, browserName })
 	).toBeVisible();
 	await expect(page.getByText('Save these recovery codes')).toBeVisible();
 	const first = await page.locator('pre.code-block').first().textContent();
-	// Starting the authenticator set-up issues no codes: the reveal stays.
 	await page.getByRole('button', { name: 'Set up', exact: true }).click();
 	await expect(page.getByText('Scan the QR code')).toBeVisible();
 	await expect(page.locator('pre.code-block').first()).toHaveText(first!);
@@ -225,7 +222,6 @@ test('registers a passkey and uses it to sign in', async ({ page, browserName })
 		0
 	);
 	await expect(page.getByRole('button', { name: 'Set up', exact: true })).toBeVisible();
-	// A new set replaces the old one: only the new set is shown.
 	await page.getByRole('button', { name: 'Create new codes' }).click();
 	await expect(page.locator('pre.code-block')).toHaveCount(1);
 	await expect(page.locator('pre.code-block').first()).not.toHaveText(first!);

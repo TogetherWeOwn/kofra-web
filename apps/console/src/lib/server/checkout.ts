@@ -1,10 +1,7 @@
-// Plan labels, the checkout form's fields and the hosted Checkout redirect, shared by Billing
-// and the self-serve /start page so both send exactly the same selection to the API.
 import { fail, redirect, type Cookies } from '@sveltejs/kit';
 import { count } from '#lib/format.js';
 import { BillingError, type BillingState, type CheckoutSelection, openBilling } from './billing.js';
 
-/** US dollars with cents, and more digits when the catalogue has them ($0.001 stays $0.001). */
 export const dollars = new Intl.NumberFormat('en-US', {
 	style: 'currency',
 	currency: 'USD',
@@ -41,7 +38,6 @@ function validRegion(region: unknown): region is CheckoutSelection['tax_region']
 	return region === 'EU' || region === 'UK' || region === 'other';
 }
 
-/** Recovery survives a failed page load, scoped to this sign-in and workspace. */
 export function checkoutRetry(cookies: Cookies, locals: CheckoutScope) {
 	const scope = retryScope(locals);
 	if (!scope) return null;
@@ -75,7 +71,6 @@ export function labelPlan(plan: BillingState['options'][number]) {
 	};
 }
 
-/** The checkout form's selection, or null if a field is missing or malformed. */
 export function readCheckout(fields: FormData): CheckoutSelection | null {
 	const plan = fields.get('plan');
 	const revision = fields.get('terms_revision');
@@ -99,7 +94,6 @@ export function readCheckout(fields: FormData): CheckoutSelection | null {
 	};
 }
 
-/** Opens hosted Checkout or the Customer Portal and redirects there; a failure is shown. */
 export async function liveAction(
 	locals: Pick<App.Locals, 'apiFetch'> & CheckoutScope,
 	operation: 'checkout' | 'portal',
@@ -113,7 +107,6 @@ export async function liveAction(
 	} catch (err) {
 		if (!(err instanceof BillingError)) throw err;
 		if (selection && cookies && scope) {
-			// The billing state may also be down when the failed POST reloads the page.
 			const retry = new URLSearchParams({
 				scope,
 				plan: selection.plan,

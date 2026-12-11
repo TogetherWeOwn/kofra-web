@@ -1,5 +1,3 @@
-// The live console: customer sign-in through the account service, and the stage, CSRF and
-// size rules of every request in the `live` and `live-fake` modes (handle.ts routes here).
 import { Kofra } from '@kofra/api';
 import type { RequestEvent } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
@@ -35,7 +33,6 @@ const stagePages = {
 	]
 };
 
-/** Largest body accepted on account and sign-in routes. */
 export const MAX_ACCOUNT_BODY = 64 * 1024;
 const accountPrefixes = [
 	'/sign-in',
@@ -80,7 +77,6 @@ export async function handleLive(
 		if (expiredCookie && !resolved) out.headers.append('set-cookie', expiredCookie);
 		applyHeaders(out);
 		if (event.route?.id?.startsWith('/(auth)')) out.headers.set('referrer-policy', 'strict-origin');
-		// Open sign-up loads Cloudflare Turnstile; only that page's policy allows it.
 		const csp = out.headers.get('content-security-policy');
 		if (path === '/signup' && csp && locals.selfServe?.on && locals.selfServe.turnstileSiteKey)
 			out.headers.set('content-security-policy', withTurnstile(csp));
@@ -100,7 +96,6 @@ export async function handleLive(
 		to.hostname = 'localhost';
 		return finish(new Response(null, { status: 307, headers: { location: to.href } }));
 	}
-	// The site and older links say /sign-up; the page is /signup. The query (an invite) is kept.
 	if (pathname === '/sign-up')
 		return finish(
 			new Response(null, {
@@ -117,8 +112,6 @@ export async function handleLive(
 	locals.member = null;
 	locals.countsComplete = async () => true;
 
-	// The self-serve pages do not exist while self-serve is off: no sign-in redirect, no session
-	// lookup, the same 404 for everyone.
 	if ((path === '/start' || path === '/start/first-put') && !locals.selfServe?.on)
 		return finish(
 			new Response('Not found.', { status: 404, headers: { 'content-type': 'text/plain' } })
@@ -157,7 +150,6 @@ export async function handleLive(
 		const redirect = (to: string) =>
 			finish(new Response(null, { status: 303, headers: { location: to } }));
 		const read = ['GET', 'HEAD'].includes(event.request.method);
-		// Account and sign-in requests are small; refuse large bodies before parsing them.
 		// A body without a length (streamed) is refused too: forms and the console's own
 		// scripts always send one.
 		const declared = event.request.headers.get('content-length');
@@ -192,8 +184,6 @@ export async function handleLive(
 			if (!checkCsrf(me.csrf, csrf))
 				return finish(new Response('This request was refused.', { status: 403 }));
 		}
-		// /start's background check answers in JSON, never with a sign-in redirect, so the
-		// page can stop asking and offer to sign in.
 		if (path === '/start/first-put' && (!me || me.needs))
 			return finish(
 				new Response(JSON.stringify({ stored: false, signed_in: false }), {
@@ -201,7 +191,6 @@ export async function handleLive(
 					headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }
 				})
 			);
-		// An account action can require fresh sign-in before a workspace exists.
 		const confirmingAccount =
 			me?.needs === 'workspace' &&
 			(path === '/confirm-identity' || path.startsWith('/confirm-identity/passkey/')) &&
@@ -230,7 +219,6 @@ export async function handleLive(
 			event.route.id?.startsWith('/(app)/') &&
 			!accountPage &&
 			path !== '/workspace-status' &&
-			// /start waits for the new workspace itself, so the path to payment is not lost.
 			!(path === '/start' && locals.selfServe?.on)
 		)
 			return redirect('/');
@@ -258,7 +246,6 @@ export async function handleLive(
 			return cfg.api!.fetch(request);
 		};
 		locals.api = new Kofra({
-			// Replace the SDK's static credential inside its transport, including each retry.
 			token: 'console',
 			baseUrl: 'https://api.kofra.app',
 			fetch: async (input, init) => sdkErrorResponse(await transport(input, init))
@@ -266,7 +253,6 @@ export async function handleLive(
 		locals.apiFetch = (apiPath, init) => transport(new URL(apiPath, 'https://api.kofra.app'), init);
 		locals.files = liveFiles(locals.apiFetch);
 	} else {
-		// live-fake: the sign-in pages on the fake, the workspace pages on sample data.
 		const { demo, api } = openDemo(url, cookies.get(demoCookieName(url)));
 		locals.demo = demo;
 		locals.api = api;

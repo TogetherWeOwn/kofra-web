@@ -1,5 +1,3 @@
-// An Access-like token signer for tests (from the service's console tests).
-
 export const TEAM = 'example-team.cloudflareaccess.com';
 export const AUD = 'a'.repeat(64);
 export const EMAIL = 'owner@example.com';

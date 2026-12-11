@@ -125,7 +125,6 @@ describe('tenant0 transport: the contract over the storage service', () => {
 			s3_endpoint: `https://${FAKE.host}`
 		});
 		const buckets = await api.buckets.list();
-		// Only the buckets the console's key can open; nntune is listed elsewhere.
 		expect(buckets.data.map((b) => b.name)).toEqual(['files', 'scratch']);
 		expect(buckets.data[0]!.object_count).toBe(234);
 		const keys = await api.keys.list();
@@ -173,7 +172,6 @@ describe('tenant0 transport: the contract over the storage service', () => {
 		expect(plan).toMatchObject({ dry_run: true, operation: 'buckets.delete', reversible: false });
 		await api.buckets.delete({ bucket: 'scratch' });
 		expect(fake.buckets.has('scratch')).toBe(false);
-		// A bucket with a file, or with an unfinished upload, is refused before any delete.
 		await api.buckets.create({ body: { name: 'busy' } });
 		fake.buckets.get('busy')!.uploads.set('u1', { key: 'k', type: 't', parts: new Map() });
 		expect(await code(api.buckets.delete({ bucket: 'busy', dry_run: true }))).toBe(
@@ -192,7 +190,6 @@ describe('tenant0 transport: the contract over the storage service', () => {
 		expect(err).toBeInstanceOf(KofraError);
 		expect((err as KofraError).code).toBe('bucket_not_empty');
 		expect((err as KofraError).problem.detail).toContain('has held files before');
-		// A bucket the console cannot open is not deleted from here.
 		expect(await code(api.buckets.delete({ bucket: 'nntune-x' }))).toBe('bucket_not_found');
 		expect(problems).toEqual([]);
 	});
@@ -219,7 +216,6 @@ describe('tenant0 transport: the contract over the storage service', () => {
 				{ bucket: 'scratch', access: 'read_write' }
 			])
 		);
-		// More read-write buckets than read ones: created read-write, then the read grant added.
 		await api.buckets.create({ body: { name: 'extra' } });
 		const wide = await api.keys.create({
 			body: {
@@ -230,14 +226,12 @@ describe('tenant0 transport: the contract over the storage service', () => {
 				]
 			}
 		});
-		// One create with the two read-write buckets, then one grant call for the read one.
 		expect(fake.calls.filter((c) => c === `POST /_admin/keys/${wide.id}/grants`)).toHaveLength(1);
 		expect(Object.fromEntries(fake.keys.get(wide.id)!.grants)).toEqual({
 			files: 'ro',
 			scratch: 'rw',
 			extra: 'rw'
 		});
-		// The second grant fails: the key made in the first step is revoked again.
 		fake.buckets.set('fail-grant', {
 			name: 'fail-grant',
 			id: 'b_fail',
@@ -263,7 +257,6 @@ describe('tenant0 transport: the contract over the storage service', () => {
 		expect(
 			await code(api.keys.create({ body: { grants: [{ bucket: 'nope', access: 'read' }] } }))
 		).toBe('bucket_not_found');
-		// Grants only widen.
 		await api.keys.update({
 			key_id: key.id,
 			body: { grants: [{ bucket: 'files', access: 'read_write' }] }
@@ -381,7 +374,6 @@ describe('tenant0 files', () => {
 		expect(
 			new TextDecoder().decode(fake.buckets.get('files')!.objects.get('up/hello.txt')!.body)
 		).toBe('hello');
-		// Never replaces a file.
 		expect(
 			await code(files.startUpload('files', 'up/hello.txt', 5, 'text/plain', 'https://c'))
 		).toBe('file:409');
@@ -435,7 +427,6 @@ describe('tenant0 files', () => {
 		const c = await files.confirmDelete('files', ['notes.txt', 'docs/readme.txt', 'gone.txt']);
 		expect(c.items.map((i) => i.key)).toEqual(['notes.txt', 'docs/readme.txt']);
 		expect(c.missing).toEqual(['gone.txt']);
-		// A list that differs from the confirmed one is refused whole.
 		expect(
 			await code(
 				files.deleteFiles(
@@ -448,7 +439,6 @@ describe('tenant0 files', () => {
 		expect(await code(files.deleteFiles('files', c.items.slice(0, 1), c.token))).toBe('file:403');
 		expect(await code(files.deleteFiles('scratch', c.items, c.token))).toBe('file:403');
 		expect(fake.buckets.get('files')!.objects.has('notes.txt')).toBe(true);
-		// A file changed after the page was shown is kept.
 		fake.buckets.get('files')!.objects.get('docs/readme.txt')!.etag = '"changed"';
 		const r = await files.deleteFiles('files', c.items, c.token);
 		expect(r).toEqual({ deleted: ['notes.txt'], skipped: ['docs/readme.txt'], failed: [] });
@@ -500,9 +490,7 @@ describe('tenant0 files', () => {
 			'application/octet-stream',
 			'https://c'
 		);
-		// Just started: may still be sending, so never offered.
 		expect(await files.openUploads('left')).toMatchObject({ stale: 0, recent: 1, empty: true });
-		// 12.5 hours: past the console's own token, but inside the extra hour, so still not stale.
 		const almost = new Tenant0Files(
 			tenant,
 			storage,
@@ -521,7 +509,6 @@ describe('tenant0 files', () => {
 		expect(await code(api.buckets.delete({ bucket: 'left', dry_run: true }))).toBe(
 			'bucket_not_empty'
 		);
-		// Another stale upload appeared after the page was shown: nothing is stopped.
 		fake.buckets.get('left')!.uploads.set('old2', { key: 'b.bin', type: 't', parts: new Map() });
 		expect(await code(later.stopOpenUploads('left', shown.token))).toBe('file:409');
 		expect(await code(later.stopOpenUploads('left', 'forged'))).toBe('file:409');
@@ -540,7 +527,6 @@ describe('tenant0 files', () => {
 			dry_run: true
 		});
 		expect(await code(api.buckets.delete({ bucket: 'left' }))).toBe('bucket_not_empty');
-		// A bucket with a file is never "empty", whatever its listing hides.
 		expect((await files.openUploads('files')).empty).toBe(false);
 	});
 

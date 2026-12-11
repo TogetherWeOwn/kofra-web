@@ -14,7 +14,6 @@ const now = () => new Date().toISOString();
 const expires = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
 const id = (prefix: string) => prefix + crypto.randomUUID().replaceAll('-', '').slice(0, 26);
 const seedPassword = 'correct horse battery staple';
-// This fixed code is only for the loopback fake. It does not implement real TOTP.
 const fakeCode = '123456';
 
 interface Person {
@@ -257,8 +256,6 @@ export function createFakeAccount(): Upstream {
 				if (value('invite') !== 'inv-e2e' || address !== 'new@example.com' || inviteUsed)
 					return refuse('invite_invalid');
 				checkPassword(value('password'));
-				// As the service: the invite for exactly this address confirms it, so nothing is
-				// mailed and the password signs in at once.
 				if (!people.has(address))
 					event(
 						add(address, value('name'), value('password'), true, false, false),
@@ -283,7 +280,6 @@ export function createFakeAccount(): Upstream {
 				if (kind === 'verify' && person.password !== value('password'))
 					return refuse('invalid_credentials');
 				if (kind === 'change' && people.has(address)) return refuse('token_invalid');
-				// As the service: only the first confirmation of a new account ends sessions.
 				if (kind === 'verify') endSessions(person);
 				voidLinks(person, kind === 'verify');
 				if (kind === 'change') {
@@ -304,7 +300,6 @@ export function createFakeAccount(): Upstream {
 					if (person) event(person, 'sign_in_failed');
 					return refuse('invalid_credentials');
 				}
-				// As the service: an unconfirmed address gets the same answer as a wrong password.
 				if (!person.user.email_verified) return refuse('invalid_credentials');
 				if (!hasFactor(person)) event(person, 'sign_in');
 				return issue(person, hasFactor(person) ? 'second_step' : 'full', 1);
@@ -399,12 +394,9 @@ export function createFakeAccount(): Upstream {
 			const challenge = challenges.get(value('challenge_id'));
 			if (!challenge || challenge.flow !== flow || challenge.session !== session)
 				return refuse('passkey_invalid');
-			// As the real service: the first second factor needs the current password,
-			// checked before the challenge is spent.
 			if (register && person && !hasFactor(person) && value('password') !== person.password)
 				return refuse('invalid_credentials');
 			challenges.delete(value('challenge_id'));
-			// This loopback fake checks JSON shape only. It does not implement WebAuthn security.
 			const input = credential as {
 				id?: unknown;
 				rawId?: unknown;
@@ -438,7 +430,6 @@ export function createFakeAccount(): Upstream {
 					return refuse('passkey_invalid');
 				person.passkeys.push({ ...passkey, credentialId: input.id });
 				person.user.passkeys = person.passkeys.length;
-				// As the service: the user-verified ceremony makes this a two-factor session.
 				if (session) session.info.level = 2;
 				return json({ passkey, recovery_codes: first ? recovery(person) : null }, 201);
 			}

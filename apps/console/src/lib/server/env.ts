@@ -1,6 +1,3 @@
-// The Worker's variables, secrets and bindings. Imported only by server code that runs in
-// the Workers runtime; everything that interprets them lives in config.ts, which tests import
-// directly.
 import { env } from 'cloudflare:workers';
 import { error } from '@sveltejs/kit';
 import { readConfig, type Upstream } from './config.js';
@@ -26,15 +23,12 @@ export async function publishedLegalVersion(mode: string): Promise<string | null
 		const response = await site.fetch(
 			new Request('https://legal.internal/legal/version.json', { redirect: 'manual' })
 		);
-		// The previous site release has no version route. It is also unpublished.
 		if (response.status === 204 || response.status === 404) return null;
 		if (response.ok && settings.SIGNUP_LEGAL_READY === 'true') {
 			const data = (await response.json()) as { version?: unknown };
 			if (typeof data.version === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.version))
 				return data.version;
 		}
-	} catch {
-		// Leave the form closed while the site version cannot be checked.
-	}
+	} catch {}
 	error(503, 'Legal documents are temporarily unavailable.');
 }

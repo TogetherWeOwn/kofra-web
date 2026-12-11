@@ -140,7 +140,6 @@ it('confirms an address change without a password, keeps sessions and voids othe
 	await expect(guest.verifyEmail(await token('other@example.com'))).rejects.toMatchObject({
 		code: 'token_invalid'
 	});
-	// As the service: an address change keeps the signed-in devices.
 	for (const device of [first, second]) {
 		await expect(device.resolve()).resolves.toMatchObject({ user: { email: 'next@example.com' } });
 	}
@@ -182,7 +181,6 @@ it('registers, renames, uses and removes a passkey across session stages', async
 		password
 	});
 	expect(recovery_codes).toHaveLength(10);
-	// The session now has two factors, so a replay reaches the spent challenge.
 	await expect(active.passkeyRegisterFinish({ ...registration, password })).rejects.toMatchObject({
 		code: 'passkey_invalid'
 	});
@@ -280,12 +278,10 @@ it('expires passkey challenges after five minutes', async () => {
 				userHandle: 'dGVzdA'
 			}
 		};
-		// Before the deadline the registered credential works...
 		const early = await guest.passkeyLoginBegin();
 		await expect(
 			guest.passkeyLoginFinish({ challenge_id: early.challenge_id, credential: assertion })
 		).resolves.toMatchObject({ state: 'signed_in' });
-		// ...and the same credential fails once its challenge is older than five minutes.
 		const late = await guest.passkeyLoginBegin();
 		vi.setSystemTime(Date.now() + 300_001);
 		await expect(

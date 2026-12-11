@@ -1,6 +1,4 @@
 <script lang="ts">
-	// The plan, billing region and consent form that opens hosted Stripe Checkout. Shared by
-	// Billing and the self-serve /start page; the action is "?/checkout" on both.
 	import { resolve } from '$app/paths';
 	import { submitOnce } from '#lib/forms.js';
 	import Csrf from '#lib/components/account/Csrf.svelte';
@@ -29,7 +27,6 @@
 		live.options.find((entry) => entry.id === desiredPlan && entry.founders_spots_left !== 0)
 	);
 	const selectedPlan = $derived(option?.id ?? '');
-	// The form keeps the region the person picks; the default is only where it starts.
 	// svelte-ignore state_referenced_locally
 	let region = $state(initialRegion);
 	const inclusive = $derived(live.pricing.tax_inclusive_regions.includes(region));

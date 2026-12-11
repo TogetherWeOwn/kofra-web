@@ -21,8 +21,6 @@
 				: null)
 	);
 	const invalid = $derived(form && 'invalid' in form ? form.invalid : null);
-	// Stages that wait on something outside the page reload themselves, for a minute at most
-	// (start-wait.ts); after that the page explains instead.
 	const refresh = $derived(created || replay ? null : data.refresh);
 </script>
 

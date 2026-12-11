@@ -1,8 +1,5 @@
-// The Lucide icons the console draws, as data for Icon.svelte: Lucide's own components add a
-// wrapper and a configurable renderer per icon to the browser bundle. Copied from @lucide/svelte
-// (ISC licence); icons.spec.ts fails when the installed package draws any of them differently.
+// Copied from @lucide/svelte (ISC licence).
 
-/** An icon's shapes: SVG element names and their attributes, drawn in a 24 by 24 box. */
 export type IconNode = [tag: string, attrs: Record<string, string>][];
 
 export const BookOpen: IconNode = [

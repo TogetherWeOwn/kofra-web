@@ -17,8 +17,6 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		{ label: bucket.name, href: bucketHref(bucket.name) },
 		{ label: 'Delete' }
 	];
-	// Ask the API what the delete would do before offering it. A bucket that still holds files
-	// cannot be deleted, and the page says so instead of showing the form.
 	try {
 		const plan = (await locals.api.buckets.delete({ bucket: bucket.name, dry_run: true })) as Plan;
 		return {
@@ -34,9 +32,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		};
 	} catch (err) {
 		if (err instanceof KofraError && err.code === 'bucket_not_empty') {
-			// Unfinished uploads also keep a bucket. When no file is left, the page says so, and
-			// stale ones (older than any console upload can run) can be stopped from here, with
-			// write access only.
+			// Unfinished uploads also keep a bucket.
 			const open = locals.files.openUploads
 				? await locals.files.openUploads(bucket.name).catch(() => null)
 				: null;
@@ -82,13 +78,11 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 export const actions: Actions = {
 	default: async ({ locals, params, request }) => {
 		const form = await request.formData();
-		// The confirmation is checked here, not only in the browser.
 		if (String(form.get('confirm') ?? '') !== params.bucket) return fail(400, { mismatch: true });
 		try {
 			await locals.api.buckets.delete({ bucket: params.bucket });
 		} catch (err) {
-			// Empty at the dry run but refused now: the bucket held files once and is kept. The
-			// usual hint (delete every file first) would not help, so only the reason is shown.
+			// Empty at the dry run but refused now: the bucket held files once and is kept.
 			if (err instanceof KofraError && err.code === 'bucket_not_empty') {
 				const { message, requestId } = describe(err);
 				return fail(409, { problem: { message, requestId } });

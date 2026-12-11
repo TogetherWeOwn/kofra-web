@@ -13,9 +13,7 @@
 		label: string;
 		used: number;
 		limit: number | null;
-		/** Names the meter for assistive technology. */
 		meterLabel: string;
-		/** The line under the meter; defaults to "N% of LIMIT". */
 		detail?: string;
 		noLimit?: string;
 	} = $props();
@@ -23,7 +21,6 @@
 	const sub = $derived(
 		limit === null ? noLimit : (detail ?? `${percent(used, limit)} of ${bytes(limit)}`)
 	);
-	// Screen readers always hear the amounts; the visible line may say something else.
 	const amounts = $derived(
 		limit === null ? '' : `${bytes(used)} used, ${percent(used, limit)} of ${bytes(limit)}`
 	);

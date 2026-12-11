@@ -10,7 +10,6 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	try {
 		const [page, others] = await Promise.all([
 			locals.api.buckets.list({ limit: 100, cursor }),
-			// Buckets of this workspace the console cannot open yet (tenant0 only).
 			cursor === undefined && locals.files.otherBuckets ? locals.files.otherBuckets() : []
 		]);
 		return {
@@ -19,14 +18,10 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			buckets: page.data,
 			next: page.next_cursor,
 			paged: cursor !== undefined,
-			// Shown only for a well-formed name that is really gone, so a crafted link cannot
-			// announce a deletion that did not happen.
 			deleted: goneName(
 				url.searchParams.get('deleted'),
 				page.data.map((b) => b.name)
 			),
-			// The create form opens by URL (/buckets?create), so docs and buttons can link to it,
-			// and no route name can collide with a bucket name.
 			create: url.searchParams.has('create'),
 			crumbs: [{ label: 'Buckets' }]
 		};

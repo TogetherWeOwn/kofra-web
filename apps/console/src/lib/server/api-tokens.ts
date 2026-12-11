@@ -40,7 +40,6 @@ function randomBase62(length: number) {
 	let result = '';
 	while (result.length < length) {
 		for (const byte of crypto.getRandomValues(new Uint8Array(length - result.length))) {
-			// Rejection sampling avoids bias because 256 is not a multiple of 62.
 			if (byte < 248) result += alphabet[byte % 62];
 		}
 	}
@@ -48,7 +47,6 @@ function randomBase62(length: number) {
 }
 
 const COOKIE = 'kofra_token_visitor';
-/** Most visitors kept in memory; the oldest are dropped first (sample data only). */
 const MAX_VISITORS = 1000;
 
 function visitorOf(cookies: RequestEvent['cookies']) {
@@ -56,7 +54,6 @@ function visitorOf(cookies: RequestEvent['cookies']) {
 	return v && /^[a-zA-Z0-9]{32}$/.test(v) ? v : null;
 }
 
-/** Forgets the visitor's sample tokens (used by "Reset demo data"). */
 export function resetSampleTokens({ cookies, url }: RequestEvent) {
 	const visitor = visitorOf(cookies);
 	if (visitor) lists.delete(visitor);
@@ -68,16 +65,8 @@ export function resetSampleTokens({ cookies, url }: RequestEvent) {
 	});
 }
 
-/** Most pages of tokens read for one list (100 each). Past it the list is refused, never
- * shown cut short. */
 const MAX_PAGES = 50;
 
-/**
- * API token operations over the live transport. The
- * vendored SDK predates these operations, so they are called directly. An error answer throws
- * a `KofraError`, as the SDK does, so each route handles it as it handles SDK errors: an error
- * page for a load, the form's problem for an action.
- */
 export function liveTokensPort(apiFetch: NonNullable<App.Locals['apiFetch']>): TokensPort {
 	const tokenPath = (id: string) => {
 		if (!/^tok_[A-Za-z0-9]+$/.test(id))
@@ -133,7 +122,6 @@ export function liveTokensPort(apiFetch: NonNullable<App.Locals['apiFetch']>): T
 			throw new Error('More API tokens than one page can list.');
 		},
 		async create(input) {
-			// One key per click: a retry inside the transport cannot make a second token.
 			return (await call('POST', '/v1/tokens', input, crypto.randomUUID())) as ApiTokenCreated;
 		},
 		async roll(id) {
@@ -152,13 +140,11 @@ export function liveTokensPort(apiFetch: NonNullable<App.Locals['apiFetch']>): T
 
 export function tokensPort({ locals, cookies, url }: RequestEvent): TokensPort {
 	if (locals.mode === 'live' && locals.apiFetch) return liveTokensPort(locals.apiFetch);
-	// Sample tokens only (demo and live-fake).
 	if (locals.mode !== 'demo' && locals.mode !== 'live-fake')
 		error(503, { message: 'API tokens are not available yet.' });
 
 	const creator = locals.me?.user.id ?? 'demo';
 	const prefix = `${creator}/${locals.member?.id ?? ''}/`;
-	// Reading allocates nothing: a visitor gets a list only when they create a token.
 	const existing = () => {
 		const visitor = visitorOf(cookies);
 		return visitor ? lists.get(visitor) : undefined;

@@ -1,6 +1,5 @@
 import type { Page } from '@playwright/test';
 
-/** Remove the sample buckets to exercise the flow for a new workspace. */
 export async function emptyDemoBuckets(page: Page, origin: string) {
 	await page.context().addCookies([
 		{

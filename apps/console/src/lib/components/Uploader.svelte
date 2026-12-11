@@ -21,7 +21,6 @@
 		state: 'waiting' | 'uploading' | 'done' | 'failed';
 		message?: string;
 	}
-	/** One PUT of the whole file, or a plan to send it in parts (see FileStore.startUpload). */
 	type Target =
 		| { method: 'PUT'; url: string }
 		| {
@@ -41,7 +40,6 @@
 
 	const active = $derived(items.some((i) => i.state === 'waiting' || i.state === 'uploading'));
 
-	/** The session's CSRF header for this console's own endpoints (live modes only). */
 	function csrf(url: string): Record<string, string> {
 		const token = page.data.csrf as string | undefined;
 		return token && new URL(url, location.origin).origin === location.origin
@@ -59,10 +57,6 @@
 		const res = await fetch(url, {
 			method: 'POST',
 			headers: { 'content-type': 'application/json', accept: 'application/json', ...csrf(url) },
-			// Not cancelled when the page navigates: an upload the server has just started must reach
-			// the page, so it can still be stopped (see start()). Closing the tab during this request
-			// can still leave one unfinished: once the bucket holds no file, its delete page can stop
-			// it after 13 hours; otherwise an S3 tool can (abort-multipart-upload).
 			body: JSON.stringify(body)
 		});
 		return answer(res, `The request failed (${res.status}).`);
@@ -79,7 +73,6 @@
 		return body as unknown as Target;
 	}
 
-	/** Sends one body; resolves with the answer's JSON. */
 	function put(url: string, body: Blob, type: string, progress: (loaded: number) => void) {
 		return new Promise<Record<string, unknown>>((resolve, reject) => {
 			const xhr = new XMLHttpRequest();
@@ -92,9 +85,7 @@
 				let parsed: Record<string, unknown> = {};
 				try {
 					parsed = JSON.parse(xhr.responseText) as Record<string, unknown>;
-				} catch {
-					/* keep the status message */
-				}
+				} catch {}
 				if (xhr.status >= 200 && xhr.status < 300) return resolve(parsed);
 				reject(
 					new Error(
@@ -110,10 +101,8 @@
 		});
 	}
 
-	/** The multipart upload in flight, so leaving the page can stop it on storage too. */
 	let openUpload: Extract<Target, { method: 'MULTIPART' }> | null = null;
 
-	/** Stops a multipart upload on storage; keepalive lets it finish while the page goes away. */
 	function abortUpload(target: Extract<Target, { method: 'MULTIPART' }>) {
 		fetch(target.abort_url, {
 			method: 'POST',
@@ -129,7 +118,6 @@
 			return;
 		}
 		openUpload = target;
-		// Parts one after another; a failure stops the upload and drops the parts sent.
 		const parts: { part: number; etag: string }[] = [];
 		try {
 			for (let n = 1; n <= target.part_count; n++) {
@@ -147,18 +135,15 @@
 			await post(target.complete_url, { token: target.token, parts });
 			openUpload = null;
 		} catch (err) {
-			// An unfinished upload is never cleared on its own: stop it, so its parts are dropped.
 			if (openUpload) abortUpload(openUpload);
 			openUpload = null;
 			throw err;
 		}
 	}
 
-	// One upload at a time, in the order picked. New picks join the queue.
 	const queue: { id: number; file: File }[] = [];
 	let running = false;
 	let current: XMLHttpRequest | null = null;
-	// Leaving the bucket page stops the upload in flight and drops the rest of the queue.
 	let stopped = false;
 	function leave() {
 		stopped = true;
@@ -199,7 +184,6 @@
 			it.state = 'uploading';
 			try {
 				const target = await presign(it.key, file);
-				// The visitor may have left while the address was being prepared.
 				if (stopped) {
 					if (target.method === 'MULTIPART') abortUpload(target);
 					break;
@@ -241,7 +225,6 @@
 	}}
 	onpagehide={leave}
 	onpageshow={(e) => {
-		// Back to a page restored from the browser's cache after leave(): start afresh.
 		if (e.persisted && stopped) location.reload();
 	}}
 />

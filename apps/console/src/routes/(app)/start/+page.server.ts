@@ -25,14 +25,10 @@ import {
 } from '#lib/server/self-serve.js';
 import type { Actions, PageServerLoad } from './$types';
 
-// The self-serve path after sign-up: choose the plan and pay (hosted Stripe Checkout), then
-// create the first bucket and an access key for it, then upload the first file.
-
 function open(locals: App.Locals) {
 	if (locals.mode !== 'live' || !locals.selfServe?.on) error(404, { message: 'Not found.' });
 }
 
-// The identity check for a stale sign-in step returns here with the bucket name kept.
 const confirmThenBack = (bucket: string) => `/start?bucket=${encodeURIComponent(bucket)}`;
 
 function billingFor(locals: App.Locals) {
@@ -50,11 +46,9 @@ export const load: PageServerLoad = async ({
 }) => {
 	open(locals);
 	const crumbs = [{ label: 'Get started' }];
-	// A new workspace gets its storage within seconds; the page waits for it here.
 	if (locals.member?.state !== 'active')
 		return { stage: 'setting_up' as const, crumbs, ...startWait(url, 'setting_up') };
 	if (!locals.workspace.features.billing) redirect(303, '/');
-	// ?plan only preselects for this page; the sign-up and checkout posts keep the choice.
 	const asked = planId(url.searchParams.get('plan'));
 	const checkout = url.searchParams.get('checkout');
 	const returned = checkout === 'done';
@@ -85,8 +79,6 @@ export const load: PageServerLoad = async ({
 					: live.plan
 						? ('billing' as const)
 						: ('waiting' as const);
-	// Once paid, each load checks for the first file (this is also "Check again" without
-	// JavaScript), so a finished path shows its result instead of offering another key.
 	const [firstStored, started] =
 		stage === 'paid'
 			? await Promise.all([
@@ -97,8 +89,6 @@ export const load: PageServerLoad = async ({
 					)
 				])
 			: [null, null];
-	// A name carried back from the identity check is what the person just typed, so it wins over
-	// the bucket of an earlier start. Neither: the suggested name.
 	const typed = url.searchParams.get('bucket');
 	const kept = typed && BUCKET_NAME.test(typed) ? typed : null;
 	const bucket = kept ?? started ?? (await firstBucketName(locals.member.id));
@@ -115,10 +105,7 @@ export const load: PageServerLoad = async ({
 		preferredPlan: asked ?? retry?.plan ?? chosenPlan(cookies) ?? live.preferred_plan,
 		region: retry?.region ?? taxRegion(country),
 		bucket,
-		// The page says so only when the bucket shown is the one an earlier start made.
 		resumed: started !== null && bucket === started,
-		// Server-side text keeps it out of the client bundle. When creating the key will ask for
-		// the password again, the help says so before the click.
 		bucketHelp: `Lowercase letters, digits and hyphens. The key can read and write this bucket only.${
 			stage === 'paid' && !hasFreshStep(locals)
 				? ' Kofra asks you to confirm it’s you before it creates the key, then brings you back here.'
@@ -137,7 +124,6 @@ export const actions: Actions = {
 			return fail(400, {
 				problem: { message: 'Choose a plan and confirm renewal before continuing.' }
 			});
-		// Stripe returns to /billing; these bring the person back to /start.
 		markStart(cookies);
 		const plan = planId(selection.plan);
 		if (plan) setPlan(cookies, plan);
@@ -146,15 +132,12 @@ export const actions: Actions = {
 	provision: async ({ locals, request }) => {
 		open(locals);
 		const form = await request.formData();
-		// Bucket names are lowercase only, and phone keyboards capitalize the first letter.
 		const bucket = String(form.get('bucket') ?? '')
 			.trim()
 			.toLowerCase();
 		if (!BUCKET_NAME.test(bucket)) return fail(400, { bucket, invalid: 'bucket' as const });
-		// A key that can write is a credential change: it needs a fresh sign-in step.
 		requireFreshStep(locals, confirmThenBack(bucket));
 		billingFor(locals);
-		// Nothing is created before the payment is confirmed (the API refuses write keys anyway).
 		const paid = await getBilling(locals.apiFetch!).then(
 			(b) => b.capacity_status === 'paid',
 			() => null
@@ -173,7 +156,6 @@ export const actions: Actions = {
 		try {
 			await locals.api.buckets.create({ body: { name: bucket } });
 		} catch (err) {
-			// The same name again (a second click, a reload): reuse the bucket if it is ours.
 			if (!(err instanceof KofraError && err.code === 'bucket_already_exists'))
 				return actionFailed(err, { bucket });
 			try {
@@ -189,8 +171,6 @@ export const actions: Actions = {
 			return actionFailed(err, { bucket });
 		}
 		if (!result.replay) return result;
-		// A replay names the bucket's original key, which a later "Replace" may have revoked.
-		// Offer the live first-upload key for this bucket instead, so "Replace" still works.
 		const live = await newestFirstKey(locals, bucket).catch(() => null);
 		return live ? { replay: { id: live.id, bucket } } : result;
 	},
@@ -203,8 +183,6 @@ export const actions: Actions = {
 		if (!BUCKET_NAME.test(bucket) || !/^[A-Za-z0-9_-]{1,64}$/.test(keyId))
 			return fail(400, { problem: { message: 'That key cannot be replaced here.' } });
 		requireFreshStep(locals, confirmThenBack(bucket));
-		// Only this workspace's first-upload key for this bucket: listed for this workspace,
-		// with every grant on that one bucket.
 		let key;
 		try {
 			const list = (a: { limit?: number; cursor?: string }) => locals.api.keys.list(a);
@@ -221,9 +199,6 @@ export const actions: Actions = {
 				bucket,
 				problem: { message: 'That key is not this workspace’s key for this bucket.' }
 			});
-		// A replacement is made only once the revoke is confirmed: a success, or a definite
-		// "no such key". Any other answer (a revoke in progress, a rate limit, a server or
-		// network error) stops here and creates nothing.
 		try {
 			await locals.api.keys.revoke({ key_id: keyId });
 		} catch (err) {
@@ -252,12 +227,6 @@ export const actions: Actions = {
 
 const FIRST_KEY = 'First upload';
 
-/**
- * The newest live first-upload key (one read-write grant), on `bucket` if given. /start offers
- * its bucket again to someone who left before the first file arrived, so continuing reuses that
- * bucket and key rather than creating a second pair. One page of keys is enough: a new
- * workspace has a handful.
- */
 async function newestFirstKey(locals: App.Locals, bucket?: string) {
 	const { data } = await locals.api.keys.list({ limit: 200 });
 	let newest: { id: string; bucket: string; at: number } | null = null;
@@ -271,13 +240,6 @@ async function newestFirstKey(locals: App.Locals, bucket?: string) {
 	return newest;
 }
 
-/**
- * Creates the bucket's first-upload key under `idempotencyKey`, so a retried request replays
- * its earlier answer instead of making another key. The secret exists outside the API only in
- * the first answer, which is shown once and neither stored nor logged (pages are private,
- * no-store). A replay has no secret: the page then shows the key's ID and lets the person
- * keep it (if they saved the secret) or replace it.
- */
 async function firstKey(locals: App.Locals, bucket: string, idempotencyKey: string) {
 	const key = await locals.api.keys.create(
 		{ body: { name: FIRST_KEY, grants: [{ bucket, access: 'read_write' }] } },

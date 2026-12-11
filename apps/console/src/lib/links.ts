@@ -1,4 +1,3 @@
-// Console links, built with SvelteKit's resolve() so they follow the app's base path.
 // resolve() inserts parameters as given: bucket names (lowercase letters, digits, hyphens)
 // and key IDs (capitals and digits) need no escaping; object keys and cursors go in the
 // query string, escaped here.

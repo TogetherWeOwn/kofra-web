@@ -10,7 +10,6 @@ async function bucketNames(locals: App.Locals) {
 	const names: string[] = [];
 	const list = (a: { limit?: number; cursor?: string }) => locals.api.buckets.list(a);
 	for await (const b of paginate(list, { limit: 200 })) names.push(b.name);
-	// A key can also reach buckets the console itself has not opened (tenant0).
 	if (locals.files.otherBuckets)
 		for (const b of await locals.files.otherBuckets()) names.push(b.name);
 	return [...new Set(names)].sort();
@@ -31,8 +30,6 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	try {
 		return {
 			...(await bucketChoices(locals, url)),
-			// Shown before the form, so a key that can write is not typed and then lost
-			// to the confirm-identity step.
 			writeNeedsStep: !hasFreshStep(locals),
 			crumbs: [
 				{ label: 'Access keys', href: resolve('/(app)/keys') },
@@ -55,15 +52,12 @@ export const actions: Actions = {
 			return actionFailed(err, { name });
 		}
 		const grants = grantsFromForm(form, choices.buckets);
-		// A key that can write is a credential change: it needs a fresh step.
 		if (grants.some((g) => g.access !== 'read')) requireFreshStep(locals, choices.next);
 		const chosen = Object.fromEntries(grants.map((g) => [g.bucket, g.access]));
 		if (name.length > 64) return fail(400, { name, chosen, invalid: 'name' as const });
 		if (grants.length === 0) return fail(400, { name, chosen, invalid: 'grants' as const });
 		try {
 			const key = await locals.api.keys.create({ body: { ...(name ? { name } : {}), grants } });
-			// The only time the secret exists outside the API: this one response. It is neither
-			// stored nor logged; the page shows it and the hook marks the response no-store.
 			return {
 				created: {
 					id: key.id,

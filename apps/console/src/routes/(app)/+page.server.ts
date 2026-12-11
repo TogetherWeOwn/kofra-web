@@ -13,7 +13,6 @@ export const load: PageServerLoad = async ({ locals }) => {
 			locals.api.keys.list({ limit: 200 }),
 			locals.workspace.features.events ? latestEvents(locals.api, 6) : [],
 			locals.countsComplete(),
-			// Totals cover the whole workspace, so the bucket count does too (tenant0).
 			locals.files.otherBuckets ? locals.files.otherBuckets() : []
 		]);
 		return {

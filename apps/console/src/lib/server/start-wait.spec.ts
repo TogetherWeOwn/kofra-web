@@ -3,7 +3,6 @@ import { startWait, WAIT_LIMIT_SECONDS } from './start-wait.js';
 
 const at = (search: string) => new URL(`https://console.example.test/start${search}`);
 
-/** Follows the refresh header from `search` until the page stops reloading. */
 function reloads(stage: 'setting_up' | 'waiting', search = '') {
 	let url = at(search);
 	let count = 0;
@@ -36,7 +35,6 @@ describe('/start reload bound', () => {
 	it('counts one minute across both stages, not one each', () => {
 		let url = at('');
 		let seconds = 0;
-		// Ten seconds of setting up (4 reloads of 3 s), then the rest waiting.
 		for (let i = 0; i < 4; i++) {
 			const [wait, target] = startWait(url, 'setting_up').refresh!.split(';url=');
 			seconds += Number(wait);

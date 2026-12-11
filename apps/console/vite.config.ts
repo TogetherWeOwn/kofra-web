@@ -12,15 +12,10 @@ export default defineConfig({
 		sveltekit({
 			compilerOptions: {
 				discloseVersion: false,
-				// Runes mode for project files; libraries keep their own mode.
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 			adapter: adapter(),
-			// SvelteKit adds a per-response nonce for its own inline bootstrap script. No inline
-			// styles of our own (charts and meters size with SVG attributes); the one style
-			// attribute the framework adds is allowed by its hash (src/lib/csp.ts). Forms may post only to this origin and to the
-			// payment provider's hosted pages (billing redirects there after a POST).
 			csp: {
 				mode: 'nonce',
 				directives: {
@@ -41,7 +36,6 @@ export default defineConfig({
 		})
 	],
 	build: {
-		// Never inline scripts as data: URLs: the CSP allows scripts from this origin only.
 		assetsInlineLimit: (file) => (file.endsWith('.js') ? false : undefined)
 	},
 	test: {

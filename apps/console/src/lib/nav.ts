@@ -29,7 +29,6 @@ export const NAV: NavEntry[] = [
 	{ label: 'Settings', href: resolve('/(app)/settings'), icon: Settings }
 ];
 
-/** The nav entry a path belongs to: the overview only for "/", others by prefix. */
 export function currentEntry(path: string): NavEntry | undefined {
 	if (path === '/') return NAV[0];
 	return NAV.slice(1).find((e) => path === e.href || path.startsWith(`${e.href}/`));
@@ -41,5 +40,4 @@ export interface Crumb {
 }
 
 export const DOCS_URL = 'https://kofra.app/docs';
-/** Licences of the fonts and icons the console ships (served by the marketing site). */
 export const LICENCES_URL = 'https://kofra.app/licences';

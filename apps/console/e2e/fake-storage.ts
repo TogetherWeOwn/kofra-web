@@ -1,9 +1,3 @@
-// A local fake of the storage service the tenant0 console talks to: the admin API it uses and
-// the S3 operations it signs, with the same refusals. Tests only. It checks SigV4 with its
-// own code (not the console's), the admin bearer token, and each key's grants.
-//
-// In unit tests: `new FakeStorage().fetch` is the console's upstream. For Playwright:
-// `node e2e/fake-storage.ts <port>` serves it over http, with test-only routes under /__test.
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
@@ -29,7 +23,6 @@ interface Obj {
 interface Upload {
 	key: string;
 	type: string;
-	/** Start time (ms); missing means now. */
 	initiated?: number;
 	parts: Map<number, { body: Uint8Array; etag: string }>;
 }
@@ -76,7 +69,6 @@ const xml = (body: string, headers: Record<string, string> = {}) =>
 		headers: { 'content-type': 'application/xml', ...headers }
 	});
 
-/** Raw query pairs, decoded, in order. */
 function queryPairs(raw: string): [string, string][] {
 	if (!raw) return [];
 	return raw.split('&').map((p) => {
@@ -105,7 +97,6 @@ const same = (a: string, b: string) =>
 export class FakeStorage {
 	buckets = new Map<string, Bucket>();
 	keys = new Map<string, Key>();
-	/** Every request as "METHOD path", for tests that check what the console called. */
 	calls: string[] = [];
 	seeded = true;
 	now: () => number = () => Date.now();
@@ -277,7 +268,6 @@ export class FakeStorage {
 		return adminError(404, 'NotFound');
 	}
 
-	/** The key a SigV4 request was signed with, or a refusal. */
 	async #auth(request: Request, url: URL, rawQuery: string): Promise<Key | Response> {
 		const host = request.headers.get('host') ?? url.host;
 		const pairs = queryPairs(rawQuery);
@@ -537,7 +527,6 @@ export class FakeStorage {
 	}
 }
 
-/** Serves a FakeStorage over http, with /__test/reset and /__test/calls for the tests. */
 export function serve(port: number) {
 	const fake = new FakeStorage();
 	const server = createServer(async (req, res) => {
@@ -548,7 +537,6 @@ export function serve(port: number) {
 			return;
 		}
 		if (req.url === '/__test/age-uploads' && req.method === 'POST') {
-			// Makes every open upload look 14 hours old.
 			for (const b of fake.buckets.values())
 				for (const u of b.uploads.values()) u.initiated = Date.now() - 14 * 3600_000;
 			res.writeHead(204).end();

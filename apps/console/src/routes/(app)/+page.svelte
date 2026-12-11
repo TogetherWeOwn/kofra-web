@@ -18,10 +18,6 @@
 	const u = $derived(data.usage);
 	const dl = $derived(u?.downloads);
 	const firstBucket = $derived(data.bucketCount === 0 && !data.moreBuckets);
-	// Someone who left setup and signed in again lands here. With nothing stored, Get started is
-	// the way on: it knows the plan, bucket and key state. Zero files also holds for a customer
-	// who stored and deleted everything, so the text only says nothing is stored. Live mode
-	// always counts completely; the check guards the other modes.
 	const finishSetup = $derived(data.canResumeSetup && data.countsComplete && u?.object_count === 0);
 	let wasSettingUp = $state(false);
 
@@ -33,7 +29,6 @@
 		let timer = setTimeout(checkSetup, 3000);
 
 		async function checkSetup() {
-			// A tab left open must not keep the session active indefinitely.
 			if (Date.now() >= until) return;
 			if (document.hidden) {
 				timer = setTimeout(checkSetup, 3000);
@@ -49,7 +44,6 @@
 				if (!cancel.signal.aborted) timer = setTimeout(checkSetup, 3000);
 				return;
 			}
-			// The status check can fail temporarily without replacing the Overview page.
 			if (!response || response.status === 202 || response.status >= 500)
 				timer = setTimeout(checkSetup, 3000);
 		}

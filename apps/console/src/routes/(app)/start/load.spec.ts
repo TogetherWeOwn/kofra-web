@@ -16,7 +16,6 @@ it('returns members without billing access to their workspace', async () => {
 	expect(apiFetch).not.toHaveBeenCalled();
 });
 
-/** A paid workspace with no first file yet; `keys` are its access keys (or an error reading them). */
 function paidLoad(search: string, stepAt: string, keys: unknown[] | Error = []) {
 	const state = { capacity_status: 'paid', options: [], pricing: { extra_per_gb: 0.01 } };
 	const apiFetch = vi.fn(async (input: RequestInfo | URL) =>

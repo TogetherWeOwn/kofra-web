@@ -124,7 +124,6 @@ describe('the gate', async () => {
 	it('honours DEV_AUTH only for a loopback host in front of a loopback fake', () => {
 		expect(devBypass(new URL('http://127.0.0.1:4177/'), local)).toBe(true);
 		expect(devBypass(new URL('https://console.example/'), local)).toBe(false);
-		// With a service binding (deployed), never, whatever the host says.
 		expect(devBypass(new URL('http://127.0.0.1:4177/'), deployed)).toBe(false);
 		expect(devBypass(new URL('http://localhost/'), { ...local, devAuth: false })).toBe(false);
 	});
@@ -204,7 +203,6 @@ describe('signed console tokens', () => {
 });
 
 describe('SigV4', () => {
-	// The worked examples of the AWS S3 documentation.
 	const creds = {
 		accessKeyId: 'AKIAIOSFODNN7EXAMPLE',
 		secretAccessKey: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',

@@ -7,7 +7,6 @@ import { scopeGroups } from '#lib/token-scopes.js';
 import type { Actions, PageServerLoad } from './$types';
 
 const scopeNames = new Set(scopeGroups.flatMap(({ scopes }) => Object.keys(scopes)));
-// The API's longest lifetime is 1,000 days (`TokenLifetimeDays`); no token is unlimited.
 const expiries = ['30', '90', '365', '1000'];
 
 function checkFresh(locals: App.Locals, roll: string | null) {
@@ -19,8 +18,6 @@ export const load: PageServerLoad = async (event) => {
 	const roll = event.url.searchParams.get('roll');
 	checkFresh(event.locals, roll);
 	const port = tokensPort(event);
-	// A native form submission can render the action result after replacing
-	// the token. Only the initial view needs to look up its name.
 	const user = event.locals.me?.user.id ?? 'demo';
 	const now = Date.now();
 	const target =
@@ -93,7 +90,6 @@ export const actions: Actions = {
 			});
 			return { created };
 		} catch (err) {
-			// A refusal from the API goes back to the form with what was entered.
 			return actionFailed(err, { input });
 		}
 	}

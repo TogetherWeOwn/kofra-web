@@ -65,12 +65,10 @@
 		Creating an account is free. After you confirm your email and sign in, you can choose a storage
 		plan and set up billing in Stripe Checkout before your first upload.
 	</p>
-	<!-- A full page post: the security check gives one answer per page load. -->
 	<form
 		method="POST"
 		class="form"
 		onsubmit={(event) => {
-			// An early POST would reload the form before Turnstile can supply its response.
 			challengePending = !new FormData(event.currentTarget).get('cf-turnstile-response');
 			if (challengePending) event.preventDefault();
 		}}
@@ -90,7 +88,6 @@
 			</div>
 		</div>
 		<div class="actions">
-			<!-- Before hydration, even Enter in a field must wait for the submit guard. -->
 			<Button type="submit" disabled={!formReady}>Create account</Button>
 		</div>
 	</form>

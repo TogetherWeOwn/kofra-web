@@ -8,7 +8,6 @@ export const load: PageServerLoad = ({ url }) => ({
 });
 
 export const actions: Actions = {
-	// Not destructive (it stops a pending deletion), so it needs no confirmation step.
 	cancelDeletion: async ({ locals }) => {
 		try {
 			await locals.api.account.cancelDeletion();

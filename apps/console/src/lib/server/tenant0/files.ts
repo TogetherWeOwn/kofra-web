@@ -1,5 +1,3 @@
-// The tenant0 file browser: listing, uploads through the console, deletes behind a
-// confirmation, and connecting a bucket the console's key cannot open yet.
 import { validKey, validPrefix } from '#lib/paths.js';
 import {
 	GiB,
@@ -25,7 +23,6 @@ import { StorageError, type StorageClient } from '../storage/client.js';
 import { open, seal, type TokenKey } from '../tokens.js';
 import type { Tenant0Api } from './api.js';
 
-/** Files of this size or more go up in parts of this size. */
 export const PART_SIZE = MULTIPART_PART_BYTES;
 export const MAX_UPLOAD = MAX_MULTIPART_BYTES;
 const PUT_TTL_S = 15 * 60;
@@ -44,13 +41,11 @@ const isoOrEmpty = (v: string) => {
 };
 const lastSegment = (key: string) => key.slice(key.lastIndexOf('/', key.length - 2) + 1);
 
-/** What an upload token binds. */
 export interface UploadGrant extends Record<string, unknown> {
 	b: string;
 	k: string;
 	s: number;
 	t: string;
-	/** Multipart upload id; absent for a single PUT. */
 	u?: string;
 }
 
@@ -58,7 +53,6 @@ export function partCount(size: number): number {
 	return Math.max(1, Math.ceil(size / PART_SIZE));
 }
 
-/** The exact length part `n` (from 1) of a file of `size` bytes must have. */
 export function partLength(size: number, n: number): number {
 	return n < partCount(size) ? PART_SIZE : size - PART_SIZE * (partCount(size) - 1);
 }
@@ -156,7 +150,6 @@ export class Tenant0Files implements FileStore {
 				.filter((p) => p.startsWith(prefix) && p.length > prefix.length && validPrefix(p))
 				.map((p) => ({ prefix: p, name: p.slice(prefix.length, -1) })),
 			files: page.files
-				// A folder marker ("photos/") is the folder itself, not a file in it.
 				.filter((f) => f.key.startsWith(prefix) && f.key !== prefix)
 				.map((f) => ({
 					key: f.key,
@@ -244,12 +237,10 @@ export class Tenant0Files implements FileStore {
 		};
 	}
 
-	/** The grant in an upload token for this bucket, or a refusal. */
 	async uploadGrant(
 		bucket: string,
 		token: string | null,
 		purpose: 'put' | 'multipart',
-		/** Only for aborting: an upload left past its token's life can still be stopped. */
 		{ expired = false }: { expired?: boolean } = {}
 	): Promise<UploadGrant> {
 		const g = await open<UploadGrant>(await this.#key, purpose, token, expired ? 0 : this.#nowS());
@@ -323,7 +314,6 @@ export class Tenant0Files implements FileStore {
 
 	async #heads(bucket: string, keys: string[]) {
 		const out: { key: string; head: Awaited<ReturnType<StorageClient['head']>> }[] = [];
-		// A few at a time: each is one small request.
 		for (let i = 0; i < keys.length; i += 8) {
 			const batch = keys.slice(i, i + 8);
 			const heads = await Promise.all(batch.map((k) => this.#storage.head(bucket, k)));
@@ -340,10 +330,6 @@ export class Tenant0Files implements FileStore {
 		if (keys.some((k) => !validKey(k))) throw new FileError(400, 'That file name is not valid.');
 	}
 
-	/**
-	 * A fixed-size digest of the bucket and the ordered (key, ETag) pairs, so the token stays
-	 * small however long the paths are.
-	 */
 	static async #digest(bucket: string, items: DeleteItem[]): Promise<string> {
 		const canonical = JSON.stringify([bucket, items.map((x) => [x.key, x.etag])]);
 		const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical));
@@ -376,7 +362,6 @@ export class Tenant0Files implements FileStore {
 		this.#checkKeys(items.map((i) => i.key));
 		const signed = await open<{ h: string }>(await this.#key, 'delete', token, this.#nowS());
 		const expected = await Tenant0Files.#digest(bucket, items);
-		// Only exactly the list the confirmation page showed, in its order, is deleted.
 		if (!signed || signed.h !== expected)
 			throw new FileError(
 				403,
@@ -390,7 +375,6 @@ export class Tenant0Files implements FileStore {
 				await this.#storage.deleteObject(bucket, item.key, item.etag);
 				result.deleted.push(item.key);
 			} catch (err) {
-				// 412: the file changed after the page was shown, so it is kept. 404: already gone.
 				if (err instanceof StorageError && (err.status === 412 || err.status === 404))
 					result.skipped.push(item.key);
 				else result.failed.push(item.key);
@@ -420,14 +404,11 @@ export class Tenant0Files implements FileStore {
 		}
 	}
 
-	/** Names with "." or ".." segments cannot be addressed from here (see client checkedUrl). */
 	static #addressable(key: string): boolean {
 		return !key.split('/').some((s) => s === '.' || s === '..');
 	}
 
-	/** Uploads the console itself could no longer finish: older than its longest token. */
 	#stale<T extends { initiated: number }>(uploads: T[]): T[] {
-		// An hour beyond the token's life: the token is issued just after storage starts the upload.
 		const cutoff = this.#now() - (MULTIPART_TTL_S + 3600) * 1000;
 		return uploads.filter((u) => u.initiated < cutoff);
 	}
@@ -436,7 +417,6 @@ export class Tenant0Files implements FileStore {
 		await this.#need(bucket, false);
 		let first;
 		try {
-			// The same check the delete's dry run makes: any object at all, hidden or not.
 			first = await this.#storage.list(bucket, { delimiter: '', maxKeys: 1 });
 		} catch (err) {
 			storageFailure(err);
@@ -456,11 +436,6 @@ export class Tenant0Files implements FileStore {
 		};
 	}
 
-	/**
-	 * Stops the stale unfinished uploads the page counted (a page closed mid-upload leaves
-	 * one), at most STOP_BATCH per request; the page then counts again for the rest. If the
-	 * stale set changed since the page was shown, nothing is stopped.
-	 */
 	async stopOpenUploads(
 		bucket: string,
 		token: string
@@ -476,7 +451,6 @@ export class Tenant0Files implements FileStore {
 				'The unfinished uploads changed since the page was shown.',
 				'Open the delete page again.'
 			);
-		// Each one on its own: one that cannot be stopped does not keep the rest open.
 		let stopped = 0;
 		let failed = 0;
 		let unreachable = 0;
@@ -487,7 +461,6 @@ export class Tenant0Files implements FileStore {
 					stopped++;
 				} catch (err) {
 					if (err instanceof StorageError && err.code === 'NoSuchUpload') stopped++;
-					// A name with "." or ".." segments cannot be addressed from here.
 					else if (err instanceof StorageError && err.code === 'InvalidKey') unreachable++;
 					else failed++;
 				}

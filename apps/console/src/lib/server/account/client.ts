@@ -79,7 +79,6 @@ export class AccountClient {
 		return data as T;
 	}
 
-	/** The same client for a session issued during this request (sign-up, then sign-in). */
 	withSession(token: string) {
 		return new AccountClient(this.upstream, this.event, token);
 	}
@@ -103,7 +102,6 @@ export class AccountClient {
 	}
 	async resolve() {
 		const me = await this.call<Resolved>('session/resolve');
-		// The CSRF check depends on this value: an answer without one is unusable.
 		if (typeof me?.csrf !== 'string' || me.csrf.length < 16)
 			throw new AccountProblem(503, 'service_unavailable', '');
 		return me;

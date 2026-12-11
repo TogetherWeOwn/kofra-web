@@ -22,9 +22,7 @@
 		crumbs?: Crumb[];
 		workspace: string;
 		ws: WorkspaceInfo;
-		/** A customer signed in through the account service (live modes). */
 		signedIn?: boolean;
-		/** False while the workspace is still being set up: no section links yet. */
 		workspaceReady?: boolean;
 		canResumeSetup?: boolean;
 		children: Snippet;
@@ -42,8 +40,6 @@
 	let menuButton = $state<HTMLButtonElement>();
 	let side = $state<HTMLElement>();
 
-	// On phones the menu opens above the page: move focus into it, and back to the button
-	// when Escape closes it, so keyboard users never lose their place.
 	async function toggle() {
 		open = !open;
 		if (open) {
@@ -53,7 +49,6 @@
 	}
 	function onKey(e: KeyboardEvent) {
 		if (e.key !== 'Escape' || !open || e.defaultPrevented) return;
-		// Only when focus is in the menu or on its button: Escape elsewhere belongs to the page.
 		const at = document.activeElement;
 		if (at !== menuButton && !(at && side?.contains(at))) return;
 		open = false;
@@ -152,7 +147,6 @@
 	.app {
 		display: grid;
 		grid-template-columns: 248px minmax(0, 1fr);
-		/* The sidebar column keeps its surface below the sticky panel on long pages. */
 		background-image: linear-gradient(
 			to right,
 			var(--color-surface) 247px,
@@ -293,8 +287,6 @@
 			border-right: 0;
 			border-bottom: 1px solid var(--color-line);
 		}
-		/* Once the page is interactive, the menu button shows and hides the navigation;
-		   until then (or without script) the navigation stays open. */
 		:global(html[data-ready]) .side:not(.open) {
 			display: none;
 		}

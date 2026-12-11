@@ -1,5 +1,5 @@
-// Minimal readers for the flat XML answers of the S3 API. Workers have no DOMParser; the
-// response shapes are fixed and none of the elements read here nest inside themselves.
+// Workers have no DOMParser; the response shapes are fixed and none of the elements read here
+// nest inside themselves.
 
 export function decodeEntities(s: string): string {
 	return s.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos);/g, (_, e: string) => {
@@ -26,7 +26,6 @@ export function decodeEntities(s: string): string {
 	});
 }
 
-/** Inner text of every `<tag>...</tag>` (raw, not decoded). */
 export function blocks(xml: string, tag: string): string[] {
 	const out: string[] = [];
 	const open = new RegExp(`<${tag}(?:\\s[^>]*)?>`, 'g');
@@ -42,7 +41,6 @@ export function blocks(xml: string, tag: string): string[] {
 	return out;
 }
 
-/** Decoded text of the first `<tag>`, or `undefined`. */
 export function text(xml: string, tag: string): string | undefined {
 	const b = blocks(xml, tag);
 	return b.length ? decodeEntities(b[0]!) : undefined;
@@ -55,7 +53,6 @@ export function escapeXml(s: string): string {
 	);
 }
 
-/** Removes every `<tag>...</tag>` block (to read top-level fields). */
 export function strip(xml: string, tag: string): string {
 	return xml.replace(new RegExp(`<${tag}(?:\\s[^>]*)?>[\\s\\S]*?</${tag}>`, 'g'), '');
 }

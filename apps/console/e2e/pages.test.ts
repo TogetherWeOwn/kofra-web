@@ -27,7 +27,6 @@ for (const path of PAGES) {
 		await expect(page.locator('h1')).toHaveCount(1);
 		await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
 		expect((await page.title()).endsWith(': Kofra console')).toBe(true);
-		// Client navigation adds the route announcer; its style must pass the CSP too.
 		await page.locator('html[data-ready]').waitFor({ state: 'attached' });
 		const to = path === '/' ? '/settings' : '/';
 		await page.locator(`a[href="${to}"]`).first().click();
@@ -36,8 +35,6 @@ for (const path of PAGES) {
 	});
 }
 
-// Hard gate: zero serious or critical axe violations on every page, in both themes, at
-// phone and desktop widths.
 for (const path of PAGES) {
 	for (const theme of THEMES) {
 		for (const vp of VIEWPORTS) {
@@ -49,7 +46,6 @@ for (const path of PAGES) {
 				const page = await context.newPage();
 				await page.goto(path);
 				await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-				// Open disclosures and the phone menu so hidden content is checked too.
 				await page
 					.locator('details')
 					.evaluateAll((els) => els.forEach((d) => d.setAttribute('open', '')));
@@ -118,8 +114,6 @@ test('a refused form shows the support reference alongside the error', async ({ 
 });
 
 test('no customer-facing page names how storage works behind the scenes', async ({ page }) => {
-	// The full deny-list runs over the build in CI (scripts/forbidden-words.mjs); this checks
-	// the rendered text for the plain words a reviewer would look for first.
 	for (const path of PAGES) {
 		await page.goto(path);
 		const text = (await page.locator('body').innerText()).toLowerCase();

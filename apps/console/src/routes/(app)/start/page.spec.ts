@@ -41,7 +41,6 @@ describe('/start upload instructions', () => {
 			bucket: replay.bucket,
 			problem: { message: 'The earlier key is still being revoked. Try again in a minute.' }
 		};
-		// The generated action type omits this failure payload. The form receives it at runtime.
 		const html = renderStart(pending as unknown as PageProps['form']);
 		expect(html).toContain('The earlier key is still being revoked');
 		expect(html).toContain('action="?/replace"');
@@ -145,7 +144,6 @@ describe('/start waiting stages', () => {
 		expect(html).toContain('href="https://kofra.app/support"');
 		expect(html).toContain('href="/start?plan=pro"');
 		expect(html).toContain('Check again');
-		// Billing is a dead end for a workspace that is still being set up.
 		expect(html.includes('href="/billing"')).toBe(billing);
 	});
 

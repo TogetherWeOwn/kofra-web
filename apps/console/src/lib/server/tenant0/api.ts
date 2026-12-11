@@ -1,9 +1,3 @@
-// The tenant0 transport: answers the Kofra API contract (vendor/openapi.json) for the
-// operator's own storage account, from the storage service's admin API and S3 API. The
-// console calls it through the real SDK, exactly as it calls the demo transport; when the
-// Kofra API exists, the SDK is pointed at it and this file is deleted.
-//
-// Where tenant 0 differs from the API, see docs/console-owner-workspace.md, section 4.
 import catalogue from '@kofra/api/errors.json';
 import type { components } from '@kofra/api';
 import type { Tenant0Config } from '../config.js';
@@ -12,7 +6,6 @@ import { StorageError, type KeySummary, type Perm, type StorageClient } from '..
 type S = components['schemas'];
 type Problem = S['Problem'];
 
-/** The token the console's SDK sends to this transport; it never leaves the Worker. */
 export const LOCAL_TOKEN = 'kofra_tok_tenant0';
 export const WORKSPACE_ID = 'ws_0';
 
@@ -34,7 +27,6 @@ const ERRORS = new Map(
 	(catalogue as { errors: CatalogueEntry[] }).errors.map((e) => [e.code, e] as const)
 );
 
-/** An answer in the contract's error shape. */
 export class HttpProblem extends Error {
 	constructor(
 		readonly code: string,
@@ -51,14 +43,12 @@ const invalid = (pointer: string, detail: string) =>
 		{ pointer, code: 'invalid', detail }
 	]);
 
-/** RFC 3339 in UTC without fractions, as the contract writes timestamps. */
 export const iso = (ms: number) =>
 	new Date(Math.floor(ms / 1000) * 1000).toISOString().replace('.000Z', 'Z');
 
 const fromPerm = (p: Perm): S['Grant']['access'] => (p === 'rw' ? 'read_write' : 'read');
 const toPerm = (a: string): Perm | null => (a === 'read_write' ? 'rw' : a === 'read' ? 'ro' : null);
 
-/** Maps a storage refusal to the contract's codes. Never passes on the service's own words. */
 export function mapStorage(
 	err: unknown,
 	subject: { bucket?: string; key?: string } = {}
@@ -152,7 +142,6 @@ function limitOf(q: URLSearchParams, fallback = 100): number {
 	return n;
 }
 
-/** One page of a list, with an offset cursor (`c<offset>`). */
 function page<T>(all: T[], q: URLSearchParams) {
 	const limit = limitOf(q);
 	const cursor = q.get('cursor');
@@ -218,7 +207,6 @@ function grantsOf(v: unknown, pointer = '/grants'): GrantInput[] {
 	});
 }
 
-/** Oldest bucket creation per isolate, so the layout's account read costs nothing. */
 let createdCache: { at: number; value: string } | null = null;
 const CREATED_TTL_MS = 10 * 60 * 1000;
 
@@ -232,7 +220,6 @@ export class Tenant0Api {
 	readonly #storage: StorageClient;
 	readonly #now: () => number;
 	readonly #requestId?: string;
-	// One read of each list per request: pages ask for the same lists in parallel.
 	#keys: Promise<KeySummary[]> | null = null;
 	#usage: Promise<{
 		seeded: boolean;
@@ -251,35 +238,29 @@ export class Tenant0Api {
 		return this.#cfg.storage.keyId;
 	}
 
-	/** Every access key, read once per request. */
 	keys(): Promise<KeySummary[]> {
 		return (this.#keys ??= this.#storage.listKeys());
 	}
 
-	/** Live files and bytes per bucket, read once per request. */
 	usage() {
 		return (this.#usage ??= this.#storage.usage());
 	}
 
-	/** Buckets the console's key can open, read once per request. */
 	connected() {
 		return (this.#own ??= this.#storage.listBuckets());
 	}
 
-	/** Drops the per-request reads after a change, so the next read sees it. */
 	forget() {
 		this.#keys = null;
 		this.#usage = null;
 		this.#own = null;
 	}
 
-	/** The console key's access per bucket, from its grants. */
 	async consoleAccess(): Promise<Map<string, Perm>> {
 		const own = (await this.keys()).find((k) => k.access_key_id === this.consoleKeyId);
 		return new Map((own?.grants ?? []).map((g) => [g.bucket, g.perm] as const));
 	}
 
-	/** A `fetch` for the SDK's `fetch` option. */
 	fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
 		const request = new Request(input, init);
 		const requestId = `req_t0${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
@@ -294,7 +275,6 @@ export class Tenant0Api {
 		} catch (err) {
 			const p = mapStorage(err);
 			if (p.code === 'internal_error')
-				// Provider error names, codes and messages can contain request data.
 				console.log(
 					JSON.stringify({
 						event: 'tenant0-error',
@@ -378,7 +358,6 @@ export class Tenant0Api {
 			if (m !== 'GET') throw wrong('GET');
 			only(q, ['after', 'limit', 'cursor']);
 			limitOf(q);
-			// No daily history for this workspace yet.
 			return { status: 200, body: { data: [], next_cursor: null } };
 		}
 		if (path === '/v1/usage/buckets') {
@@ -400,7 +379,6 @@ export class Tenant0Api {
 			if (m !== 'GET') throw wrong('GET');
 			only(q, ['limit', 'cursor']);
 			limitOf(q);
-			// No activity feed for this workspace yet; the cursor stays where it is.
 			return { status: 200, body: { data: [], next_cursor: q.get('cursor') ?? 'c0' } };
 		}
 		if (path === '/v1/objects/presign') {
@@ -438,7 +416,6 @@ export class Tenant0Api {
 				.filter((t) => Number.isFinite(t));
 			if (times.length) value = iso(Math.min(...times));
 		} catch {
-			// The account still answers; the date is only shown on the settings page.
 			return value;
 		}
 		createdCache = { at: now, value };
@@ -497,7 +474,6 @@ export class Tenant0Api {
 		return { name, created_at: iso(this.#now()), stored_bytes: 0, object_count: 0 };
 	}
 
-	/** Every check a bucket delete must pass, in the dry run and in the real call. */
 	async #deletable(name: string): Promise<{ keys: number }> {
 		if (!BUCKET_NAME.test(name))
 			throw new HttpProblem('bucket_not_found', `There is no bucket "${name}".`);
@@ -550,7 +526,6 @@ export class Tenant0Api {
 	#toKey(k: KeySummary): S['AccessKey'] {
 		return {
 			id: k.access_key_id,
-			// Names and last use are not recorded for this workspace.
 			name: null,
 			grants: k.grants
 				.filter((g) => BUCKET_NAME.test(g.bucket))
@@ -595,12 +570,9 @@ export class Tenant0Api {
 			try {
 				await this.#storage.grant(created.access_key_id, bucket, restPerm);
 			} catch (err) {
-				// A key with only some of its grants is never handed out.
 				try {
 					await this.#storage.revokeKey(created.access_key_id);
-				} catch {
-					/* reported below either way */
-				}
+				} catch {}
 				throw mapStorage(err, { bucket });
 			}
 		}
@@ -678,7 +650,6 @@ export class Tenant0Api {
 			object_count: buckets.reduce((n, b) => n + Math.max(0, b.live_objects), 0),
 			storage_limit_bytes: null,
 			over_limit: null,
-			// Not measured for this workspace: the pages hide these (features.traffic).
 			upload_24h: {
 				limit_bytes: null,
 				used_bytes: 0,

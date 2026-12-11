@@ -23,7 +23,6 @@ export const load: PageServerLoad = async ({ locals, url, cookies, depends }) =>
 	noBilling(locals);
 	const b = locals.billing;
 	const checkout = url.searchParams.get('checkout');
-	// Checkout returns here; the self-serve path continues on /start (first bucket and key).
 	if (
 		(checkout === 'done' || checkout === 'cancelled') &&
 		locals.selfServe?.on &&
@@ -150,8 +149,6 @@ export const actions: Actions = {
 		noBilling(locals);
 		if (locals.mode === 'live') return liveAction(locals, 'portal');
 		const b = locals.billing;
-		// One configured test customer serves the demo only; a live workspace's billing
-		// account comes with the billing integration.
 		if (locals.mode !== 'demo') return unavailable('Billing is not connected yet.');
 		if (!b.enabled || !b.secretKey) return unavailable(b.reason ?? 'Billing is not connected yet.');
 		if (!b.portalCustomer) return unavailable('There is no billing account to manage yet.');
