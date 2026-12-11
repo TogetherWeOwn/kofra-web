@@ -11,6 +11,7 @@ import { checkJsonLd } from './schema-check';
 import { SITE } from './site';
 
 const pages = [...PAGES, ...legalPages(readLegalConfig(fixture))];
+const ABSOLUTE = /^(?:https:\/\/|mailto:[^\s@]+@[^\s@]+$)/u;
 
 describe('page registry', () => {
 	it('lists exactly the pages the e2e suite checks', () => {
@@ -39,8 +40,7 @@ describe('Markdown twins', () => {
 			expect(md).toMatch(/^<!-- Kofra: https:\/\/kofra\.app\S* /);
 			expect(md).toMatch(/\n# \S/);
 			expect(md).not.toMatch(/undefined|\[object |NaN/);
-			for (const [, href] of md.matchAll(/\]\(([^)]+)\)/g))
-				expect(href, p.path).toMatch(/^(?:https:\/\/|mailto:[^\s@]+@[^\s@]+$)/u);
+			for (const [, href] of md.matchAll(/\]\(([^)]+)\)/g)) expect(href, p.path).toMatch(ABSOLUTE);
 		});
 	}
 });
@@ -103,6 +103,11 @@ describe('discovery files', () => {
 		const links = [...txt.matchAll(/\]\((https:\/\/kofra\.app[^)]+)\)/g)].map((m) => m[1]);
 		expect(links.sort()).toEqual(pages.map((p) => `${SITE.origin}${twinFor(p.path)}`).sort());
 		expect(txt).toContain('Endpoint: https://s3.kofra.io');
+	});
+
+	it('llms.txt and llms-full.txt use only absolute links, like the twins', () => {
+		for (const txt of [llmsTxt(pages), llmsFullTxt(pages)])
+			for (const [, href] of txt.matchAll(/\]\(([^)]+)\)/g)) expect(href).toMatch(ABSOLUTE);
 	});
 
 	it('llms-full.txt holds every page', () => {
