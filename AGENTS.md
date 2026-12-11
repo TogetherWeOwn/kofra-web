@@ -45,25 +45,25 @@ Of note: Most Kofra Web changes come from AI agents running in T3 Code on a shar
 
 When an agent repeats a mistake, add a check here instead of more prose. Drop a row once its mistake can't happen.
 
-| Rule                                                                           | Enforced by                                                             |
-| ------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
-| No inline styles in the console (its CSP blocks them in the built Worker)      | `apps/console/src/lib/csp.spec.ts`                                      |
-| Comments only for what code can't show, at most 4 lines                        | `kofra/no-low-value-comments`                                           |
-| Every lint or type suppression says why; no explicit `any`                     | `kofra/require-suppression-reason`, `typescript/no-explicit-any`        |
-| Tests use fixed clocks, no sleeps, polling loops, timeouts or reasonless skips | the `kofra/*` test rules in `oxlint-plugin-kofra/`                      |
-| Never hand-edit `packages/tokens/tokens.css` or `packages/api/vendor/`         | `packages/tokens/src/tokens.spec.ts`, `packages/api/src/vendor.spec.ts` |
-| Per-page JS and CSS byte budgets                                               | `apps/*/scripts/budgets.mjs`, in CI and `check:changed`                 |
-| No back-end vocabulary or internal names in copy, code or build output         | `scripts/forbidden-words.mjs`                                           |
-| Migrations are rollback-safe                                                   | `.github/scripts/check-migration-safety.cjs`                            |
-| A required CI job never skips because a job it needs skipped                   | `.github/scripts/workflow-policy.test.cjs`                              |
-| Twins, `llms.txt` and `llms-full.txt` use absolute links                       | `apps/site/src/lib/discovery.spec.ts`                                   |
-| Demo API answers match the vendored contract                                   | `packages/api/src/demo/backend.spec.ts`                                 |
+| Rule                                                                                 | Enforced by                                                             |
+| ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| No inline styles in the console (its CSP blocks them in the built Worker)            | `apps/console/src/lib/csp.spec.ts`                                      |
+| Comments only for what code can't show, at most 4 lines                              | `kofra/no-low-value-comments`                                           |
+| Every lint or type suppression says why; no explicit `any`                           | `kofra/require-suppression-reason`, `typescript/no-explicit-any`        |
+| Tests use fixed clocks, no timer sleeps, polling loops, timeouts or reasonless skips | the `kofra/*` test rules in `oxlint-plugin-kofra/`                      |
+| Never hand-edit `packages/tokens/tokens.css` or `packages/api/vendor/`               | `packages/tokens/src/tokens.spec.ts`, `packages/api/src/vendor.spec.ts` |
+| Per-page JS and CSS byte budgets                                                     | `apps/*/scripts/budgets.mjs`, in CI and `check:changed`                 |
+| No back-end vocabulary or internal names in copy, code or build output               | `scripts/forbidden-words.mjs`                                           |
+| Migrations are rollback-safe                                                         | `.github/scripts/check-migration-safety.cjs`                            |
+| A required CI job never skips because a job it needs skipped                         | `.github/scripts/workflow-policy.test.cjs`                              |
+| Twins, `llms.txt` and `llms-full.txt` use absolute links                             | `apps/site/src/lib/discovery.spec.ts`                                   |
+| Demo API answers match the vendored contract                                         | `packages/api/src/demo/backend.spec.ts`                                 |
 
 ## Hit every surface
 
 The most common defect in this repo is a change that works on the path you tested and is missing everywhere else. Before calling user-facing work done:
 
-- **Registry.** A new site page goes through `apps/site/src/lib/registry.ts`, so its Markdown twin, `llms.txt`, JSON-LD and sitemap entry follow.
+- **Registry.** A new or changed site page goes through `apps/site/src/lib/registry.ts`, so its Markdown twin, `llms.txt`, JSON-LD and sitemap entry follow.
 - **Launch switches.** A change to a call to action, the footer or `/status` must hold with `KOFRA_SIGNUP_OPEN`, `KOFRA_STATUS_LIVE` and `KOFRA_INDEXABLE` both off and on. CI checks the on state only after merge.
 - **Docs.** Check whether the change makes existing guidance inaccurate. Follow [Documentation](#documentation).
 
@@ -73,7 +73,7 @@ See [00_development.md](docs/operations/00_development.md) for setup, the dev se
 
 - **Ports:** the Playwright and Lighthouse preview servers use fixed ports, so run one e2e suite at a time.
 - **Process lifecycle:** Start dev servers, and builds from your own shell so they exit with your session—never detach with `systemd-run`, `nohup`, `setsid`, or `tmux` unless asked. Stop background tasks with your harness's own stop.
-- **Production:** never deploy or call a preview or production site from a dev session. See [03_release.md](docs/operations/03_release.md).
+- **Production:** never deploy or call a preview or production site from a dev session; merging to `main` deploys the marketing site to production. See [03_release.md](docs/operations/03_release.md).
 - **Extra checkouts:** Put `git worktree add` next to this worktree, not in `/tmp`, and remove it when done.
 
 ## Verifying
