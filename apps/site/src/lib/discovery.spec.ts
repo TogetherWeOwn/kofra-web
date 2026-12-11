@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import { graphFor } from './jsonld';
 import fixture from '../../e2e/legal-config.json';
 import { readLegalConfig } from '../../../../packages/billing-policy/legal-config';
-import { PAGES, legalPages, pageFor, twinDocument, twinPath } from './registry';
+import { twinFor } from './negotiate';
+import { PAGES, legalPages, pageFor, twinDocument } from './registry';
 import { checkJsonLd } from './schema-check';
 import { SITE } from './site';
 
@@ -100,7 +101,7 @@ describe('discovery files', () => {
 		const txt = llmsTxt(pages);
 		expect(txt.startsWith('# Kofra\n\n> ')).toBe(true);
 		const links = [...txt.matchAll(/\]\((https:\/\/kofra\.app[^)]+)\)/g)].map((m) => m[1]);
-		expect(links.sort()).toEqual(pages.map((p) => `${SITE.origin}${twinPath(p.path)}`).sort());
+		expect(links.sort()).toEqual(pages.map((p) => `${SITE.origin}${twinFor(p.path)}`).sort());
 		expect(txt).toContain('Endpoint: https://s3.kofra.io');
 	});
 
