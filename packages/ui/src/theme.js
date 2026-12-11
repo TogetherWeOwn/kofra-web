@@ -1,3 +1,5 @@
+// Load in <head> without defer or async: it must set data-theme on <html>
+// before the first paint.
 (function () {
 	var KEY = 'kofra-theme';
 	var root = document.documentElement;

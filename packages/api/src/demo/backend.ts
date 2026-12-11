@@ -7,7 +7,7 @@ import {
 	SEED_FILES,
 	SEED_KEYS
 } from './seed.ts';
-import { type CompactGrant, type DemoState, fits } from './state.ts';
+import { type CompactGrant, type DemoState, type FrozenDemoState, fits } from './state.ts';
 
 type S = components['schemas'];
 export type Bucket = S['Bucket'];
@@ -79,7 +79,7 @@ class HttpProblem extends Error {
 }
 
 export class DemoApi {
-	readonly state: DemoState;
+	readonly state: FrozenDemoState;
 	/** True once a request changed the state; the caller then persists it. */
 	dirty = false;
 	readonly #now: () => number;
@@ -124,8 +124,7 @@ export class DemoApi {
 		}
 	};
 
-	#stamp(): number {
-		const st = this.state;
+	#stamp(st: DemoState): number {
 		const latest = Math.max(
 			st.t ?? 0,
 			st.d,
@@ -138,12 +137,13 @@ export class DemoApi {
 	}
 
 	#commit(change: (st: DemoState) => void) {
-		const before = structuredClone(this.state);
-		change(this.state);
-		if (!fits(this.state)) {
-			const st = this.state as unknown as Record<string, unknown>;
+		const state = this.state as DemoState;
+		const before = structuredClone(state);
+		change(state);
+		if (!fits(state)) {
+			const st = state as unknown as Record<string, unknown>;
 			for (const k of Object.keys(st)) if (!(k in before)) delete st[k];
-			Object.assign(this.state, before);
+			Object.assign(state, before);
 			throw new DemoLimit('The demo has no room to record this change.');
 		}
 		this.dirty = true;
@@ -184,8 +184,9 @@ export class DemoApi {
 				throw new HttpProblem('unknown_field', 'This operation accepts no request body.');
 			if (!this.#deletionAt())
 				throw new HttpProblem('deletion_not_requested', 'No deletion is pending.');
-			this.state.d = 0;
-			this.dirty = true;
+			this.#commit((st) => {
+				st.d = 0;
+			});
 			return { status: 200, body: this.account() };
 		}
 		if (path === '/v1/buckets') {
@@ -339,7 +340,7 @@ export class DemoApi {
 				} satisfies S['Plan']
 			};
 		this.#commit((st) => {
-			st.d = this.#stamp();
+			st.d = this.#stamp(st);
 		});
 		return { status: 202, body: this.account().deletion };
 	}
@@ -389,7 +390,7 @@ export class DemoApi {
 		if (this.buckets().length >= this.#maxBuckets)
 			throw new DemoLimit(`The demo holds at most ${this.#maxBuckets} buckets.`);
 		this.#commit((st) => {
-			st.b.push([name, this.#stamp()]);
+			st.b.push([name, this.#stamp(st)]);
 		});
 		return { status: 201, body: this.#bucket(name) };
 	}
@@ -425,7 +426,7 @@ export class DemoApi {
 
 	keys(): AccessKey[] {
 		const now = this.#now();
-		const expand = (g: CompactGrant[]) =>
+		const expand = (g: readonly Readonly<CompactGrant>[]) =>
 			g.map(([bucket, a]) => ({
 				bucket,
 				access: a === 'rw' ? ('read_write' as const) : ('read' as const)
@@ -481,7 +482,7 @@ export class DemoApi {
 			);
 		const id = `KF${randomId('ABCDEFGHJKLMNPQRSTUVWXYZ0123456789', 14)}`;
 		this.#commit((st) => {
-			st.k.push([id, name, grants, this.#stamp()]);
+			st.k.push([id, name, grants, this.#stamp(st)]);
 		});
 		const key = this.keys().find((k) => k.id === id)!;
 		const secret = randomId('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789', 40);
@@ -749,15 +750,15 @@ export class DemoApi {
 			key.includes('//')
 		)
 			return 'invalid_key';
-		const others = this.state.o.filter((o) => !(o[0] === bucket && o[1] === key));
-		if (others.length >= this.#maxUploads) return 'demo_full';
+		const other = (o: readonly unknown[]) => !(o[0] === bucket && o[1] === key);
+		if (this.state.o.filter(other).length >= this.#maxUploads) return 'demo_full';
 		const remaining = this.usage().upload_24h.remaining_bytes ?? Infinity;
 		if (size > remaining) return 'demo_full';
 		try {
 			this.#commit((st) => {
 				st.o = [
-					...others,
-					[bucket, key, size, type.slice(0, 100) || 'application/octet-stream', this.#stamp()]
+					...st.o.filter(other),
+					[bucket, key, size, type.slice(0, 100) || 'application/octet-stream', this.#stamp(st)]
 				];
 			});
 		} catch (err) {

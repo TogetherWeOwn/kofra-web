@@ -11,6 +11,10 @@ export interface DemoState {
 	t?: number;
 }
 
+type Frozen<T> = { readonly [K in keyof T]: Frozen<T[K]> };
+/** The state as `DemoApi` exposes it: only its commit step may write it. */
+export type FrozenDemoState = Frozen<DemoState>;
+
 export const emptyState = (): DemoState => ({ v: 1, b: [], xb: [], k: [], xk: [], o: [], d: 0 });
 
 /** Largest encoded state, in bytes; a browser keeps about 4 KB per cookie, name included. */
@@ -28,7 +32,7 @@ const unique = (xs: unknown[]) => new Set(xs).size === xs.length;
 const tuple = (x: unknown, n: number): x is unknown[] => Array.isArray(x) && x.length === n;
 
 /** Encodes the state as base64url JSON. */
-export function encodeState(state: DemoState): string {
+export function encodeState(state: FrozenDemoState): string {
 	const bytes = new TextEncoder().encode(JSON.stringify(state));
 	let bin = '';
 	for (const b of bytes) bin += String.fromCharCode(b);
@@ -97,4 +101,4 @@ function validState(x: unknown): x is DemoState {
 	);
 }
 
-export const fits = (state: DemoState) => encodeState(state).length <= MAX_STATE_BYTES;
+export const fits = (state: FrozenDemoState) => encodeState(state).length <= MAX_STATE_BYTES;

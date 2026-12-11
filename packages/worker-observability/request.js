@@ -35,6 +35,8 @@ function respondWithId(response, id) {
 		response.headers.set(REQUEST_ID, id);
 		return response;
 	} catch {
+		// Response.redirect() and fetch() responses have immutable headers, so set()
+		// throws and the response is copied instead.
 		const copy = new Response(response.body, response);
 		copy.headers.set(REQUEST_ID, id);
 		return copy;

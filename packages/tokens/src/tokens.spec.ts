@@ -6,6 +6,7 @@ import { cssValue, flatten, toCss, type Json } from './css.js';
 const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 const tokens = JSON.parse(read('tokens.json')) as Json;
 
+/** A DTCG token is an object with `$value`; a group holds tokens or groups. */
 function invalidPaths(node: unknown, path: string[] = []): string[] {
 	if (typeof node !== 'object' || node === null || Array.isArray(node)) {
 		return [path.join('.') || '(root)'];
@@ -27,6 +28,7 @@ describe('tokens.json', () => {
 
 	it('keeps every colour hex in step with its sRGB components', () => {
 		const mismatches: string[] = [];
+		// `hex` is an optional fallback (DTCG Color 2025.10 §4.1).
 		const check = (v: { components: (number | 'none')[]; hex?: string }, where: string) => {
 			if (v.hex === undefined) return;
 			const fromComponents =

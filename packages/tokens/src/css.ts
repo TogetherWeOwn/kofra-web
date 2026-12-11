@@ -54,6 +54,7 @@ function color(v: Json | undefined, path: string): string {
 		return Math.round(n * 255);
 	});
 	const hex = '#' + rgb.map((c) => c.toString(16).padStart(2, '0')).join('');
+	// DTCG Color 2025.10 §4.1: `hex` is an optional fallback for the components.
 	if (v.hex !== undefined && v.hex !== hex)
 		fail(path, `hex ${String(v.hex)} does not match components (${hex})`);
 	const alpha = v.alpha === undefined ? 1 : num(v.alpha, path);
@@ -139,6 +140,7 @@ export function cssValue(type: string, v: Json | undefined, path: string): strin
 	}
 }
 
+/** Group $type values are inherited (DTCG 2025.10 §5.2.2). */
 export function flatten(tree: Json): FlatToken[] {
 	const out: FlatToken[] = [];
 	const walk = (node: Json, path: string[], inherited: string | undefined) => {
@@ -164,6 +166,7 @@ export function flatten(tree: Json): FlatToken[] {
 			return;
 		}
 		for (const [key, child] of Object.entries(node)) {
+			// `$root` is the group's own token (DTCG 2025.10 §6.2).
 			if (key === '$root') {
 				if (path.length === 0) fail('$root', 'a $root token needs a parent group');
 				if (!isObj(child) || !('$value' in child))

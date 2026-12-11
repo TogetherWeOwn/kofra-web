@@ -391,6 +391,25 @@ describe('demo API edge cases', () => {
 		expect(after.grants).toEqual([{ bucket: 'projects', access: 'read' }]);
 	});
 
+	it('leaves no sample key reaching a sample bucket that was deleted and recreated', async () => {
+		const buckets = (await harness().client.buckets.list()).data;
+		const reaching = await Promise.all(
+			buckets.map(async ({ name }) => {
+				const { client } = harness();
+				const refused = await client.buckets.delete({ bucket: name }).then(
+					() => null,
+					(err: unknown) => err
+				);
+				if (refused instanceof KofraError && refused.code === 'bucket_not_empty') return [];
+				expect(refused).toBeNull();
+				await client.buckets.create({ body: { name } });
+				const keys = (await client.keys.list()).data;
+				return keys.filter((k) => k.grants.some((g) => g.bucket === name));
+			})
+		);
+		expect(reaching.flat()).toEqual([]);
+	});
+
 	it('accepts any name the contract allows, including "constructor" and double hyphens', async () => {
 		const { demo, client } = harness();
 		await client.buckets.create({ body: { name: 'constructor' } });
