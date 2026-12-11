@@ -161,7 +161,6 @@ export default defineConfig({
 			{
 				files: ['apps/**', 'packages/**', 'scripts/*.mjs'],
 				rules: {
-					'oxc/no-accumulating-spread': 'warn',
 					'kofra/no-low-value-comments': 'warn',
 					'kofra/no-polling-loop-in-tests': 'warn',
 					'kofra/no-real-time-wait-in-tests': 'warn',

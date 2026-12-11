@@ -163,7 +163,7 @@
 				sent: 0,
 				state: 'waiting'
 			};
-			items = [...items, item];
+			items.push(item);
 			queue.push({ id: item.id, file });
 		}
 		if (running) return;
