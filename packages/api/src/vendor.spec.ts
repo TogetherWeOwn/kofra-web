@@ -41,13 +41,11 @@ describe('vendored SDK and contract', () => {
 		]);
 	});
 
-	for (const { path: file, sha256: hash } of manifest.files) {
-		it(`${file} matches its recorded hash`, () => {
-			expect(
-				createHash('sha256')
-					.update(readFileSync(vendor(file)))
-					.digest('hex')
-			).toBe(hash);
-		});
-	}
+	it.each(manifest.files)('$path matches its recorded hash', ({ path: file, sha256: hash }) => {
+		expect(
+			createHash('sha256')
+				.update(readFileSync(vendor(file)))
+				.digest('hex')
+		).toBe(hash);
+	});
 });

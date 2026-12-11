@@ -100,16 +100,17 @@ describe('contrast (WCAG 2.2)', () => {
 		['accent', 'bg', 3]
 	];
 
-	for (const mode of ['light', 'dark'] as const) {
-		it(`meets the minimum for every text and control pair in ${mode} mode`, () => {
+	it.each(['light', 'dark'] as const)(
+		'meets the minimum for every text and control pair in %s mode',
+		(mode) => {
 			const c = byMode(mode);
 			const failures = pairs
 				.map(([fg, bg, min]) => ({ fg, bg, min, ratio: contrast(c[fg]!, c[bg]!) }))
 				.filter((p) => p.ratio < p.min)
 				.map((p) => `${p.fg} on ${p.bg}: ${p.ratio.toFixed(2)} < ${p.min}`);
 			expect(failures).toEqual([]);
-		});
-	}
+		}
+	);
 
 	it('computes known ratios', () => {
 		expect(contrast('#000000', '#ffffff')).toBeCloseTo(21, 5);

@@ -34,15 +34,13 @@ describe('page registry', () => {
 });
 
 describe('Markdown twins', () => {
-	for (const p of pages) {
-		it(`${p.path}: a complete document with absolute links`, () => {
-			const md = twinDocument(p);
-			expect(md).toMatch(/^<!-- Kofra: https:\/\/kofra\.app\S* /);
-			expect(md).toMatch(/\n# \S/);
-			expect(md).not.toMatch(/undefined|\[object |NaN/);
-			for (const [, href] of md.matchAll(/\]\(([^)]+)\)/g)) expect(href, p.path).toMatch(ABSOLUTE);
-		});
-	}
+	it.each(pages)('$path: a complete document with absolute links', (p) => {
+		const md = twinDocument(p);
+		expect(md).toMatch(/^<!-- Kofra: https:\/\/kofra\.app\S* /);
+		expect(md).toMatch(/\n# \S/);
+		expect(md).not.toMatch(/undefined|\[object |NaN/);
+		for (const [, href] of md.matchAll(/\]\(([^)]+)\)/g)) expect(href, p.path).toMatch(ABSOLUTE);
+	});
 });
 
 describe('twins carry what the page shows', () => {
@@ -61,11 +59,9 @@ describe('twins carry what the page shows', () => {
 });
 
 describe('structured data', () => {
-	for (const p of pages) {
-		it(`${p.path}: valid schema.org JSON-LD`, () => {
-			expect(checkJsonLd(graphFor(p))).toEqual([]);
-		});
-	}
+	it.each(pages)('$path: valid schema.org JSON-LD', (p) => {
+		expect(checkJsonLd(graphFor(p))).toEqual([]);
+	});
 
 	it('withholds price offers and seller details while the catalog is pending', () => {
 		for (const path of ['/pricing', '/calculator']) {
