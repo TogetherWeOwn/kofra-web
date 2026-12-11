@@ -1,4 +1,3 @@
-// schema.org structured data (JSON-LD) for each page, built from the registry and content.
 import { FAQ_DATA, FAQ_GENERAL, FAQ_PRICING } from '#lib/content.js';
 import { canonical, pageFor, type PageMetadata } from '#lib/registry.js';
 import { ORGANISATION_FACTS, SITE } from '#lib/site.js';
@@ -16,7 +15,6 @@ export function organization(): Node {
 		name: SITE.name,
 		url: `${SITE.origin}/`,
 		logo: `${SITE.origin}${SITE.logo}`,
-		// Legal facts are added only once the owner supplies them (see site.ts).
 		...(f.legalName ? { legalName: f.legalName } : {}),
 		...(f.email ? { email: f.email } : {}),
 		...(f.address ? { address: f.address } : {})
@@ -80,7 +78,6 @@ export function techArticle(entry: PageMetadata): Node {
 	};
 }
 
-/** The JSON-LD graph for one page. */
 export function graphFor(entry: PageMetadata): Node {
 	const nodes: Node[] = [organization(), website()];
 	if (entry.kind !== 'home') nodes.push(breadcrumbs(entry));

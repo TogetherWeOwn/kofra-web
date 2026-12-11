@@ -17,7 +17,6 @@ export const load: PageServerLoad = async ({ setHeaders }) => {
 	const vars = env as StatusEnv;
 	return {
 		update: readStatus(vars.KOFRA_SERVICE_STATUS),
-		// "Built on Kofra" figures, only when the release binds the API (METRICS).
 		proof: await loadProofReport(vars.METRICS)
 	};
 };

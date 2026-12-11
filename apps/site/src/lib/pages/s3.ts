@@ -1,5 +1,3 @@
-// S3 compatibility reference: what the API supports today, its limits and its errors.
-// Keep this page true to the service as deployed; it is what tools and AI assistants rely on.
 import type { Block } from '#lib/blocks.js';
 import {
 	AWS_CLI_SIZE_GUIDANCE,

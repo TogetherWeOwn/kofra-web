@@ -1,22 +1,13 @@
-// Content-Security-Policy for the one page that loads Cloudflare Turnstile (the waitlist form).
-// Every other page keeps the strict site-wide policy from the `_headers` file.
-
-// Plain JavaScript (types in JSDoc): scripts/postbuild.mjs and scripts/budgets.mjs import it.
-
-/** The only third-party origin the site may load, and only on WAITLIST_FORM_PAGES. */
 export const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
 
-/** Pages that render the waitlist form when the waitlist is enabled. */
 export const WAITLIST_FORM_PAGES = ['/early-access'];
 
 /**
- * True when built page HTML loads the Turnstile script, which only an enabled build renders.
  * @param {string} html
  */
 export const loadsTurnstile = (html) => html.includes(`src="${TURNSTILE_ORIGIN}/`);
 
 /**
- * The site policy plus Turnstile: its script and its challenge frame, nothing else.
  * @param {string} csp
  */
 export function withTurnstile(csp) {

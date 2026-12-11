@@ -1,11 +1,3 @@
-// Runs after `vite build` (the adapter has written .svelte-kit/cloudflare). It:
-//  1. puts a small entry Worker in front of SvelteKit's, so pages with a Markdown twin answer
-//     `Accept: text/markdown` at their own URL (src/lib/negotiate.js), and gives it the cron
-//     handler that enforces waitlist retention (src/lib/waitlist-purge.js);
-//  2. routes all requests through the Worker so www also redirects asset URLs;
-//  3. for an indexable build (KOFRA_INDEXABLE=true), drops X-Robots-Tag from the built _headers;
-//  4. when the waitlist is enabled (the built form page loads Cloudflare Turnstile), gives that
-//     page alone a Content-Security-Policy that allows Turnstile (src/lib/turnstile-csp.js).
 import { copyFileSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { hasSellerPlaceholder } from '../../../packages/billing-policy/seller-validation.mjs';
@@ -109,8 +101,6 @@ if ((config.main !== 'index.js' && config.main !== 'entry.js') || config.no_bund
 if (!config.assets?.directory)
 	throw new Error('postbuild: no assets directory in the adapter config');
 config.main = 'entry.js';
-// The retention cron must be deployed with the handler above, or pending addresses outlive
-// their 7 days whenever nobody signs up.
 if (!config.triggers?.crons?.length)
 	throw new Error('postbuild: no cron trigger in the built config (wrangler.jsonc "triggers")');
 config.assets = { ...config.assets, run_worker_first: true };
@@ -118,7 +108,6 @@ writeFileSync(configFile, JSON.stringify(config, null, 2));
 
 if (process.env.KOFRA_INDEXABLE === 'true') {
 	const headersFile = path.join(CLIENT, '_headers');
-	// Only the site-wide /* rule; any other rule keeps its own robots header.
 	let rule = '';
 	const kept = readFileSync(headersFile, 'utf8')
 		.split('\n')
@@ -129,7 +118,6 @@ if (process.env.KOFRA_INDEXABLE === 'true') {
 	writeFileSync(headersFile, kept.join('\n'));
 }
 
-// Decided from the build output itself, so the policy can never be wider than the pages need.
 const htmlOf = (page) => readFileSync(path.join(CLIENT, `${page.slice(1)}.html`), 'utf8');
 const turnstilePages = WAITLIST_FORM_PAGES.filter((page) => loadsTurnstile(htmlOf(page)));
 const strays = walk(CLIENT)

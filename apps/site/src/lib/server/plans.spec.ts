@@ -106,7 +106,6 @@ describe('loadPriceList', () => {
 	it('drops every copy when the API answers 404 (self-serve off)', async () => {
 		const { cache, edge, store } = edgeCache();
 		await loadPriceList(service(list), { now: 0, edge });
-		// The data centre copy expires with the isolate's; then the API says it is off.
 		store.delete(edge.key);
 		const off = service(list, { status: 404 });
 		expect(await loadPriceList(off, { now: 301_000, edge })).toBeNull();
@@ -118,13 +117,11 @@ describe('loadPriceList', () => {
 
 	it('serves no prices from another isolate while the off marker is present', async () => {
 		const { edge, store } = edgeCache();
-		// This isolate holds a fresh list; another isolate here saw the 404.
 		await loadPriceList(service(list), { now: 0, edge });
 		store.set(`${edge.key}.off`, new Response('off'));
 		const s = service(list);
 		expect(await loadPriceList(s, { now: 1_000, edge })).toBeNull();
 		expect(s.fetch).not.toHaveBeenCalled();
-		// Once the marker expires, prices come back from the API.
 		store.delete(`${edge.key}.off`);
 		store.delete(edge.key);
 		expect(await loadPriceList(s, { now: 2_000, edge })).toEqual(list);
@@ -145,7 +142,6 @@ describe('loadPriceList', () => {
 			expect(cache.match).toHaveBeenLastCalledWith(`${edge.key}.off`);
 			expect(s.fetch).not.toHaveBeenCalled();
 
-			// A later request that clears the marker check can still use the stale fallback.
 			const unavailable = service(null, { status: 503 });
 			expect(await loadPriceList(unavailable, { now: 301_000, edge })).toEqual(list);
 			expect(unavailable.fetch).toHaveBeenCalledOnce();
@@ -188,12 +184,10 @@ describe('loadPriceList', () => {
 		const { cache, edge } = edgeCache();
 		await loadPriceList(service(list), { now: 0, edge });
 		resetPriceCache();
-		// A new isolate at 200 s takes the shared copy fetched at 0 s...
 		const s = service(list);
 		expect(await loadPriceList(s, { now: 200_000, edge })).toEqual(list);
 		expect(s.fetch).not.toHaveBeenCalled();
 		const matches = cache.match.mock.calls.length;
-		// ...and treats it as five minutes old at 301 s, not at 501 s: it refreshes now.
 		await loadPriceList(s, { now: 301_000, edge });
 		expect(cache.match.mock.calls.filter(([k]) => k === edge.key).length).toBeGreaterThan(
 			cache.match.mock.calls.slice(0, matches).filter(([k]) => k === edge.key).length
@@ -210,7 +204,7 @@ describe('loadPriceList', () => {
 		});
 		try {
 			await loadPriceList(service(list), { now: 0, edge, waitUntil });
-			resetPriceCache(); // Another isolate learns the catalogue is off while the write waits.
+			resetPriceCache();
 			const off = service(null, { status: 404 });
 			expect(await loadPriceList(off, { now: 1_000, edge })).toBeNull();
 			publish.resolve();
@@ -218,7 +212,7 @@ describe('loadPriceList', () => {
 
 			expect(store.has(edge.key)).toBe(true);
 			expect(await loadPriceList(off, { now: 2_000, edge })).toBeNull();
-			store.delete(`${edge.key}.off`); // The marker expires before the late cache entry.
+			store.delete(`${edge.key}.off`);
 			resetPriceCache();
 			expect(await loadPriceList(off, { now: 301_001, edge })).toBeNull();
 			expect(off.fetch).toHaveBeenCalledTimes(2);

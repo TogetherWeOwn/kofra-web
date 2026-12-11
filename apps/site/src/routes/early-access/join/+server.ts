@@ -1,5 +1,4 @@
 import { requestId } from '../../../../../../packages/worker-observability/request.js';
-// POST /early-access/join: the waitlist form. 404 unless the waitlist is fully configured.
 // SvelteKit rejects cross-origin form posts before this runs (CSRF origin check).
 import { error, redirect } from '@sveltejs/kit';
 import { env, waitUntil } from 'cloudflare:workers';
@@ -29,9 +28,6 @@ export async function POST({ request, url }) {
 		hostname: url.hostname
 	});
 	if (!human) redirect(303, '/early-access/try-again');
-	// Only the shape of the address decides between the two answers. Whether it is new, pending or
-	// already confirmed, and whether storing or sending works, must not show in the response or in
-	// how long it takes: the work runs after the redirect has been sent.
 	const email = normaliseEmail(form.get('email'));
 	if (!email) redirect(303, '/early-access/try-again');
 	const id = requestId(request);

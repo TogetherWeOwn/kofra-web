@@ -38,7 +38,6 @@ describe('Markdown twins', () => {
 			expect(md).toMatch(/^<!-- Kofra: https:\/\/kofra\.app\S* /);
 			expect(md).toMatch(/\n# \S/);
 			expect(md).not.toMatch(/undefined|\[object |NaN/);
-			// Every Markdown link is absolute, so the file works on its own.
 			for (const [, href] of md.matchAll(/\]\(([^)]+)\)/g))
 				expect(href, p.path).toMatch(/^(?:https:\/\/|mailto:[^\s@]+@[^\s@]+$)/u);
 		});

@@ -93,7 +93,6 @@ describe('waitlistRuntime', () => {
 
 	it('fails closed when one key is used for both purposes', () => {
 		expect(waitlistRuntime({ ...full(), WAITLIST_ENC_KEY: key(1) })).toBeNull();
-		// The same key bytes in a different base64 spelling (no padding) are still the same key.
 		expect(waitlistRuntime({ ...full(), WAITLIST_ENC_KEY: key(1).replace(/=+$/, '') })).toBeNull();
 	});
 });

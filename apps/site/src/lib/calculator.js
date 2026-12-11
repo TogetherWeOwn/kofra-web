@@ -1,5 +1,4 @@
 // @ts-check
-// Also served as a standalone browser module. Keep runtime dependencies out of this file.
 
 /** @typedef {typeof import('./pricing-config.js').ESTIMATE_RATES} Rates */
 /** @typedef {import('./pricing-config.js').PaygRates} PaygRates */
@@ -63,10 +62,10 @@ export function estimateMonthly(storedTB, downloadsGB, rates, plannedPerTB, payg
 
 const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
-/** @param {number} amount in cents */
+/** @param {number} amount */
 export const formatCost = (amount) => dollars.format(amount / 100);
 
-/** @param {number | null} kofra @param {number | null} current Costs in cents
+/** @param {number | null} kofra @param {number | null} current
  *  @param {string} name
  */
 export function savingsSummary(kofra, current, name) {

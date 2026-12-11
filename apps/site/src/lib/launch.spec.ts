@@ -1,6 +1,3 @@
-// Launch wiring (account links, status link, switches) and the documented client profile.
-// The switches are compile-time constants; this suite checks the default (staging) build. The
-// switched-on build is checked in CI by scripts/check-launch.mjs.
 import { describe, expect, it } from 'vitest';
 import {
 	EARLY_ACCESS,

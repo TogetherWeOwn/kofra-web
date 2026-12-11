@@ -1,5 +1,3 @@
-// CI check of the production flip: run after `KOFRA_INDEXABLE=true pnpm run build`.
-// Fails if any page or the site-wide header rule still says noindex, or robots.txt still blocks.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
@@ -10,7 +8,6 @@ const walk = (d) =>
 		return statSync(f).isDirectory() ? walk(f) : [f];
 	});
 const problems = [];
-// Waitlist result pages are deliberately noindex in every build.
 const alwaysNoindex = /\/early-access\/(sent|try-again|confirmed|link-expired)\.html$/;
 for (const f of walk(CLIENT).filter((f) => f.endsWith('.html'))) {
 	if (alwaysNoindex.test(f)) continue;

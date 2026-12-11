@@ -21,7 +21,6 @@ for (const path of PAGES) {
 		expect((await page.title()).length).toBeGreaterThan(5);
 		const description = await page.locator('meta[name="description"]').getAttribute('content');
 		expect(description?.length ?? 0).toBeGreaterThan(50);
-		// The calculator and migration hub each add one standalone module.
 		const scripts = await page
 			.locator('script[src]')
 			.evaluateAll((els) => els.map((e) => e.getAttribute('src')));
@@ -40,8 +39,6 @@ for (const path of PAGES) {
 	});
 }
 
-// Hard gate: zero serious or critical axe violations on every page, in both themes, at
-// phone and desktop widths. Lesser findings are printed so they stay visible.
 for (const path of [...PAGES, ...WAITLIST_RESULT_PAGES]) {
 	for (const theme of THEMES) {
 		for (const vp of VIEWPORTS) {
@@ -53,7 +50,6 @@ for (const path of [...PAGES, ...WAITLIST_RESULT_PAGES]) {
 				const page = await context.newPage();
 				await page.goto(path);
 				await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-				// Open every disclosure so hidden answers and menus are checked too.
 				await page
 					.locator('details')
 					.evaluateAll((els) => els.forEach((d) => d.setAttribute('open', '')));
@@ -120,7 +116,6 @@ test('every internal link resolves, including its #fragment', async ({ page, req
 	const seen = new Set<string>();
 	for (const path of PAGES) {
 		await page.goto(path);
-		// Same-page anchors (skip link, "On this page") must point at an element on this page.
 		const anchors = await page
 			.locator('a[href^="#"]')
 			.evaluateAll((els) => els.map((e) => e.getAttribute('href')!.slice(1)));

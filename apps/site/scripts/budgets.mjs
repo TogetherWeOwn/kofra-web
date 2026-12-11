@@ -1,25 +1,15 @@
-// Hard gate: JavaScript and CSS bytes (gzip) that each prerendered page loads.
-// Usage: node scripts/budgets.mjs [client-dir]   (default: the adapter output)
-// Deterministic: it reads the build output, not a browser. Exit 1 when a page is over budget.
 import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { TURNSTILE_ORIGIN, WAITLIST_FORM_PAGES } from '../src/lib/turnstile-csp.js';
 
-// Set from the first full build (JS 1.0 KB, CSS 6.3 KB at most, 2026-11-19) plus headroom.
-// Raise them only with a reason in the PR; a regression should be fixed, not absorbed.
 export const BUDGET = { js: 4 * 1024, css: 12 * 1024 };
 
-/**
- * Third-party hosts a page may load scripts from: Cloudflare Turnstile, on the waitlist form
- * page only (and only an enabled build renders it). Every other page: none.
- */
 const TURNSTILE_HOST = new URL(TURNSTILE_ORIGIN).host;
 const allowedExternal = (url) =>
 	WAITLIST_FORM_PAGES.includes(url) ? new Set([TURNSTILE_HOST]) : new Set();
 
-/** Every .html file under dir, as [file, url path]. */
 function pages(dir, base = dir) {
 	return readdirSync(dir).flatMap((name) => {
 		const file = path.join(dir, name);
@@ -31,7 +21,6 @@ function pages(dir, base = dir) {
 	});
 }
 
-/** Gzip size of each script and stylesheet a page references. */
 export function measure(clientDir) {
 	return pages(clientDir).map(([file, url]) => {
 		const html = readFileSync(file, 'utf8');
@@ -43,7 +32,7 @@ export function measure(clientDir) {
 					throw new Error(`${url}: external asset ${ref} is not allowed`);
 				return null;
 			}
-			const abs = new URL(ref, `https://x${url}`).pathname; // relative to the page URL
+			const abs = new URL(ref, `https://x${url}`).pathname;
 			return path.join(clientDir, decodeURIComponent(abs));
 		};
 		const size = (list) =>
@@ -59,7 +48,6 @@ export function measure(clientDir) {
 				.map((tag) => /href="([^"]+)"/.exec(tag)?.[1])
 				.filter(Boolean)
 		];
-		// Inline code counts too (JSON-LD data blocks are not code and are excluded).
 		const inline = (re) =>
 			[...html.matchAll(re)].reduce((n, m) => n + gzipSync(m[1], { level: 9 }).length, 0);
 		const inlineJs = inline(

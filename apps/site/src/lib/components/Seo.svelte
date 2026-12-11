@@ -34,6 +34,5 @@
 	<meta name="twitter:title" content={entry.title} />
 	<meta name="twitter:description" content={entry.description} />
 	<meta name="twitter:image" content={image} />
-	<!-- eslint-disable-next-line svelte/no-at-html-tags -- JSON-LD built from our own content; "<" is escaped by serialise() -->
 	{@html jsonLd}
 </svelte:head>

@@ -1,31 +1,3 @@
-// Early-access waitlist with double opt-in. OFF unless WAITLIST_ENABLED is "true" (wrangler.jsonc
-// vars); collecting addresses needs a privacy policy in force first, which is an owner decision.
-//
-// Storage choice (the safer of the two options): no plaintext address is stored.
-// - email_hash = HMAC-SHA-256(normalised address, WAITLIST_HMAC_KEY): finds duplicates and lets an
-//   address be removed on request, but a copy of the table alone cannot be reversed by guessing
-//   addresses, because the key is not in the database.
-// - email_enc = AES-256-GCM(address padded to a fixed length, WAITLIST_ENC_KEY) with a fresh
-//   random 96-bit nonce per encryption and email_hash as associated data, so a ciphertext cannot
-//   be moved to another row and its length says nothing about the address. It is needed once, to
-//   invite the person at launch. A database leak without the Worker secrets reveals no address.
-// - The two keys are separate secrets and must differ (waitlist-env.ts refuses equal keys).
-// - The confirmation token is 256 random bits and is stored only as SHA-256. It is found by an
-//   index lookup on that hash, never by comparing secret bytes, so response time says nothing
-//   useful about a stored token. It expires after 24 hours and works once (one atomic UPDATE).
-//
-// Limits on confirmation emails, so the form cannot be used to pester someone or to burn the
-// account's email quota. All of them are enforced by one atomic transaction (claimSend):
-// - one email per address per hour, MAX_SENDS in total for a sign-up;
-// - no email whose link would outlive the row;
-// - a daily cap on email attempts over all addresses (Deps.dailySendCap).
-//
-// Retention (src/lib/waitlist-purge.js; on every sign-up and from an hourly cron trigger):
-// - an unconfirmed row loses its address 7 days after the FIRST request for it; later requests do
-//   not move that date. The keyed hash stays 30 more days ("suppressed") so the address cannot be
-//   emailed again at once, then the row is deleted;
-// - confirmed rows are kept until the launch invitation is sent or the person asks to be removed
-//   (docs/waitlist.md).
 import {
 	PENDING_RETENTION_S,
 	SUPPRESSION_S,
@@ -40,14 +12,10 @@ import {
 import { hasSellerPlaceholder } from '../../../../../packages/billing-policy/seller-validation.mjs';
 
 export { PENDING_RETENTION_S, SUPPRESSION_S, TOKEN_TTL_S };
-/** At most one confirmation email per address per hour. */
 export const RESEND_AFTER_S = 60 * 60;
-/** Confirmation emails per sign-up (until the row is confirmed or deleted). */
 export const MAX_SENDS = 3;
-/** Default for Deps.dailySendCap: confirmation email attempts a day over all addresses. */
 export const DEFAULT_DAILY_SEND_CAP = 50;
 
-/** UTF-8 bytes; also the fixed plaintext size of email_enc minus its 2-byte length prefix. */
 const MAX_EMAIL = 254;
 const MAX_LOCAL = 64;
 const PADDED = 2 + MAX_EMAIL;
@@ -60,7 +28,6 @@ export interface WaitlistRow {
 	confirmed_at: number | null;
 }
 
-/** What claimSend writes for a sign-up request. */
 export interface SendClaim {
 	email_hash: string;
 	email_enc: string;
@@ -69,37 +36,20 @@ export interface SendClaim {
 	dailySendCap: number;
 }
 
-/** Storage operations; d1Store() is the only implementation (tests run it on SQLite). */
 export interface WaitlistStore {
-	/**
-	 * Decides and records, in one atomic transaction, whether a confirmation email may be sent now:
-	 * a new address, or a pending one within the per-address limits, and the daily cap not
-	 * reached. True means "send exactly one email"; of concurrent calls for one address only one
-	 * gets true. A confirmed or suppressed row is never changed.
-	 */
 	claimSend(claim: SendClaim): Promise<boolean>;
-	/** Revokes a failed delivery token and keeps the attempt against both send limits. */
 	revokeSendToken(emailHash: string, tokenHash: string): Promise<void>;
-	/**
-	 * Confirms the pending address for an unexpired token at `now`, and clears all its tokens. One atomic statement: of two concurrent calls only one returns true.
-	 */
 	confirmToken(tokenHash: string, now: number): Promise<boolean>;
-	/** Applies the retention rules at `now`. Confirmed rows are never touched. */
 	purge(now: number): Promise<void>;
-	/** Number of confirmation email attempts recorded after `since`. */
 	sentSince(since: number): Promise<number>;
 }
 
 export interface Deps {
 	store: WaitlistStore;
-	/** Base64 of 32 random bytes each. Missing or short keys disable the waitlist. */
 	hmacKey: string;
 	encKey: string;
-	/** Confirmation email attempts a day over all addresses; above it, sign-ups are dropped silently. */
 	dailySendCap: number;
-	/** Sends the confirmation email. */
 	send(to: string, confirmUrl: string): Promise<void>;
-	/** Seconds since the epoch. */
 	now(): number;
 }
 
@@ -114,7 +64,6 @@ const FORBIDDEN = /[\s\p{Cc}\p{Cf},;:()[\]\\<>"@]/u;
 const LOCAL_PART = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+$/;
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
-/** The domain in its one ASCII (IDNA) spelling, or null if it is not a plain host name. */
 function normaliseDomain(input: string): string | null {
 	if (FORBIDDEN.test(input) || /[/?#%]/.test(input)) return null;
 	let host: string;
@@ -126,17 +75,11 @@ function normaliseDomain(input: string): string | null {
 		return null;
 	}
 	const labels = host.split('.');
-	// Dot-separated letter-digit-hyphen labels, at least two, and not an IP address.
 	if (labels.length < 2 || !labels.every((l) => LABEL.test(l))) return null;
 	if (/^\d+$/.test(labels.at(-1)!)) return null;
 	return host;
 }
 
-/**
- * The one spelling of an address that is hashed, stored and written to: trimmed, lower-cased, with an ASCII
- * local part and a domain in IDNA ASCII form. Plus- and dot-variants of a mailbox stay distinct addresses
- * (docs/waitlist.md). Returns null for anything that is not a plain `local@domain` address.
- */
 export function normaliseEmail(input: unknown): string | null {
 	if (typeof input !== 'string' || input.length > 4 * MAX_EMAIL) return null;
 	const parts = input.trim().split('@');
@@ -174,7 +117,6 @@ export function clientKey(ip: string | null): string {
 	const right = tail ? tail.split(':') : [];
 	const gap = tail === undefined ? [] : Array<string>(8 - left.length - right.length).fill('0');
 	const groups = [...left, ...gap, ...right];
-	// Normalize both IPv4-mapped spellings to the same key as the underlying IPv4 address.
 	if (groups.slice(0, 6).join(':') === '0:0:0:0:0:ffff') {
 		const high = Number.parseInt(groups[6]!, 16);
 		const low = Number.parseInt(groups[7]!, 16);
@@ -195,7 +137,6 @@ const fromB64 = (s: string): Uint8Array<ArrayBuffer> => {
 const b64url = (bytes: Uint8Array) =>
 	b64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-/** Decodes a base64 key and checks it is 32 bytes. */
 export function keyBytes(key: string): Uint8Array<ArrayBuffer> {
 	let bytes: Uint8Array<ArrayBuffer>;
 	try {
@@ -221,12 +162,6 @@ export async function emailHash(email: string, hmacKey: string): Promise<string>
 export const sha256 = async (s: string) =>
 	hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
 
-/**
- * AES-256-GCM; output is base64(12-byte random nonce || ciphertext with tag). The plaintext is
- * always 256 bytes (2-byte length, the address, zero padding), so every ciphertext has the same
- * length. `emailHashHex` (the row's primary key) is authenticated as associated data, binding
- * the ciphertext to its row.
- */
 export async function encryptEmail(
 	email: string,
 	encKey: string,
@@ -253,10 +188,6 @@ export async function encryptEmail(
 	return b64(out);
 }
 
-/**
- * Inverse of encryptEmail, for the launch invitation job. Throws on a wrong key, a ciphertext
- * that was changed, or one that belongs to another row.
- */
 export async function decryptEmail(
 	blob: string,
 	encKey: string,
@@ -278,11 +209,6 @@ export async function decryptEmail(
 	return new TextDecoder('utf-8', { fatal: true }).decode(pt.slice(2, 2 + length));
 }
 
-/**
- * Adds an address (or re-sends its confirmation). Always reports "sent" for a valid address,
- * whether it was new, pending, confirmed, suppressed or over a limit, so the form reveals
- * nothing about who is on the list.
- */
 export async function join(
 	rawEmail: unknown,
 	confirmBase: string,
@@ -304,7 +230,6 @@ export async function join(
 		dailySendCap: deps.dailySendCap
 	});
 	if (!claimed) {
-		// Fixed text, no address: the operator must be able to see that sign-ups are being dropped.
 		if ((await deps.store.sentSince(now - TOKEN_TTL_S)) >= deps.dailySendCap)
 			console.warn({ event: 'waitlist_daily_send_cap', requestId });
 		return 'sent';
@@ -322,14 +247,12 @@ export async function join(
 	return 'sent';
 }
 
-/** Confirms the address that owns this token, if the token is current. Tokens work once. */
 export async function confirm(rawToken: unknown, deps: Deps): Promise<ConfirmResult> {
 	if (typeof rawToken !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(rawToken)) return 'expired';
 	const done = await deps.store.confirmToken(await sha256(rawToken), deps.now());
 	return done ? 'confirmed' : 'expired';
 }
 
-/** Minimal D1 surface used here (structurally compatible with Cloudflare's D1Database). */
 interface WriteResult {
 	meta: { changes?: number };
 }
@@ -419,7 +342,6 @@ type EmailPurpose =
 	| { kind: 'service' }
 	| { kind: 'marketing'; sellerAddress: string | undefined; unsubscribeUrl: string };
 
-/** Marketing sends require a protected postal address and an HTTPS opt-out link. */
 export function withWaitlistEmailFooter(body: string, purpose: EmailPurpose): string {
 	if (purpose.kind === 'service') return `${body}\n\n${operator} · ${supportEmail}`;
 	const address = purpose.sellerAddress?.trim();
@@ -433,7 +355,6 @@ export function withWaitlistEmailFooter(body: string, purpose: EmailPurpose): st
 	return `${body}\n\n${sellerLegalName}, ${address}\nUnsubscribe: ${link.href}`;
 }
 
-/** The confirmation email, plain text only. */
 export function confirmationEmail(confirmUrl: string) {
 	return {
 		subject: 'Confirm your place on the Kofra early access list',
@@ -453,7 +374,6 @@ export function confirmationEmail(confirmUrl: string) {
 	};
 }
 
-/** Rejects missing or oversized form bodies before parsing them. */
 export async function readWaitlistForm(
 	request: Request,
 	maxBytes: number
@@ -463,7 +383,6 @@ export async function readWaitlistForm(
 	return request.formData().catch(() => null);
 }
 
-/** Verifies a Cloudflare Turnstile token. Any failure (network, timeout, mismatch) is false. */
 export async function verifyTurnstile(
 	token: unknown,
 	opts: { secret: string; ip: string | null; hostname: string; fetch?: typeof fetch }

@@ -4,10 +4,6 @@
 	import { TOOL_EXAMPLES } from '#lib/content.js';
 </script>
 
-<!--
-	One example per tool, as an exclusive accordion of native disclosures (the first is open).
-	Works without script; browsers without exclusive <details> simply allow several open.
--->
 <div class="tools">
 	{#each TOOL_EXAMPLES as tool, i (tool.id)}
 		<details name="tool-example" open={i === 0}>

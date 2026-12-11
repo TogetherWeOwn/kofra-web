@@ -1,9 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { WAITLIST_RESULT_PAGES } from './pages';
 
-// The default build has the waitlist off (wrangler.jsonc: WAITLIST_ENABLED "false"), and it must
-// stay off until every binding and secret is in place. These tests pin the disabled state.
-
 const ORIGIN = 'http://127.0.0.1:4173';
 const TOKEN = 'A'.repeat(43);
 const enabled = process.env.KOFRA_E2E_WAITLIST === '1';
@@ -75,7 +72,6 @@ for (const path of WAITLIST_RESULT_PAGES) {
 		await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute('content', 'noindex');
 		await expect(page.locator('h1')).toHaveCount(1);
 		await expect(page.locator('form')).toHaveCount(0);
-		// Every link on the page leads somewhere.
 		const hrefs = await page
 			.locator('main a[href^="/"]')
 			.evaluateAll((els) => els.map((e) => e.getAttribute('href')!));

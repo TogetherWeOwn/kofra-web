@@ -1,4 +1,3 @@
-// Copy for the home page. The page template and its Markdown twin both read from here.
 import { ENDPOINT, OBJECT_SIZE_SUMMARY, REGION } from '#lib/content.js';
 import { BENCHMARKS, RECOVERY_DRILL } from '#lib/pages/benchmarks.js';
 import { SIGNUP_OPEN } from '#lib/site.js';

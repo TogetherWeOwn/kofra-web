@@ -1,11 +1,6 @@
-// The public price list for /pricing, read from the API's catalogue (the same catalogue the
-// console's Checkout uses, so the page cannot advertise a price the API would not charge).
-// Nothing here invents a price: any doubt about the answer shows the page without prices.
-
 export interface PublicPlan {
 	id: string;
 	label: string;
-	/** Dollars per interval (per TB for usage plans, per block for capacity plans). */
 	amount: number;
 	first_term_amount: number | null;
 	minimum_monthly: number | null;
@@ -23,17 +18,13 @@ export interface PriceList {
 	plans: PublicPlan[];
 }
 
-/** Anything that answers fetch, such as a service binding. */
 export interface PlansService {
 	fetch(request: Request): Promise<Response>;
 }
 
 export const PLANS_URL = 'https://api.kofra.app/public/v1/plans';
-/** Longest a background refresh may take. */
 const TIMEOUT_MS = 1500;
-/** Total response budget for the shared off-marker check and catalogue refresh. */
 export const COLD_WAIT_MS = 300;
-/** A list is used as is for five minutes, then served once more while a refresh runs. */
 const FRESH_MS = 5 * 60 * 1000;
 const STALE_MS = 60 * 60 * 1000;
 const MAX_PLANS = 12;
@@ -82,7 +73,6 @@ function parsePlan(v: unknown): PublicPlan | null {
 	};
 }
 
-/** The API's answer if every field is well formed, else null (the page then shows no prices). */
 export function parsePriceList(v: unknown): PriceList | null {
 	if (typeof v !== 'object' || v === null) return null;
 	const o = v as Record<string, unknown>;
@@ -110,13 +100,11 @@ export function parsePriceList(v: unknown): PriceList | null {
 let cached: { at: number; list: PriceList } | null = null;
 let inflight: Promise<Refreshed> | null = null;
 
-/** Test hook: forget the cached list and any refresh in flight. */
 export function resetPriceCache() {
 	cached = null;
 	inflight = null;
 }
 
-/** A shared cache (Cloudflare's `caches.default`), so new isolates start warm. */
 export interface EdgeCache {
 	match(key: string): Promise<Response | undefined>;
 	put(key: string, response: Response): Promise<void>;
@@ -125,13 +113,11 @@ export interface EdgeCache {
 
 export interface LoadOptions {
 	now?: number;
-	/** Keeps a refresh running after the response is sent. */
 	waitUntil?: (promise: Promise<unknown>) => void;
 	edge?: { cache: EdgeCache; key: string };
 	coldWaitMs?: number;
 }
 
-/** The body as text, or null past `max` bytes (the read stops there). */
 export async function readCapped(response: Response, max: number): Promise<string | null> {
 	if (Number(response.headers.get('content-length') ?? '0') > max) {
 		await response.body?.cancel().catch(() => {});
@@ -175,17 +161,13 @@ async function parseResponse(response: Response): Promise<PriceList | null> {
 }
 
 const FETCHED_AT = 'x-kofra-fetched-at';
-/** The shared marker that the price list is switched off (kept five minutes). */
 const offKey = (key: string) => `${key}.off`;
 
-/** A refresh's outcome: a list, "off" (the API has no price list: self-serve is off), or null. */
 type Refreshed = PriceList | 'off' | null;
 
 async function refresh(service: PlansService, o: LoadOptions, now: number): Promise<Refreshed> {
 	try {
 		const hit = await o.edge?.cache.match(o.edge.key).catch(() => undefined);
-		// A late write can outlive an off marker. Use the fetch time so that an old list
-		// cannot become fresh again when its shared entry is written.
 		const fetchedAt = Number(hit?.headers.get(FETCHED_AT) ?? NaN);
 		if (hit && Number.isFinite(fetchedAt) && now - fetchedAt < FRESH_MS) {
 			const fromEdge = await parseResponse(hit);
@@ -202,12 +184,10 @@ async function refresh(service: PlansService, o: LoadOptions, now: number): Prom
 			})
 		);
 		if (response.status === 404) {
-			// Switched off: no copy may keep showing prices, here or in this data centre.
 			await response.body?.cancel().catch(() => {});
 			cached = null;
 			if (o.edge) {
 				await o.edge.cache.delete(o.edge.key).catch(() => false);
-				// Tells the other isolates in this data centre, which may still hold a list.
 				await o.edge.cache
 					.put(
 						offKey(o.edge.key),
@@ -233,7 +213,6 @@ async function refresh(service: PlansService, o: LoadOptions, now: number): Prom
 						})
 					)
 					.catch(() => {});
-				// The validated list can render while this copy warms other isolates.
 				if (o.waitUntil) o.waitUntil(write);
 				else await write;
 			}
@@ -244,14 +223,6 @@ async function refresh(service: PlansService, o: LoadOptions, now: number): Prom
 	}
 }
 
-/**
- * The live price list, or null when the service is missing, switched off, slow, failing or
- * malformed. Checking the shared off marker and refreshing the list share COLD_WAIT_MS.
- * If the marker check is late, show no prices. Once it clears, use a fresh list (under five
- * minutes) at once, or wait for a refresh. If the refresh fails or runs out of time, use a
- * list up to an hour old and let any pending refresh finish in the background. A 404
- * (self-serve off) clears cached copies. Failures are never cached.
- */
 export async function loadPriceList(
 	service: PlansService | undefined,
 	o: LoadOptions = {}
@@ -268,7 +239,6 @@ export async function loadPriceList(
 				o.edge.cache.match(offKey(o.edge.key)).catch(() => undefined),
 				late
 			]);
-			// Without a timely check, a cached list might still advertise a switched-off catalogue.
 			if (off === 'late') return null;
 			if (off) {
 				cached = null;
@@ -289,7 +259,6 @@ export async function loadPriceList(
 	}
 }
 
-/** `value` if it is exactly an https origin (no path, query or credentials), else null. */
 export function httpsOrigin(value: string | undefined): string | null {
 	if (!value) return null;
 	try {

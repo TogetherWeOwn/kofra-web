@@ -1,5 +1,3 @@
-// Markdown twins of the structured pages. Prose pages use
-// toMarkdown(blocks) directly. Everything reads the same content modules as the HTML templates.
 import { absolutise, toMarkdown, type Block } from '#lib/blocks.js';
 import { savingsSummary } from '#lib/calculator.js';
 import {
@@ -43,7 +41,6 @@ import {
 import { SITE } from '#lib/site.js';
 
 const O = SITE.origin;
-/** Absolute URL: site paths get the canonical origin, other hosts pass through. */
 const link = (href: string) => (href.startsWith('/') ? `${O}${href}` : href);
 
 const table = (head: string[], rows: string[][]) =>
@@ -55,7 +52,6 @@ const table = (head: string[], rows: string[][]) =>
 const faq = (items: { q: string; a: string }[], level = '###') =>
 	items.map((f) => `${level} ${f.q}\n\n${f.a}`).join('\n\n');
 
-/** The page title, its lead and the body, as one Markdown document. */
 export const doc = (heading: string, lead: string | undefined, body: string) =>
 	`# ${heading}\n\n${lead ? `${lead}\n\n` : ''}${body.trim()}\n`;
 

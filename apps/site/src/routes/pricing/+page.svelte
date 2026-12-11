@@ -17,7 +17,6 @@
 
 	let { data } = $props();
 
-	// Live prices come from the API's catalogue; without them the page keeps its announcement.
 	const cards = $derived(
 		data.prices
 			? planCards(data.prices, (plan) =>

@@ -239,7 +239,6 @@ describe('Turnstile policy for the waitlist form page', () => {
 	it('gives only the form page the wider policy, after the site-wide rule', () => {
 		const out = withTurnstileRules(file, WAITLIST_FORM_PAGES);
 		expect(out.startsWith(file.trimEnd())).toBe(true);
-		// The site-wide rule is untouched, so every other page keeps the strict policy.
 		expect(new Map(catchAllHeaders(out)).get('Content-Security-Policy')).toBe(strict);
 		const added = out.slice(file.trimEnd().length);
 		expect(added.match(/^\S.*$/gm)).toEqual([expect.stringMatching(/^# /), ...WAITLIST_FORM_PAGES]);

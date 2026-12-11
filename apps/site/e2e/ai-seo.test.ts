@@ -52,12 +52,10 @@ for (const path of PAGES) {
 		const md = await twin.text();
 		const h1 = (await page.locator('h1').textContent())?.trim();
 		expect(md).toContain(`\n# ${h1}\n`);
-		// Parity: every heading and note the page shows is in the twin (Markdown marks removed).
 		const flat = md
 			.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
 			.replace(/[*`]/g, '')
 			.replace(/\s+/g, ' ');
-		// Illustrations and navigation aids are marked data-twin-skip.
 		const shown = await page
 			.locator(
 				'main :is(h2, h3, [role="note"], p, tr, li:not(:has(p, div, h3, h4, ul, ol))):not([data-twin-skip], [data-twin-skip] *)'
@@ -66,8 +64,6 @@ for (const path of PAGES) {
 				els.map((e) => (e.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean)
 			);
 		for (const text of shown) {
-			// Whitespace-insensitive, because textContent drops the space between adjacent inline
-			// elements. Table pipes are dropped too, so a table row must match a twin row in order.
 			const plain = text.replace(/[*`\s|\\]/g, '');
 			expect.soft(flat.replace(/[\s|\\]/g, ''), `${path}: "${text}"`).toContain(plain);
 		}
@@ -169,7 +165,6 @@ test('llms.txt and llms-full.txt are served and every llms.txt link resolves', a
 	const full = await request.get('/llms-full.txt');
 	expect(full.status()).toBe(200);
 	expect(full.headers()['x-robots-tag']).toBe('noindex');
-	// Each page starts with its provenance comment; licence texts may contain "---" lines.
 	const starts = (await full.text()).match(/^<!-- Kofra: https:\/\/kofra\.app/gm) ?? [];
 	expect(starts.length).toBe(PAGES.length);
 });
