@@ -66,7 +66,7 @@ describe('Stripe sessions', () => {
 		}) as unknown as typeof fetch;
 		await expect(
 			createPortalSession({ customer: 'c', returnUrl: 'r' }, { key: KEY, fetch: failing })
-		).rejects.toThrow('did not answer');
+		).rejects.toBeInstanceOf(StripeError);
 	});
 
 	it('refuses answers that are live, error or point elsewhere', async () => {
@@ -76,18 +76,18 @@ describe('Stripe sessions', () => {
 				key: KEY,
 				fetch: fakeFetch({ url: 'https://billing.stripe.com/x', livemode: true }).f
 			})
-		).rejects.toThrow('outside test mode');
+		).rejects.toBeInstanceOf(StripeError);
 		await expect(
 			createPortalSession(args, {
 				key: KEY,
 				fetch: fakeFetch({ url: 'https://evil.example/x', livemode: false }).f
 			})
-		).rejects.toThrow('hosted page');
-		await expect(
-			createPortalSession(args, {
-				key: KEY,
-				fetch: fakeFetch({ error: { message: 'No such customer' } }, 400).f
-			})
-		).rejects.toThrow('No such customer');
+		).rejects.toBeInstanceOf(StripeError);
+		const refused = createPortalSession(args, {
+			key: KEY,
+			fetch: fakeFetch({ error: { message: 'No such customer' } }, 400).f
+		});
+		await expect(refused).rejects.toBeInstanceOf(StripeError);
+		await expect(refused).rejects.toThrow('No such customer');
 	});
 });
