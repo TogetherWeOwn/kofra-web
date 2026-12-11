@@ -115,6 +115,18 @@ type Result = {
 };
 
 describe('/start provision', () => {
+	it('creates nothing before the payment is confirmed', async () => {
+		const { create, event: e } = event({ bucket: 'files-ab12cd' });
+		const locals = e.locals as unknown as {
+			apiFetch: () => Promise<Response>;
+			api: { buckets: { create: () => unknown } };
+		};
+		locals.apiFetch = async () => Response.json({ capacity_status: 'pending' });
+		expect(((await provision(e)) as Result).status).toBe(409);
+		expect(locals.api.buckets.create).not.toHaveBeenCalled();
+		expect(create).not.toHaveBeenCalled();
+	});
+
 	it('creates the key with a stable idempotency key, shows the secret once and keeps no cookie', async () => {
 		const { create, revoke, set, event: e } = event({ bucket: 'files-ab12cd' });
 		const result = (await provision(e)) as Result;

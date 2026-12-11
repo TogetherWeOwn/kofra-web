@@ -132,6 +132,7 @@ export const actions: Actions = {
 	provision: async ({ locals, request }) => {
 		open(locals);
 		const form = await request.formData();
+		// Bucket names are lowercase only, and phone keyboards capitalize the first letter.
 		const bucket = String(form.get('bucket') ?? '')
 			.trim()
 			.toLowerCase();

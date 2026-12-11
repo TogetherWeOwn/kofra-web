@@ -27,6 +27,8 @@ function sql(command: string): Record<string, unknown>[] {
 const userOf = (email: string) =>
 	`(SELECT id FROM account_users WHERE email_key = '${email.toLowerCase()}')`;
 
+// It may run against a shared staging database: remove its own addresses exactly, and only
+// workspaces whose members are all its own, by ID.
 test.afterAll(() => {
 	const addresses = [
 		'owner',

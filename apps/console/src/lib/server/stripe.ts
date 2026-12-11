@@ -15,6 +15,7 @@ export class StripeError extends Error {
 interface Call {
 	key: string;
 	fetch?: typeof fetch;
+	/** Stripe replays the first result for a request sent again with the same key. */
 	idempotencyKey?: string;
 }
 

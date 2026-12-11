@@ -29,6 +29,7 @@
 		let timer = setTimeout(checkSetup, 3000);
 
 		async function checkSetup() {
+			// A tab left open must not keep the session active indefinitely.
 			if (Date.now() >= until) return;
 			if (document.hidden) {
 				timer = setTimeout(checkSetup, 3000);

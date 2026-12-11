@@ -16,6 +16,8 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 			adapter: adapter(),
+			// Kit adds a per-response nonce for its own inline bootstrap script. form-action also
+			// governs a redirect after a POST: billing sends the browser on to Stripe's hosted pages.
 			csp: {
 				mode: 'nonce',
 				directives: {
@@ -36,6 +38,7 @@ export default defineConfig({
 		})
 	],
 	build: {
+		// Vite inlines small assets, scripts too, as data: URLs, which script-src 'self' blocks.
 		assetsInlineLimit: (file) => (file.endsWith('.js') ? false : undefined)
 	},
 	test: {

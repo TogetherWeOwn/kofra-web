@@ -49,6 +49,7 @@ export default defineConfig({
 		{
 			name: 'live-fake',
 			testMatch: /accounts\.test\.ts/,
+			// localhost, not 127.0.0.1: WebAuthn refuses IP addresses as RP IDs.
 			use: { baseURL: 'http://localhost:4175' }
 		},
 		...(liveApi
@@ -103,6 +104,7 @@ export default defineConfig({
 						url: 'http://127.0.0.1:4176/favicon.svg',
 						reuseExistingServer: false,
 						timeout: 300_000,
+						// Playwright's default SIGKILL cannot be caught; SIGTERM lets the launcher remove its keys.
 						gracefulShutdown: { signal: 'SIGTERM' as const, timeout: 10_000 }
 					}
 				]

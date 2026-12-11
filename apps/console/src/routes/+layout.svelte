@@ -19,6 +19,7 @@
 </script>
 
 <svelte:head>
+	<!-- Blocking on purpose: a classic head script runs before the first paint. -->
 	<script src={themeScript}></script>
 	<link rel="preload" href={plexLatin} as="font" type="font/woff2" crossorigin="anonymous" />
 </svelte:head>

@@ -375,6 +375,7 @@ export class Tenant0Files implements FileStore {
 				await this.#storage.deleteObject(bucket, item.key, item.etag);
 				result.deleted.push(item.key);
 			} catch (err) {
+				// If-Match answers 412 for a file changed since the page was shown, 404 for one gone.
 				if (err instanceof StorageError && (err.status === 412 || err.status === 404))
 					result.skipped.push(item.key);
 				else result.failed.push(item.key);

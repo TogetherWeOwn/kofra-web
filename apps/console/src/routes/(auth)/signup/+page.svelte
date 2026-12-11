@@ -65,6 +65,7 @@
 		Creating an account is free. After you confirm your email and sign in, you can choose a storage
 		plan and set up billing in Stripe Checkout before your first upload.
 	</p>
+	<!-- A full page post: a Turnstile token is good for one verification only. -->
 	<form
 		method="POST"
 		class="form"
@@ -88,6 +89,7 @@
 			</div>
 		</div>
 		<div class="actions">
+			<!-- A disabled default button also stops implicit submission (Enter in a field). -->
 			<Button type="submit" disabled={!formReady}>Create account</Button>
 		</div>
 	</form>

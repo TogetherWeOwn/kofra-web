@@ -83,3 +83,27 @@ it('gives an invited user a sign-in retry when automatic sign-in is unavailable'
 	expect(loginPassword).toHaveBeenCalledOnce();
 	expect(set).not.toHaveBeenCalled();
 });
+
+it.each([
+	{ on: false, turnstileSiteKey: 'synthetic-site-key' },
+	{ on: true, turnstileSiteKey: null }
+])('refuses open signup unless self-serve is on with its challenge: %o', async (selfServe) => {
+	const url = new URL('https://console.example/signup');
+	const signup = vi.fn(async () => {});
+	const action = actions.default!;
+	const result = await action({
+		url,
+		request: new Request(url, {
+			method: 'POST',
+			body: new URLSearchParams({
+				email: 'new@example.com',
+				name: 'New',
+				password: 'test password'
+			})
+		}),
+		locals: { account: { signup }, selfServe: { ...selfServe, webdavEndpoint: null } },
+		cookies: { set: vi.fn() }
+	} as unknown as Parameters<typeof action>[0]);
+	expect(result).toMatchObject({ status: 403, data: { problem: { code: 'signup_closed' } } });
+	expect(signup).not.toHaveBeenCalled();
+});

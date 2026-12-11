@@ -1,3 +1,4 @@
+// The API lists daily usage and the event feed oldest first; the first page is not the latest.
 import type { ApiEvent, Kofra, UsageDay } from '@kofra/api';
 
 const DAY = 86_400_000;
@@ -25,6 +26,7 @@ export async function allDays(api: Kofra): Promise<UsageDay[]> {
 	return out;
 }
 
+/** The feed's next_cursor is never null, so reading stops at an empty page. */
 export async function latestEvents(api: Kofra, n: number, maxPages = 10): Promise<ApiEvent[]> {
 	const keep: ApiEvent[] = [];
 	let cursor: string | undefined;

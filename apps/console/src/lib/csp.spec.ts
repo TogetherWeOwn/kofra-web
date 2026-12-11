@@ -15,6 +15,22 @@ const setsInlineStyle = (node: unknown): boolean => {
 	return Object.entries(node).some(([key, value]) => key !== 'metadata' && setsInlineStyle(value));
 };
 
+const rawHtml = (node: unknown): { start: number; end: number }[] => {
+	if (Array.isArray(node)) return node.flatMap(rawHtml);
+	if (typeof node !== 'object' || node === null) return [];
+	const { type, expression } = node as {
+		type?: unknown;
+		expression?: { start: number; end: number };
+	};
+	if (type === 'HtmlTag' && expression) return [expression];
+	return Object.entries(node).flatMap(([key, value]) => (key === 'metadata' ? [] : rawHtml(value)));
+};
+
+const src = fileURLToPath(new URL('..', import.meta.url));
+const markup = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter(
+	(file) => file.endsWith('.svelte') || file === 'app.html'
+);
+
 describe('CSP style hash', () => {
 	it('matches the route announcer style of the installed framework', () => {
 		const require = createRequire(import.meta.url);
@@ -28,12 +44,20 @@ describe('CSP style hash', () => {
 	});
 });
 
+describe('CSP form-action', () => {
+	it('lets forms post only to the console and to Stripe Checkout and its billing portal', () => {
+		const config = readFileSync(new URL('../../vite.config.ts', import.meta.url), 'utf8');
+		const formAction = /'form-action':\s*\[([^\]]*)\]/.exec(config)?.[1];
+		expect(formAction?.split(',').map((s) => s.trim())).toEqual([
+			"'self'",
+			"'https://checkout.stripe.com'",
+			"'https://billing.stripe.com'"
+		]);
+	});
+});
+
 describe('CSP inline styles', () => {
 	it('no console markup sets an inline style', () => {
-		const src = fileURLToPath(new URL('..', import.meta.url));
-		const markup = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter(
-			(file) => file.endsWith('.svelte') || file === 'app.html'
-		);
 		const inline = markup.filter((file) =>
 			setsInlineStyle(parse(readFileSync(path.join(src, file), 'utf8'), { modern: true }).fragment)
 		);
@@ -41,5 +65,17 @@ describe('CSP inline styles', () => {
 			inline,
 			'The CSP blocks inline styles in the built Worker. Move them to a class in a stylesheet.'
 		).toEqual([]);
+	});
+});
+
+describe('raw HTML', () => {
+	it('renders raw HTML only for the QR code the server draws', () => {
+		const raw = markup.flatMap((file) => {
+			const text = readFileSync(path.join(src, file), 'utf8');
+			return rawHtml(parse(text, { modern: true }).fragment).map(
+				(e) => `${file}: ${text.slice(e.start, e.end)}`
+			);
+		});
+		expect(raw).toEqual(['lib/components/account/TwoStep.svelte: result.qr']);
 	});
 });

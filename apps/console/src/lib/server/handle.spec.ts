@@ -304,6 +304,33 @@ describe('self-serve /start gate', () => {
 	});
 });
 
+it('lets only the open sign-up page load the Turnstile challenge', async () => {
+	const handle = makeHandle(() => ({
+		...readConfig({ CONSOLE_MODE: 'demo' }),
+		mode: 'live',
+		account: { fetch: async () => Response.json({}) },
+		selfServe: { on: true, turnstileSiteKey: 'synthetic-site-key', webdavEndpoint: null }
+	}));
+	const csp = async (path: string) => {
+		const url = new URL(`https://console.example${path}`);
+		const res = await handle({
+			event: {
+				...event(),
+				url,
+				request: new Request(url),
+				getClientAddress: () => '192.0.2.1',
+				route: { id: `/(auth)${path}` }
+			},
+			resolve: async () =>
+				new Response('page', { headers: { 'content-security-policy': "script-src 'self'" } })
+		} as never);
+		return res.headers.get('content-security-policy');
+	};
+	expect(await csp('/signup')).toContain('https://challenges.cloudflare.com');
+	expect(await csp('/sign-in')).toBe("script-src 'self'");
+	expect(await csp('/reset')).toBe("script-src 'self'");
+});
+
 it('sends the /sign-up spelling to the sign-up page with its invite', async () => {
 	const handle = makeHandle(() => ({ ...readConfig({ CONSOLE_MODE: 'demo' }), mode: 'live' }));
 	for (const path of ['/sign-up', '/sign-up/']) {

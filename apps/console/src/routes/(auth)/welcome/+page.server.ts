@@ -24,6 +24,7 @@ export const actions: Actions = {
 		}
 		if (resumeStart(event) || (event.locals.selfServe?.on && chosenPlan(event.cookies)))
 			redirect(303, '/start');
+		// kofra-api's fixture smoke test expects /welcome after workspace creation.
 		redirect(303, event.locals.me?.user.totp ? '/' : '/welcome');
 	}
 };

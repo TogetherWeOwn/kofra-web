@@ -6,8 +6,9 @@ export async function focusFirstInvalid(root: Pick<ParentNode, 'querySelector'> 
 }
 
 /**
- * Buttons are marked aria-disabled, not disabled: Firefox keeps `disabled` through a reload,
- * which would leave the form dead.
+ * A second submit makes the browser drop the first answer and show the second; on the paid path
+ * only the first holds the key's secret or the Stripe redirect. Buttons are marked aria-disabled,
+ * not disabled: Firefox keeps `disabled` through a reload, which would leave the form dead.
  */
 export function submitOnce(form: HTMLFormElement, restore: Window = window) {
 	let sent = false;

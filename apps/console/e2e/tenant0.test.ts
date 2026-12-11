@@ -228,6 +228,24 @@ test('leaving the page during a multipart upload stops it on storage', async ({
 	await expect(main(page).getByRole('rowheader', { name: 'leave.bin' })).toHaveCount(0);
 });
 
+test('a multipart upload whose part fails is stopped on storage', async ({ page, request }) => {
+	await page.goto('/buckets/scratch');
+	await ready(page);
+	const secondPart = (url: URL) =>
+		url.pathname === '/buckets/scratch/upload/part' && url.searchParams.get('n') === '2';
+	await page.route(secondPart, (route) => route.fulfill({ status: 500 }));
+	const failed = page.waitForResponse((res) => secondPart(new URL(res.url())));
+	const open = async () =>
+		((await (await request.get(`${FAKE}/__test/uploads`)).json()) as { open: number }).open;
+	await page.locator('input[type="file"]').setInputFiles({
+		name: 'broken.bin',
+		mimeType: 'application/octet-stream',
+		buffer: Buffer.alloc(48 * 1024 * 1024, 4)
+	});
+	await failed;
+	await expect.poll(open).toBe(0);
+});
+
 test('a bucket with files and an unfinished upload offers no stop form', async ({
 	page,
 	request

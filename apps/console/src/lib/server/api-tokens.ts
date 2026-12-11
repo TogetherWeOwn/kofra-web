@@ -15,12 +15,15 @@ export interface ApiToken {
 	last_used_at: string | null;
 }
 
+/** The API's TokenLifetimeDays: the longest lifetime is 1,000 days, and no token is unlimited. */
+export type TokenLifetimeDays = 30 | 90 | 365 | 1000;
+
 export interface ApiTokenCreate {
 	name: string;
 	scopes: string[];
 	buckets?: string[];
 	allowed_ips?: string[];
-	expires_in_days?: number;
+	expires_in_days: TokenLifetimeDays;
 	agent?: boolean;
 }
 
@@ -182,9 +185,7 @@ export function tokensPort({ locals, cookies, url }: RequestEvent): TokensPort {
 				agent: input.agent ?? false,
 				created_by: creator,
 				created_at: new Date().toISOString(),
-				expires_at: input.expires_in_days
-					? new Date(Date.now() + input.expires_in_days * 86_400_000).toISOString()
-					: null,
+				expires_at: new Date(Date.now() + input.expires_in_days * 86_400_000).toISOString(),
 				last_used_at: null
 			};
 			list.set(prefix + id, created);

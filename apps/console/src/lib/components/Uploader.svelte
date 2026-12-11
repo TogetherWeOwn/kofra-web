@@ -54,6 +54,8 @@
 	}
 
 	async function post(url: string, body: unknown) {
+		// Not cancelled when the page navigates: an upload the server has just started must reach
+		// the page, so it can still be stopped.
 		const res = await fetch(url, {
 			method: 'POST',
 			headers: { 'content-type': 'application/json', accept: 'application/json', ...csrf(url) },
@@ -103,6 +105,7 @@
 
 	let openUpload: Extract<Target, { method: 'MULTIPART' }> | null = null;
 
+	/** keepalive lets this request finish while the page goes away. */
 	function abortUpload(target: Extract<Target, { method: 'MULTIPART' }>) {
 		fetch(target.abort_url, {
 			method: 'POST',
@@ -135,6 +138,7 @@
 			await post(target.complete_url, { token: target.token, parts });
 			openUpload = null;
 		} catch (err) {
+			// Storage never clears an unfinished upload on its own: stop it, so its parts are dropped.
 			if (openUpload) abortUpload(openUpload);
 			openUpload = null;
 			throw err;

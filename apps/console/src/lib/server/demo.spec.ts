@@ -1,5 +1,6 @@
 import { decodeState } from '@kofra/api/demo';
 import { describe, expect, it } from 'vitest';
+import { PUT } from '../../routes/demo-files/[bucket]/[...key]/+server.js';
 import { demoCookieName, demoFilePath, demoSetCookie, openDemo } from './demo.js';
 
 const https = new URL('https://console.example/buckets');
@@ -39,5 +40,32 @@ describe('demo session', () => {
 			/^https:\/\/console\.example\/demo-files\/backups\/server\/db\/a%20b\.sql\.gz\?expires=\d+$/
 		);
 		expect(demoFilePath('b', 'x/y z')).toBe('/demo-files/b/x/y%20z');
+	});
+
+	it('refuses an upload over 25 MB, declared or counted, and keeps no file', async () => {
+		const { demo } = openDemo(https, undefined);
+		const url = new URL('https://console.example/demo-files/backups/big.bin?expires=4102444800');
+		const put = (init: RequestInit) =>
+			PUT({
+				locals: { demo },
+				params: { bucket: 'backups', key: 'big.bin' },
+				url,
+				request: new Request(url, { method: 'PUT', ...init })
+			} as unknown as Parameters<typeof PUT>[0]);
+		await expect(
+			put({ headers: { 'content-length': '25000001' }, body: 'x' })
+		).rejects.toMatchObject({
+			status: 413
+		});
+		const body = new ReadableStream({
+			start(c) {
+				c.enqueue(new Uint8Array(25_000_001));
+				c.close();
+			}
+		});
+		await expect(put({ body, duplex: 'half' } as RequestInit)).rejects.toMatchObject({
+			status: 413
+		});
+		expect(demo.file('backups', 'big.bin')).toBeFalsy();
 	});
 });

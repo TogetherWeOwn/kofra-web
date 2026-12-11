@@ -10,12 +10,14 @@ export const webAnalyticsToken = () =>
 	(env as { KOFRA_WEB_ANALYTICS_TOKEN?: string }).KOFRA_WEB_ANALYTICS_TOKEN;
 export const workerErrors = () => (env as { WORKER_ERRORS?: AnalyticsEngineDataset }).WORKER_ERRORS;
 
-export async function publishedLegalVersion(mode: string): Promise<string | null> {
-	const settings = env as {
+export async function publishedLegalVersion(
+	mode: string,
+	settings = env as {
 		LEGAL_SITE?: Upstream;
 		SIGNUP_LEGAL_READY?: string;
 		LEGAL_EFFECTIVE_DATE?: string;
-	};
+	}
+): Promise<string | null> {
 	if (mode === 'live-fake') return settings.LEGAL_EFFECTIVE_DATE ?? null;
 	const site = settings.LEGAL_SITE;
 	if (!site) return null;

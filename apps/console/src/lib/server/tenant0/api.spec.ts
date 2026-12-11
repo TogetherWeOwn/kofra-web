@@ -6,6 +6,7 @@ import { readTenant0, type Tenant0Config } from '../config.js';
 import { FileError } from '../files.js';
 import { StorageError, createStorageClient } from '../storage/client.js';
 import { tokenKey } from '../tokens.js';
+import { declaredLength } from '../uploads.js';
 import { LOCAL_TOKEN, Tenant0Api } from './api.js';
 import { PART_SIZE, Tenant0Files } from './files.js';
 
@@ -54,11 +55,12 @@ async function code(p: Promise<unknown>): Promise<string> {
 	throw new Error('expected a refusal');
 }
 
-it('logs the status without the storage provider error text', async () => {
+it('keeps the storage provider error text out of the answer and the log', async () => {
 	const requestId = '0123456789abcdef-AMS';
-	const { storage, tenant } = setup(requestId);
+	const { storage, tenant, files } = setup(requestId);
 	const signedUrl = 'https://storage.example.test/object?X-Amz-Signature=synthetic-signature';
 	vi.spyOn(storage, 'listBuckets').mockRejectedValue(new StorageError(500, signedUrl));
+	vi.spyOn(storage, 'list').mockRejectedValue(new StorageError(500, signedUrl));
 	const log = vi.spyOn(console, 'log').mockImplementation(() => {});
 	try {
 		const response = await tenant.fetch('https://api.kofra.app/v1/buckets', {
@@ -66,6 +68,7 @@ it('logs the status without the storage provider error text', async () => {
 		});
 		const problem = await response.json<{ code: string; request_id: string }>();
 		expect(problem.code).toBe('internal_error');
+		expect(JSON.stringify(problem)).not.toContain('synthetic-signature');
 		expect(problem.request_id).toMatch(/^req_t0[0-9a-f]{20}$/);
 		expect(response.headers.get('Kofra-Request-Id')).toBe(problem.request_id);
 		expect(log).toHaveBeenCalledExactlyOnceWith(
@@ -76,8 +79,27 @@ it('logs the status without the storage provider error text', async () => {
 				status: 500
 			})
 		);
+		const shown = await files.list('files', '').catch((e: unknown) => e);
+		expect(shown).toBeInstanceOf(FileError);
+		expect(JSON.stringify([(shown as FileError).message, shown])).not.toContain(
+			'synthetic-signature'
+		);
 	} finally {
 		log.mockRestore();
+	}
+});
+
+it('keeps its secrets out of a storage refusal', async () => {
+	const { storage } = setup();
+	const refusals = await Promise.all([
+		storage.grant(FAKE.ownerKeyId, 'no-such-bucket', 'rw').catch((e: unknown) => e),
+		storage.list('no-such-bucket').catch((e: unknown) => e)
+	]);
+	for (const err of refusals) {
+		expect(err).toBeInstanceOf(StorageError);
+		const shown = JSON.stringify([(err as StorageError).message, err]);
+		expect(shown).not.toContain(FAKE.adminToken);
+		expect(shown).not.toContain(FAKE.consoleSecret);
 	}
 });
 
@@ -292,6 +314,17 @@ describe('tenant0 transport: the contract over the storage service', () => {
 		expect(problems).toEqual([]);
 	});
 
+	it('sends no access key ID that is not one', async () => {
+		const { storage, fake } = setup();
+		await expect(storage.revokeKey(`${FAKE.ownerKeyId}/grants`)).rejects.toMatchObject({
+			code: 'NoSuchAccessKey'
+		});
+		await expect(storage.grant(`${FAKE.ownerKeyId}/x`, 'files', 'rw')).rejects.toMatchObject({
+			code: 'NoSuchAccessKey'
+		});
+		expect(fake.calls).toEqual([]);
+	});
+
 	it('refuses to delete the workspace', async () => {
 		const { api } = setup();
 		expect(await code(api.account.delete({ dry_run: true }))).toBe('role_forbidden');
@@ -370,6 +403,12 @@ describe('tenant0 files', () => {
 		);
 		expect(t.method).toBe('PUT');
 		if (t.method !== 'PUT') return;
+		const unsized = new Request(t.url, {
+			method: 'PUT',
+			body: stream(body),
+			duplex: 'half'
+		} as RequestInit);
+		expect(() => declaredLength(unsized)).toThrow(expect.objectContaining({ status: 411 }));
 		const token = new URL(t.url).searchParams.get('t');
 		const g = await files.uploadGrant('files', token, 'put');
 		expect(await code(files.uploadGrant('scratch', token, 'put'))).toBe('file:403');
@@ -404,10 +443,15 @@ describe('tenant0 files', () => {
 		const one = await files.putPart(g, 1, stream(new Uint8Array(PART_SIZE).fill(7)), PART_SIZE);
 		const two = await files.putPart(g, 2, stream(new Uint8Array(5).fill(9)), 5);
 		expect(await code(files.complete(g, [{ part: 1, etag: one!.etag }]))).toBe('file:400');
-		await files.complete(g, [
+		const both = [
 			{ part: 1, etag: one!.etag },
 			{ part: 2, etag: two!.etag }
-		]);
+		];
+		const objects = fake.buckets.get('files')!.objects;
+		objects.set('big.bin', { body: new Uint8Array(1), type: 't', etag: '"x"', modified: 0 });
+		expect(await code(files.complete(g, both))).toBe('file:409');
+		objects.delete('big.bin');
+		await files.complete(g, both);
 		expect(fake.buckets.get('files')!.objects.get('big.bin')!.body.length).toBe(size);
 	});
 
@@ -536,6 +580,39 @@ describe('tenant0 files', () => {
 		});
 		expect(await code(api.buckets.delete({ bucket: 'left' }))).toBe('bucket_not_empty');
 		expect((await files.openUploads('files')).empty).toBe(false);
+	});
+
+	it('counts an upload with an unreadable start time as just started', async () => {
+		freezeClock();
+		const { fake, tenant, cfg } = setup();
+		const upload = { key: 'old.bin', type: 't', parts: new Map(), initiated: T0 - 14 * 3600_000 };
+		fake.buckets.get('files')!.uploads.set('u1', upload);
+		const garbled = createStorageClient({
+			...cfg.storage,
+			upstream: {
+				async fetch(request) {
+					const res = await fake.fetch(request);
+					if (request.method !== 'GET' || !new URL(request.url).searchParams.has('uploads'))
+						return res;
+					const xml = (await res.text()).replace(/<Initiated>[^<]*</, '<Initiated>garbled<');
+					return new Response(xml, res);
+				}
+			}
+		});
+		const files = new Tenant0Files(tenant, garbled, tokenKey(cfg.storage.secret));
+		expect(await files.openUploads('files')).toMatchObject({ stale: 0, recent: 1 });
+	});
+
+	it('stops no unfinished upload in a bucket it can only read', async () => {
+		freezeClock();
+		const { files, fake } = setup();
+		await files.connect('nntune', 'read');
+		const upload = { key: 'old.bin', type: 't', parts: new Map(), initiated: T0 - 14 * 3600_000 };
+		fake.buckets.get('nntune')!.uploads.set('u1', upload);
+		const shown = await files.openUploads('nntune');
+		expect(shown.stale).toBe(1);
+		expect(await code(files.stopOpenUploads('nntune', shown.token))).toBe('file:403');
+		expect(fake.buckets.get('nntune')!.uploads.size).toBe(1);
 	});
 
 	it('confirms and deletes 25 files with long paths', async () => {

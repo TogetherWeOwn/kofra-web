@@ -1,3 +1,6 @@
+// Keys are never printed: they stay in this run's owner-only, git-ignored state folder, removed
+// when the run stops. A remote run needs KOFRA_E2E_REMOTE_ACK naming a staging database whose
+// test mail goes to its outbox; a local run never writes to a deployed database.
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -35,6 +38,8 @@ const cleanup = () => {
 	rmSync(LIVE_STATE, { recursive: true, force: true });
 };
 let child: ReturnType<typeof spawn> | undefined = undefined;
+// Every way out removes the keys. Only SIGKILL cannot be caught, so the next run removes
+// the folder first.
 process.on('exit', cleanup);
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT'] as const)
 	process.on(signal, () => {

@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import type { RequestEvent } from '@sveltejs/kit';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FAKE } from '../../../e2e/fake-storage.js';
 import { createAccessVerifier } from './access.js';
 import { readConfig, readTenant0, type Tenant0Config } from './config.js';
@@ -24,7 +25,13 @@ const binding = { fetch: async () => new Response('binding') };
 
 describe('tenant0 configuration fails closed', () => {
 	it('needs every setting, and exactly one way to reach storage', () => {
-		const ok = readConfig({ ...ENV, STORAGE: binding });
+		const ok = readConfig({
+			...ENV,
+			STORAGE: binding,
+			BILLING: 'test',
+			STRIPE_SECRET_KEY: 'sk_test_a1B2c3D4e5F6g7H8',
+			STRIPE_PRICE_ID: 'price_1'
+		});
 		expect(ok.mode).toBe('tenant0');
 		expect(ok.tenant0?.protectedBuckets).toEqual(['files']);
 		expect(ok.billing.enabled).toBe(false);
@@ -72,6 +79,12 @@ describe('tenant0 configuration fails closed', () => {
 			PROTECTED_BUCKETS: 'nntune, photos'
 		}) as Tenant0Config;
 		expect(t.protectedBuckets).toEqual(['files', 'nntune', 'photos']);
+	});
+
+	it('has no workers.dev or preview address next to its own host', () => {
+		const wrangler = readFileSync(new URL('../../../wrangler.jsonc', import.meta.url), 'utf8');
+		expect(wrangler).toMatch(/"workers_dev":\s*false/);
+		expect(wrangler).toMatch(/"preview_urls":\s*false/);
 	});
 });
 
@@ -135,6 +148,7 @@ describe('the gate', async () => {
 		expect(sameOrigin(post('https://console.example'), url)).toBe(true);
 		expect(sameOrigin(post('https://evil.example'), url)).toBe(false);
 		expect(sameOrigin(post(), url)).toBe(false);
+		expect(sameOrigin(new Request(url, { method: 'PUT' }), url)).toBe(false);
 		expect(sameOrigin(new Request(url), url)).toBe(true);
 	});
 
@@ -178,6 +192,57 @@ describe('the gate', async () => {
 			503
 		);
 	});
+
+	const url = new URL('https://console.example/buckets');
+	const event = (token: string) =>
+		({
+			url,
+			request: new Request(url, { headers: { 'cf-access-jwt-assertion': token } }),
+			cookies: { get: () => undefined },
+			locals: { requestId: 'req-1' }
+		}) as unknown as RequestEvent;
+
+	it('logs a refusal by its reason only, never the token or its email', async () => {
+		const handle = makeHandle(() => readConfig({ ...ENV, STORAGE: binding }), {
+			verifier: () => verify,
+			now: () => NOW
+		});
+		const token = await issuer.token({ email: 'other@example.com' });
+		const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+		try {
+			const res = await handle({ event: event(token), resolve: async () => new Response('page') });
+			expect(res.status).toBe(403);
+			expect(log).toHaveBeenCalledExactlyOnceWith(
+				JSON.stringify({ event: 'access-denied', requestId: 'req-1', reason: 'email' })
+			);
+		} finally {
+			log.mockRestore();
+		}
+	});
+
+	it('sends a write to storage once: the tenant0 client never retries', async () => {
+		const calls: string[] = [];
+		const busy = {
+			fetch: async (request: Request) => {
+				calls.push(`${request.method} ${new URL(request.url).pathname}`);
+				return new Response('busy', { status: 503 });
+			}
+		};
+		const handle = makeHandle(() => readConfig({ ...ENV, STORAGE: busy }), {
+			verifier: () => verify,
+			now: () => NOW
+		});
+		await handle({
+			event: event(await issuer.token()),
+			resolve: async (e) => {
+				await expect(
+					e.locals.api.buckets.create({ body: { name: 'new-bucket' } })
+				).rejects.toMatchObject({ status: 503 });
+				return new Response('page');
+			}
+		});
+		expect(calls).toEqual(['POST /_admin/buckets']);
+	});
 });
 
 describe('signed console tokens', () => {
@@ -203,6 +268,7 @@ describe('signed console tokens', () => {
 });
 
 describe('SigV4', () => {
+	// The worked examples of the AWS S3 documentation.
 	const creds = {
 		accessKeyId: 'AKIAIOSFODNN7EXAMPLE',
 		secretAccessKey: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',

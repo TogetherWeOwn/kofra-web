@@ -86,6 +86,7 @@ function keyPath(id: string): string {
 	return id;
 }
 
+/** FixedLengthStream makes fetch send Content-Length rather than a chunked body. */
 function sized(body: ReadableStream<Uint8Array>, length: number): ReadableStream<Uint8Array> {
 	const Fixed = (globalThis as { FixedLengthStream?: new (n: number) => TransformStream })
 		.FixedLengthStream;
@@ -124,6 +125,7 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 
 	function fetchWithTimeout(request: Request): Promise<Response> {
 		const { upstream } = cfg;
+		// An AbortSignal cannot cross RPC: deployed bindings make it after the call.
 		if (upstream.fetchWithTimeout) return upstream.fetchWithTimeout(request, CALL_TIMEOUT_MS);
 		return upstream.fetch(new Request(request, { signal: AbortSignal.timeout(CALL_TIMEOUT_MS) }));
 	}
