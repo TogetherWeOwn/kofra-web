@@ -7,7 +7,7 @@ import fixture from '../../e2e/legal-config.json';
 import { readLegalConfig } from '../../../../packages/billing-policy/legal-config';
 import { PAGES, legalPages, pageFor, twinDocument, twinPath } from './registry';
 import { checkJsonLd } from './schema-check';
-import { PRICES_FINAL, SITE } from './site';
+import { SITE } from './site';
 
 const pages = [...PAGES, ...legalPages(readLegalConfig(fixture))];
 
@@ -67,7 +67,6 @@ describe('structured data', () => {
 	}
 
 	it('withholds price offers and seller details while the catalog is pending', () => {
-		expect(PRICES_FINAL).toBe(false);
 		for (const path of ['/pricing', '/calculator']) {
 			const graph = JSON.stringify(graphFor(pageFor(path)!));
 			expect(graph).not.toMatch(/"Product"|"Offer"|"price"/);

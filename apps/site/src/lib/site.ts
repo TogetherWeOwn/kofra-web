@@ -12,8 +12,6 @@ export const ORGANISATION_FACTS: { legalName?: string; email?: string; address?:
 
 export const pageTitle = (name: string) => `${name} | ${SITE.name}`;
 
-export const PRICES_FINAL = false;
-
 export const SIGNUP_OPEN: boolean = __KOFRA_SIGNUP_OPEN__;
 
 export const STATUS_LIVE: boolean = __KOFRA_STATUS_LIVE__;

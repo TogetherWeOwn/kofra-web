@@ -8,8 +8,7 @@ The site prerenders most marketing pages; the status, legal and pricing pages re
 `apps/site/src/lib/registry.ts` lists every page once. The Markdown twins, `llms.txt`, JSON-LD and the
 sitemap are generated from it and the same content modules the pages render, so nothing can drift.
 
-Product and Offer JSON-LD (`/pricing`) is published only once `PRICES_FINAL` in `src/lib/site.ts` is true;
-example prices never become structured data.
+Product and Offer JSON-LD is not published; example prices never become structured data.
 
 ## Launch switches
 

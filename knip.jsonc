@@ -24,7 +24,7 @@
 			],
 			"ignoreDependencies": ["cloudflare", "@fontsource/ibm-plex-mono", "@lhci/cli"],
 			"ignoreIssues": {
-				"src/lib/{negotiate,site,waitlist-purge}.{js,ts}": ["exports"],
+				"src/lib/{negotiate,waitlist-purge}.js": ["exports"],
 				"src/lib/server/{plans,proof,waitlist}.ts": ["exports"]
 			}
 		},
