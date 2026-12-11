@@ -22,6 +22,9 @@ function jobs(text) {
 }
 
 const header = (block) => block.split(/^ {4}steps:\n/m)[0];
+const field = (block, key) =>
+  new RegExp(`^ {4}${key}:(.*\\n(?: {6,}.*\\n)*)`, "m").exec(header(block))?.[1] ?? "";
+const needs = (block) => field(block, "needs").match(/[\w-]+/g) ?? [];
 const steps = (block) => block.split(/^ {6}- /m).slice(1);
 const canWrite = (block) =>
   /contents: write|write-all|create-github-app-token|packages: write/.test(block);
@@ -74,6 +77,26 @@ for (const { file, text } of workflows) {
     });
   }
 }
+
+// A job with no status function in its if: gets an implicit success(), which is false when a
+// job it needs was skipped, so it skips too and the required Check reads a skip.
+function skipsWithItsNeeds(text) {
+  const found = jobs(text);
+  const canSkip = (name) =>
+    name in found && (field(found[name], "if") !== "" || needs(found[name]).some(canSkip));
+  return Object.entries(found).flatMap(([name, block]) => {
+    if (/\b(?:always|cancelled|success|failure)\(\)/.test(field(block, "if"))) return [];
+    const skippable = needs(block).filter(canSkip);
+    if (skippable.length === 0) return [];
+    return [
+      `${name} skips whenever ${skippable.join(" or ")} skips. Add !cancelled() to its if: and check needs.${skippable[0]}.result.`,
+    ];
+  });
+}
+
+test("ci.yml: no required job skips just because a job it needs was skipped", () => {
+  assert.deepEqual(skipsWithItsNeeds(workflows.find((w) => w.file === "ci.yml").text), []);
+});
 
 test("every job that checks out code does not keep the token unless it pushes", () => {
   for (const { file, text } of workflows) {
