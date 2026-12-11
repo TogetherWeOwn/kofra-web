@@ -2,7 +2,7 @@
 import * as NodeFSP from 'node:fs/promises';
 import * as NodePath from 'node:path';
 
-const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
+export const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
 
 export async function cliTestFiles(argv = process.argv, cwd = process.cwd()) {
 	const vitest = argv.findIndex((arg) => /[\\/]vitest(\.mjs)?$/.test(arg));
