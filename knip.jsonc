@@ -13,10 +13,7 @@
 			"project": ["src/**/*.{js,ts,svelte}!", "!src/lib/csp.ts!", "!src/lib/server/testing/**!"],
 			// `cloudflare:workers` is a Workers runtime module, not an npm package. The font
 			// files load from CSS url()s; icons.spec.ts resolves icon sources by path.
-			"ignoreDependencies": ["cloudflare", "@fontsource/ibm-plex-mono", "@lucide/svelte"],
-			"ignoreIssues": {
-				"src/lib/server/self-serve.ts": ["exports"]
-			}
+			"ignoreDependencies": ["cloudflare", "@fontsource/ibm-plex-mono", "@lucide/svelte"]
 		},
 		"apps/site": {
 			"entry": ["scripts/*.mjs", "e2e/**/*.ts", "src/params.ts"],

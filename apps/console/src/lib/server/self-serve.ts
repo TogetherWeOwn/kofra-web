@@ -60,9 +60,6 @@ export const setPlan = (cookies: Cookies, plan: string) =>
 
 export const chosenPlan = (cookies: Cookies) => planId(cookies.get(PLAN_COOKIE));
 
-export const isFixtureAddress = (email: string) =>
-	/^[^@\s]+@fixtures\.kofra\.invalid$/i.test(email.trim());
-
 export const defaultWorkspaceName = (name: string) =>
 	`${name.trim().split(/\s+/)[0] || 'My'}'s workspace`;
 
