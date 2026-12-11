@@ -181,17 +181,14 @@ describe('loadPriceList', () => {
 	});
 
 	it('keeps the original fetch time when the shared copy fills an isolate', async () => {
-		const { cache, edge } = edgeCache();
+		const { edge } = edgeCache();
 		await loadPriceList(service(list), { now: 0, edge });
 		resetPriceCache();
 		const s = service(list);
 		expect(await loadPriceList(s, { now: 200_000, edge })).toEqual(list);
 		expect(s.fetch).not.toHaveBeenCalled();
-		const matches = cache.match.mock.calls.length;
 		await loadPriceList(s, { now: 301_000, edge });
-		expect(cache.match.mock.calls.filter(([k]) => k === edge.key).length).toBeGreaterThan(
-			cache.match.mock.calls.slice(0, matches).filter(([k]) => k === edge.key).length
-		);
+		expect(s.fetch).toHaveBeenCalledOnce();
 	});
 
 	it('checks the API when a late write outlives the shared off marker', async () => {
