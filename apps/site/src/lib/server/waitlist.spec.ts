@@ -1,14 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { purgeScheduled } from '../waitlist-purge.js';
+import {
+	PENDING_RETENTION_S,
+	SUPPRESSION_S,
+	TOKEN_TTL_S,
+	purgeScheduled
+} from '../waitlist-purge.js';
 import { sellerLegalName } from '../../../../../packages/billing-policy/seller.js';
 import {
 	MAX_SENDS,
-	PENDING_RETENTION_S,
 	RESEND_AFTER_S,
-	SUPPRESSION_S,
-	TOKEN_TTL_S,
 	clientKey,
 	confirm,
 	confirmationEmail,

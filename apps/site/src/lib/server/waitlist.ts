@@ -1,9 +1,4 @@
-import {
-	PENDING_RETENTION_S,
-	SUPPRESSION_S,
-	TOKEN_TTL_S,
-	purgeExpired
-} from '#lib/waitlist-purge.js';
+import { PENDING_RETENTION_S, TOKEN_TTL_S, purgeExpired } from '#lib/waitlist-purge.js';
 import {
 	operator,
 	sellerLegalName,
@@ -11,7 +6,6 @@ import {
 } from '../../../../../packages/billing-policy/seller.js';
 import { hasSellerPlaceholder } from '../../../../../packages/billing-policy/seller-validation.mjs';
 
-export { PENDING_RETENTION_S, SUPPRESSION_S, TOKEN_TTL_S };
 export const RESEND_AFTER_S = 60 * 60;
 export const MAX_SENDS = 3;
 export const DEFAULT_DAILY_SEND_CAP = 50;
