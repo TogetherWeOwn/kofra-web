@@ -142,8 +142,9 @@ test('leaving the bucket page while an upload is starting sends no file', async 
 	page.on('request', (r) => {
 		if (r.method() === 'PUT') puts.push(r.url());
 	});
+	const navigated = Promise.withResolvers<void>();
 	await page.route('**/buckets/projects/upload', async (route) => {
-		await new Promise((r) => setTimeout(r, 1500));
+		await navigated.promise;
 		await route.continue();
 	});
 	await page.locator('input[type="file"]').setInputFiles({
@@ -156,6 +157,7 @@ test('leaving the bucket page while an upload is starting sends no file', async 
 		.getByRole('link', { name: 'Usage' })
 		.click();
 	await expect(page).toHaveURL(/\/usage$/);
+	navigated.resolve();
 	await page.waitForTimeout(2500);
 	expect(puts).toEqual([]);
 	await page.goto('/buckets/projects');

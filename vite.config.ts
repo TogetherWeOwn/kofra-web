@@ -153,15 +153,6 @@ export default defineConfig({
 			'kofra/no-wall-clock-in-tests': 'error',
 			'kofra/require-suppression-reason': 'error'
 		},
-		overrides: [
-			{
-				files: ['apps/**', 'packages/**', 'scripts/*.mjs'],
-				rules: {
-					'kofra/no-polling-loop-in-tests': 'warn',
-					'kofra/no-real-time-wait-in-tests': 'warn'
-				}
-			}
-		],
 		options: {
 			reportUnusedDisableDirectives: 'error',
 			typeAware: false,

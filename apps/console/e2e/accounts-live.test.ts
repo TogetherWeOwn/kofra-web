@@ -77,15 +77,20 @@ function invite(email: string, confirms = true): string {
 }
 
 async function mailed(email: string): Promise<string> {
-	for (let i = 0; i < 30; i++) {
-		const rows = sql(
-			`SELECT text_body FROM account_mail_outbox WHERE to_addr = '${email.toLowerCase()}' ORDER BY id DESC LIMIT 1`
-		);
-		const m = /token=([A-Za-z0-9_-]{43})/.exec(String(rows[0]?.text_body ?? ''));
-		if (m) return encodeURIComponent(m[1]!);
-		await new Promise((r) => setTimeout(r, 300));
-	}
-	throw new Error('no mail');
+	let token = '';
+	await expect
+		.poll(
+			() => {
+				const rows = sql(
+					`SELECT text_body FROM account_mail_outbox WHERE to_addr = '${email.toLowerCase()}' ORDER BY id DESC LIMIT 1`
+				);
+				token = /token=([A-Za-z0-9_-]{43})/.exec(String(rows[0]?.text_body ?? ''))?.[1] ?? '';
+				return token;
+			},
+			{ message: `no mail to ${email}` }
+		)
+		.not.toBe('');
+	return encodeURIComponent(token);
 }
 
 function totp(secret: string, step: number): string {

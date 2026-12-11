@@ -227,16 +227,24 @@ describe('loadPriceList', () => {
 			store.set(key, response);
 		});
 		const waitUntil = vi.fn();
-		const loading = loadPriceList(service(list), { now: 0, edge, waitUntil, coldWaitMs: 10_000 });
+		const result = vi.fn();
+		vi.useFakeTimers();
+		const loading = loadPriceList(service(list), {
+			now: 0,
+			edge,
+			waitUntil,
+			coldWaitMs: 10_000
+		}).then(result);
 		await started.promise;
 		try {
-			const pending = new Promise((resolve) => setImmediate(() => resolve('pending')));
-			expect(await Promise.race([loading, pending])).toEqual(list);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(result).toHaveBeenCalledExactlyOnceWith(list);
 			expect(store.has(edge.key)).toBe(false);
 			expect(waitUntil).toHaveBeenCalledOnce();
 		} finally {
 			write.resolve();
 			await loading;
+			vi.useRealTimers();
 		}
 		await waitUntil.mock.calls[0]![0];
 		expect(store.has(edge.key)).toBe(true);
