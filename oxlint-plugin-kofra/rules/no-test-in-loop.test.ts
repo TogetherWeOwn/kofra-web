@@ -29,6 +29,17 @@ describe('kofra/no-test-in-loop', () => {
     `
 	);
 
+	rule.valid(
+		'ignores Playwright files, which have no test.each',
+		`
+      import { test } from "@playwright/test";
+
+      for (const path of ["/", "/pricing"]) {
+        test(\`renders \${path}\`, async ({ page }) => {});
+      }
+    `
+	);
+
 	rule.invalid(
 		'reports it inside a for...of loop',
 		`
