@@ -68,6 +68,25 @@ const isStringLiteral = (node: unknown) =>
 		(expression) => expression.type === 'Literal' && typeof expression.value === 'string'
 	);
 
+const isLiteralTrue = (node: unknown) =>
+	Option.exists(
+		unwrapExpression(node),
+		(expression) => expression.type === 'Literal' && expression.value === true
+	);
+
+// Playwright's `test.skip(condition, reason)` is a run-time gate, the same as `skipIf`.
+const isReasonedConditionalSkip = (node: ESTree.Node) => {
+	const call = node.parent;
+	if (call?.type !== 'CallExpression' || call.callee !== node) return false;
+	const [condition, reason] = call.arguments;
+	return (
+		condition !== undefined &&
+		!isStringLiteral(condition) &&
+		!isLiteralTrue(condition) &&
+		isStringLiteral(reason)
+	);
+};
+
 const enclosingStatement = (node: ESTree.Node): ESTree.Node => {
 	let current: ESTree.Node = node;
 	while (current.parent && !/(?:Statement|Declaration)$/u.test(current.type)) {
@@ -149,6 +168,7 @@ export default defineRule({
 				}
 				if (node.computed && !isStringLiteral(node.property)) return;
 				if (!isTestChain(node.object)) return;
+				if (isReasonedConditionalSkip(node)) return;
 				reportUnlessQuarantined(node);
 			}
 		};

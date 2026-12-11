@@ -136,6 +136,28 @@ describe(RULE, () => {
     `,
 		assertSkipMessage
 	);
+
+	rule.valid(
+		"allows Playwright's conditional skip with a reason, a run-time gate like skipIf",
+		`
+      import { test } from "@playwright/test";
+      const remote = process.env.REMOTE;
+      test("signs in", async () => {
+        test.skip(!!remote, "Passkeys are bound to the deployed host.");
+      });
+    `
+	);
+
+	rule.invalid(
+		'flags a Playwright skip whose condition is always true',
+		`
+      import { test } from "@playwright/test";
+      test("signs in", async () => {
+        test.skip(true, "not now");
+      });
+    `,
+		assertSkipMessage
+	);
 });
 
 createOxlintRuleHarness(RULE, { filename: 'Provider.live.test.ts' }).valid(

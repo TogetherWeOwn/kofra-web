@@ -159,7 +159,6 @@ export default defineConfig({
 				rules: {
 					'kofra/no-polling-loop-in-tests': 'warn',
 					'kofra/no-real-time-wait-in-tests': 'warn',
-					'kofra/no-test-timeout-or-unreasoned-skip': 'warn',
 					'kofra/no-wall-clock-in-tests': 'warn'
 				}
 			}
