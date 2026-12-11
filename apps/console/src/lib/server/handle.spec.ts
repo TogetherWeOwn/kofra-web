@@ -194,6 +194,22 @@ describe('live-fake stage gating', () => {
 	it('serves the fake mail endpoint only in live-fake, and only for GET', async () => {
 		const res = await run('/__fake/last-token?email=x', { method: 'POST' });
 		expect(res.status).toBe(404);
+		const account = vi.fn(async () => Response.json({ token: 'leaked' }));
+		const live = makeHandle(() =>
+			readConfig({
+				CONSOLE_DATA: 'live',
+				ASSERTION_KEY: '0a'.repeat(32),
+				ACCOUNT: { fetch: account },
+				API: { fetch: account }
+			})
+		);
+		const url = new URL('https://console.example/__fake/last-token?email=x');
+		const get = await live({
+			event: { ...event(), url, request: new Request(url), route: { id: null } },
+			resolve: async () => new Response('page')
+		} as never);
+		expect(get.status).toBe(404);
+		expect(account).not.toHaveBeenCalled();
 	});
 });
 
