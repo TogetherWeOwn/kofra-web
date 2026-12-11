@@ -183,8 +183,7 @@ test('password reset works with standard form submissions', async ({
 	await context.close();
 });
 
-test('registers a passkey and uses it to sign in', async ({ page, browserName }) => {
-	test.skip(browserName !== 'chromium', 'The virtual authenticator uses Chromium CDP.');
+test('registers a passkey and uses it to sign in', async ({ page }) => {
 	const cdp = await page.context().newCDPSession(page);
 	await cdp.send('WebAuthn.enable');
 	await cdp.send('WebAuthn.addVirtualAuthenticator', {
@@ -233,11 +232,7 @@ test('registers a passkey and uses it to sign in', async ({ page, browserName })
 	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
 });
 
-test('removing the only passkey hides the revealed recovery codes', async ({
-	page,
-	browserName
-}) => {
-	test.skip(browserName !== 'chromium', 'The virtual authenticator uses Chromium CDP.');
+test('removing the only passkey hides the revealed recovery codes', async ({ page }) => {
 	const cdp = await page.context().newCDPSession(page);
 	await cdp.send('WebAuthn.enable');
 	await cdp.send('WebAuthn.addVirtualAuthenticator', {
@@ -264,11 +259,7 @@ test('removing the only passkey hides the revealed recovery codes', async ({
 	await expect(page.locator('pre.code-block')).toHaveCount(0);
 });
 
-test('a passkey-only account completes the second step with a recovery code', async ({
-	page,
-	browserName
-}) => {
-	test.skip(browserName !== 'chromium', 'The virtual authenticator uses Chromium CDP.');
+test('a passkey-only account completes the second step with a recovery code', async ({ page }) => {
 	const cdp = await page.context().newCDPSession(page);
 	await cdp.send('WebAuthn.enable');
 	await cdp.send('WebAuthn.addVirtualAuthenticator', {

@@ -319,10 +319,8 @@ test('password reset through the mailed link', async ({ browser, baseURL, page: 
 });
 
 test('a passkey is registered and signs in, checked by the real WebAuthn verifier', async ({
-	page,
-	browserName
+	page
 }) => {
-	test.skip(browserName !== 'chromium', 'The virtual authenticator uses Chromium CDP.');
 	test.skip(!!REMOTE_D1, 'Passkeys are bound to the deployed console host.');
 	const cdp = await page.context().newCDPSession(page);
 	await cdp.send('WebAuthn.enable');
