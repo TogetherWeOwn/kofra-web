@@ -3,8 +3,17 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parse } from 'svelte/compiler';
 import { describe, expect, it } from 'vitest';
 import { ANNOUNCER_STYLE_HASH } from './csp.js';
+
+const setsInlineStyle = (node: unknown): boolean => {
+	if (Array.isArray(node)) return node.some(setsInlineStyle);
+	if (typeof node !== 'object' || node === null) return false;
+	const { type, name } = node as { type?: unknown; name?: unknown };
+	if (type === 'StyleDirective' || (type === 'Attribute' && name === 'style')) return true;
+	return Object.entries(node).some(([key, value]) => key !== 'metadata' && setsInlineStyle(value));
+};
 
 describe('CSP style hash', () => {
 	it('matches the route announcer style of the installed framework', () => {
@@ -26,9 +35,7 @@ describe('CSP inline styles', () => {
 			(file) => file.endsWith('.svelte') || file === 'app.html'
 		);
 		const inline = markup.filter((file) =>
-			readFileSync(path.join(src, file), 'utf8')
-				.split(/<script\b[\s\S]*?<\/script>|<style\b[\s\S]*?<\/style>/)
-				.some((outside) => /\sstyle(?:\s*=|:[\w-])/.test(outside))
+			setsInlineStyle(parse(readFileSync(path.join(src, file), 'utf8'), { modern: true }).fragment)
 		);
 		expect(
 			inline,
