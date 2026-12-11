@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { PAGES as E2E_PAGES } from '../../e2e/pages';
+import { PAGES as E2E_PAGES, WAITLIST_RESULT_PAGES } from '../../e2e/pages';
 import { llmsFullTxt, llmsTxt, robotsTxt, sitemapXml } from './discovery';
 import { readFileSync } from 'node:fs';
-import { graphFor } from './jsonld';
+import { graphFor, serialise } from './jsonld';
 import fixture from '../../e2e/legal-config.json';
 import { readLegalConfig } from '../../../../packages/billing-policy/legal-config';
 import { twinFor } from './negotiate';
@@ -30,6 +30,18 @@ describe('page registry', () => {
 		expect(pageFor('/docs/')?.path).toBe('/docs');
 		expect(pageFor('/')?.path).toBe('/');
 		expect(pageFor('/nope')).toBeUndefined();
+	});
+
+	it('lists every page route for the e2e and axe checks', () => {
+		const checked = [...E2E_PAGES, ...WAITLIST_RESULT_PAGES];
+		const routes = Object.keys(import.meta.glob('/src/routes/**/+page.svelte')).map(
+			(f) => f.slice('/src/routes'.length, -'/+page.svelte'.length) || '/'
+		);
+		const unchecked = routes.filter((route) => {
+			const pattern = new RegExp(`^${route.replace(/\[[^\]]+\]/g, '[^/]+')}$`);
+			return !checked.some((path) => pattern.test(path));
+		});
+		expect(unchecked.toSorted()).toEqual(['/early-access/confirm', '/status']);
 	});
 });
 
@@ -89,6 +101,16 @@ describe('structured data', () => {
 		expect(bad({ '@type': 'Organization', name: '[COMPANY LEGAL NAME]', url: 'u' })).toContain(
 			'contains a [PLACEHOLDER] marker'
 		);
+		expect(bad({ '@type': 'Organization', name: 'K', url: 'u', legalName: 'TBD' })).toContain(
+			'contains a [PLACEHOLDER] marker'
+		);
+	});
+
+	it('escapes "<" so page text cannot close the JSON-LD script element', () => {
+		const graph = { name: '</script><script>alert(1)</script>' };
+		const json = serialise(graph);
+		expect(json).not.toContain('<');
+		expect(JSON.parse(json)).toEqual(graph);
 	});
 });
 

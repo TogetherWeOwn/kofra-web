@@ -1,7 +1,11 @@
+import { hasSellerPlaceholder } from '../../../../packages/billing-policy/seller-validation.mjs';
+
 type Spec = { required: string[]; allowed: string[] };
 
 const THING = ['name', 'url', 'description', '@id'];
 
+// Allowed properties per type are those schema.org defines for it, inherited domains included,
+// as checked against schemaorg-current-https.jsonld on 2026-11-19.
 export const TYPES: Record<string, Spec> = {
 	Organization: {
 		required: ['name', 'url'],
@@ -90,7 +94,8 @@ export function checkJsonLd(doc: unknown): string[] {
 	for (const [id, where] of refs) {
 		if (!ids.has(id)) problems.push(`${where}: reference to undefined node ${id}`);
 	}
-	if (/\[[A-Z][A-Z ]+\]/.test(JSON.stringify(doc)))
+	const text = JSON.stringify(doc);
+	if (/\[[A-Z][A-Z ]+\]/.test(text) || hasSellerPlaceholder(text))
 		problems.push('contains a [PLACEHOLDER] marker');
 	return problems;
 }

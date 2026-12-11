@@ -55,6 +55,7 @@ export function sitemapXml(pages: PageEntry[] = PAGES): string {
 
 const SECTIONS: LlmsSection[] = ['Docs', 'Product', 'Optional'];
 
+/** llms.txt in the llmstxt.org format: title, summary, details, then sections of links. */
 export function llmsTxt(pages: PageEntry[] = PAGES): string {
 	const sections = SECTIONS.map((section) => {
 		const links = pages

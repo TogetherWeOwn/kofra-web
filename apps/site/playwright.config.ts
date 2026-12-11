@@ -7,6 +7,8 @@ export default defineConfig({
 	forbidOnly: !!process.env.CI,
 	retries: 0,
 	use: { baseURL: 'http://127.0.0.1:4173' },
+	// The built Worker under wrangler dev, which applies _headers to static assets as
+	// production does.
 	webServer: {
 		command: prebuilt
 			? 'node scripts/preview-legal.mjs'

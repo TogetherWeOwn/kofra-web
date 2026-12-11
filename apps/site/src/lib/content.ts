@@ -46,6 +46,7 @@ export const PROFILE = {
 	maxObjectFixedAwsCliPartsGiB: (MULTIPART_LIMITS.maxParts * AWS_CLI_DEFAULT_PART_MIB * MiB) / GiB,
 	maxObjectFixedRclonePartsGiB:
 		Math.floor((10 * MULTIPART_LIMITS.maxParts * RCLONE_DEFAULT_PART_MIB * MiB) / GiB) / 10,
+	/** WebDAV clients send each file as one PUT, so the request cap is the file cap. */
 	webdavMaxUploadMiB: 99
 } as const;
 

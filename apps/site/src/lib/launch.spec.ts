@@ -50,6 +50,13 @@ describe('launch switches, default build', () => {
 	it('says early access in the footer', () => {
 		expect(STATUS_NOTE).toBe('Kofra is in early access.');
 	});
+
+	it('says WebDAV is not open yet before the WebDAV guide begins', () => {
+		const md = PAGES.find((p) => p.path === '/docs/webdav')!.markdown();
+		const notice = md.indexOf('WebDAV is not open yet');
+		expect(notice).toBeGreaterThan(-1);
+		expect(notice).toBeLessThan(md.indexOf('## Connection settings'));
+	});
 });
 
 describe('documented client profile', () => {

@@ -103,6 +103,8 @@ if (!config.assets?.directory)
 config.main = 'entry.js';
 if (!config.triggers?.crons?.length)
 	throw new Error('postbuild: no cron trigger in the built config (wrangler.jsonc "triggers")');
+// Cloudflare serves a matching static asset without running the Worker unless
+// run_worker_first is set; the www redirect must reach asset URLs too.
 config.assets = { ...config.assets, run_worker_first: true };
 writeFileSync(configFile, JSON.stringify(config, null, 2));
 

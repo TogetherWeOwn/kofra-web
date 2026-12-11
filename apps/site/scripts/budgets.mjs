@@ -4,6 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { TURNSTILE_ORIGIN, WAITLIST_FORM_PAGES } from '../src/lib/turnstile-csp.js';
 
+// Raise a budget only with a reason in the PR; fix a regression rather than absorb it.
 export const BUDGET = { js: 4 * 1024, css: 12 * 1024 };
 
 const TURNSTILE_HOST = new URL(TURNSTILE_ORIGIN).host;

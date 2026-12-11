@@ -72,6 +72,21 @@ for (const path of [...PAGES, ...WAITLIST_RESULT_PAGES]) {
 	}
 }
 
+for (const colorScheme of THEMES) {
+	test(`${colorScheme}: keyboard focus shows a 2 px ring, and reduced motion stops transitions`, async ({
+		page
+	}) => {
+		await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+		await page.goto('/');
+		await page.keyboard.press('Tab');
+		const focused = page.locator(':focus');
+		await expect(focused).toHaveCSS('outline-style', 'solid');
+		await expect(focused).toHaveCSS('outline-width', '2px');
+		await expect(focused).toHaveCSS('outline-offset', '2px');
+		await expect(page.getByRole('link').first()).toHaveCSS('transition-duration', '0s');
+	});
+}
+
 test('the theme toggle switches, persists across pages and is announced as pressed', async ({
 	browser
 }) => {

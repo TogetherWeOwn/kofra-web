@@ -4,6 +4,7 @@
 	import { TOOL_EXAMPLES } from '#lib/content.js';
 </script>
 
+<!-- Exclusive accordion through <details name>; browsers without it allow several open. -->
 <div class="tools">
 	{#each TOOL_EXAMPLES as tool, i (tool.id)}
 		<details name="tool-example" open={i === 0}>

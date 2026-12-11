@@ -1,3 +1,6 @@
+// Plain JavaScript, no imports: scripts/postbuild.mjs copies this file next to the Worker
+// entry, and wrangler uploads the adapter output without bundling it (no_bundle).
+
 /**
  * @param {string | null} accept
  * @returns {Map<string, number>}

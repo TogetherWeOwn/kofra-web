@@ -188,6 +188,8 @@ async function refresh(service: PlansService, o: LoadOptions, now: number): Prom
 			cached = null;
 			if (o.edge) {
 				await o.edge.cache.delete(o.edge.key).catch(() => false);
+				// The Cache API is per data centre: this marker reaches only the other isolates here,
+				// which may still hold a list.
 				await o.edge.cache
 					.put(
 						offKey(o.edge.key),

@@ -1,4 +1,5 @@
 // @ts-check
+// Also served as a standalone browser module. Keep runtime dependencies out of this file.
 
 export const SOURCE_REMOTE = 'migration-source';
 export const KOFRA_REMOTE = 'kofra-migration';

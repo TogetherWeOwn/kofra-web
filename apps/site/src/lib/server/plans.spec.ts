@@ -115,6 +115,12 @@ describe('loadPriceList', () => {
 		expect(off.fetch).toHaveBeenCalledOnce();
 	});
 
+	it('keeps no list after a 404 for a later failed refresh to fall back on', async () => {
+		await loadPriceList(service(list), { now: 0 });
+		expect(await loadPriceList(service(list, { status: 404 }), { now: 301_000 })).toBeNull();
+		expect(await loadPriceList(service(list, { status: 503 }), { now: 301_001 })).toBeNull();
+	});
+
 	it('serves no prices from another isolate while the off marker is present', async () => {
 		const { edge, store } = edgeCache();
 		await loadPriceList(service(list), { now: 0, edge });

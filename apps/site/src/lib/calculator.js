@@ -1,4 +1,5 @@
 // @ts-check
+// Also served as a standalone browser module. Keep runtime dependencies out of this file.
 
 /** @typedef {typeof import('./pricing-config.js').ESTIMATE_RATES} Rates */
 /** @typedef {import('./pricing-config.js').PaygRates} PaygRates */

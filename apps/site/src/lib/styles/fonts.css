@@ -1,3 +1,6 @@
+/* IBM Plex is under the SIL Open Font License 1.1, whose text /licences serves.
+   Latin and Latin Extended only: a browser downloads a face only when the page uses a
+   character in its unicode-range. */
 @font-face {
 	font-family: 'IBM Plex Sans';
 	font-style: normal;

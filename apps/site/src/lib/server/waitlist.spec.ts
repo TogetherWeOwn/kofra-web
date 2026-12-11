@@ -385,7 +385,7 @@ describe('daily send cap', () => {
 		expect(sent).toHaveLength(2);
 		expect(await rowOf('c@example.com')).toBeUndefined();
 		expect(warn).toHaveBeenCalledTimes(1);
-		expect(String(warn.mock.calls[0])).not.toMatch(/example/);
+		expect(JSON.stringify(warn.mock.calls)).not.toMatch(/example/);
 		clock += RESEND_AFTER_S;
 		await join('a@example.com', BASE, deps);
 		expect(sent).toHaveLength(2);
@@ -402,6 +402,21 @@ describe('daily send cap', () => {
 		);
 		expect(sent).toHaveLength(3);
 		expect(rows()).toHaveLength(3);
+	});
+
+	it('holds when claims reach the store at the same moment', async () => {
+		const claims = await Promise.all(
+			[0, 1, 2, 3, 4].map((i) =>
+				deps.store.claimSend({
+					email_hash: `h${i}`,
+					email_enc: 'e',
+					token_hash: `t${i}`,
+					now: clock,
+					dailySendCap: 3
+				})
+			)
+		);
+		expect(claims.filter(Boolean)).toHaveLength(3);
 	});
 
 	it('counts re-sends and keeps the slot even after confirmation or address deletion', async () => {
@@ -455,6 +470,10 @@ describe('confirm', () => {
 		const token = lastToken();
 		const results = await Promise.all([confirm(token, deps), confirm(token, deps)]);
 		expect(results.sort()).toEqual(['confirmed', 'expired']);
+		await join('bob@example.com', BASE, deps);
+		const hash = await sha256(lastToken());
+		const raced = [deps.store.confirmToken(hash, clock), deps.store.confirmToken(hash, clock)];
+		expect((await Promise.all(raced)).filter(Boolean)).toHaveLength(1);
 	});
 
 	it('expires after 24 hours, to the second', async () => {

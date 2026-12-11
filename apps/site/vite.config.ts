@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
@@ -37,6 +38,13 @@ export default defineConfig({
 		assetsInlineLimit: (file) => (file.endsWith('.js') ? false : undefined)
 	},
 	test: {
+		// The adapter resolves `cloudflare:workers` to an external module id that `vi.mock` cannot
+		// replace, so specs mock this local stand-in instead.
+		alias: {
+			'cloudflare:workers': fileURLToPath(
+				new URL('src/lib/server/testing/workers.ts', import.meta.url)
+			)
+		},
 		expect: { requireAssertions: true },
 		environment: 'node',
 		include: ['src/**/*.{test,spec}.{js,ts}']

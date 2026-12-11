@@ -1,3 +1,6 @@
+// Plain JavaScript, no imports: scripts/postbuild.mjs copies this file next to the Worker
+// entry, and wrangler uploads the adapter output without bundling it (no_bundle).
+
 export const PENDING_RETENTION_S = 7 * 24 * 60 * 60;
 export const SUPPRESSION_S = 30 * 24 * 60 * 60;
 export const TOKEN_TTL_S = 24 * 60 * 60;

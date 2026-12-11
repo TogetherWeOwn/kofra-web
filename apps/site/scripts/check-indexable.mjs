@@ -10,8 +10,10 @@ const walk = (d) =>
 const problems = [];
 const alwaysNoindex = /\/early-access\/(sent|try-again|confirmed|link-expired)\.html$/;
 for (const f of walk(CLIENT).filter((f) => f.endsWith('.html'))) {
-	if (alwaysNoindex.test(f)) continue;
-	if (/noindex/.test(readFileSync(f, 'utf8'))) problems.push(`${f}: still noindex`);
+	const noindex = /noindex/.test(readFileSync(f, 'utf8'));
+	if (alwaysNoindex.test(f)) {
+		if (!noindex) problems.push(`${f}: must stay noindex`);
+	} else if (noindex) problems.push(`${f}: still noindex`);
 }
 let rule = '';
 for (const line of readFileSync(path.join(CLIENT, '_headers'), 'utf8').split('\n')) {
@@ -27,4 +29,6 @@ if (problems.length) {
 	console.error(problems.join('\n'));
 	process.exit(1);
 }
-console.log('indexable build: no noindex on pages, robots.txt allows and links the sitemap');
+console.log(
+	'indexable build: only waitlist result pages are noindex, robots.txt allows and links the sitemap'
+);
