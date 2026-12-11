@@ -26,9 +26,9 @@ describe('CSP inline styles', () => {
 			(file) => file.endsWith('.svelte') || file === 'app.html'
 		);
 		const inline = markup.filter((file) =>
-			/\sstyle(?:\s*=|:[\w-])/.test(
-				readFileSync(path.join(src, file), 'utf8').replace(/<(script|style)\b[\s\S]*?<\/\1>/g, '')
-			)
+			readFileSync(path.join(src, file), 'utf8')
+				.split(/<script\b[\s\S]*?<\/script>|<style\b[\s\S]*?<\/style>/)
+				.some((outside) => /\sstyle(?:\s*=|:[\w-])/.test(outside))
 		);
 		expect(
 			inline,
