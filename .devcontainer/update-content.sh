@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs at creation and on every prebuild content refresh, so codespaces start
-# with deps installed. Everything here is idempotent.
+# Runs at least once and again on every prebuild refresh, so every step here
+# must be idempotent.
 set -euo pipefail
 
 # Volume mounts (pnpm store, node_modules) and the directories docker creates
@@ -12,5 +12,4 @@ for dir in "$HOME/.cache" "$HOME/.cache/pnpm" node_modules; do
 done
 
 CI=true vp i
-# Chromium for the Playwright smoke tests (pnpm run test:e2e).
 vp exec --filter @kofra/site playwright install --with-deps chromium

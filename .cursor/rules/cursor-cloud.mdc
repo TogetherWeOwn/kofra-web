@@ -1,6 +1,0 @@
----
-description: Cloud agent setup
-alwaysApply: true
----
-
-Install Node 24 and Vite+ (`vp`), then run `vp i` and `vp exec --filter @kofra/site playwright install --with-deps chromium`. `vp run dev` serves the site and `vp run dev:console` the console; both need no secrets. Check with `vp run check:changed`. Never deploy or call staging or production.

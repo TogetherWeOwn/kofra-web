@@ -3,8 +3,6 @@ import { bucketDeleteHref } from '#lib/links.js';
 import { FileError } from '#lib/server/files.js';
 import type { Actions, PageServerLoad } from './$types';
 
-// Stops the bucket's unfinished multipart uploads, from the delete page's form. There is no
-// page of its own: a visit goes back to the delete page.
 export const load: PageServerLoad = ({ params }) => {
 	redirect(303, bucketDeleteHref(params.bucket));
 };
@@ -14,7 +12,6 @@ export const actions: Actions = {
 		const files = locals.files;
 		if (!files.stopOpenUploads) error(404, { message: 'Not found.' });
 		const form = await request.formData();
-		// Checked here too, not only by the browser.
 		if (form.get('confirm') !== 'yes')
 			error(400, { message: 'Tick the box to confirm.', hint: 'Go back to the delete page.' });
 		try {
@@ -29,7 +26,6 @@ export const actions: Actions = {
 					message: `${r.stopped} unfinished upload${r.stopped === 1 ? ' was' : 's were'} stopped; ${r.failed} could not be.`,
 					hint: 'Open the delete page again to stop the rest.'
 				});
-			// Done, or more than one batch: the delete page counts again either way.
 		} catch (err) {
 			if (err instanceof FileError) error(err.status, { message: err.message, hint: err.hint });
 			throw err;

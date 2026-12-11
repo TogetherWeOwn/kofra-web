@@ -1,4 +1,3 @@
-// Copy for the pricing page. The page template and its Markdown twin both read from here.
 import type { FaqItem, NavItem, Plan } from '@kofra/ui';
 import type { Block } from '#lib/blocks.js';
 import { FAQ_PRICING, PRIMARY_CTA } from '#lib/content.js';
@@ -17,7 +16,6 @@ export const PRICING = {
 		discount: 'A first-year discount may be offered on eligible plans.',
 		availability: 'Prices for unlisted prepaid plans will be announced before purchase opens.'
 	},
-	/** Under the plan cards. Tax is worked out by Checkout, before anything is paid. */
 	taxNote: 'Prices are in US dollars. Any sales tax or VAT is shown at checkout before you pay.',
 	how: {
 		heading: 'How pay-as-you-go billing works',
@@ -88,7 +86,6 @@ export const PAYG_START_BLOCKS: Block[] = [
 	}
 ];
 
-/** Whole dollars without cents; otherwise at least cents and as many digits as the catalogue has. */
 export const usd = (amount: number) =>
 	new Intl.NumberFormat('en-US', {
 		style: 'currency',
@@ -100,7 +97,6 @@ export const usd = (amount: number) =>
 const period = (p: PublicPlan) =>
 	p.interval_count === 1 ? p.interval : `${p.interval_count} ${p.interval}s`;
 
-/** Plan cards for the live price list. `cta` builds each plan's call to action. */
 export function planCards(list: PriceList, cta: (plan: PublicPlan) => NavItem): Plan[] {
 	return list.plans.map((p) => {
 		const soldOut = p.founders_spots_left === 0;
@@ -136,7 +132,6 @@ export function planCards(list: PriceList, cta: (plan: PublicPlan) => NavItem): 
 
 const DOWNLOADS_Q = 'Do downloads or API requests cost extra?';
 
-/** The pricing questions with the download answer taken from the live price list. */
 export function livePricingFaq(list: PriceList, items: FaqItem[] = FAQ_PRICING): FaqItem[] {
 	const capacity = list.plans.some((p) => p.downloads_tb !== null);
 	const usage = list.plans.some((p) => p.downloads_tb === null);

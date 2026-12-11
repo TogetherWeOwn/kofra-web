@@ -124,6 +124,6 @@ describe('livePricingFaq', () => {
 		);
 		expect(answer).not.toMatch(/will be published/);
 		expect(faq).toHaveLength(FAQ_PRICING.length);
-		expect(faq.filter((f, i) => f !== FAQ_PRICING[i])).toHaveLength(1);
+		expect(faq.filter((f, i) => f.a !== FAQ_PRICING[i]!.a)).toHaveLength(1);
 	});
 });

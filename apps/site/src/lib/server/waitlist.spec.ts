@@ -1,14 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { purgeScheduled } from '../waitlist-purge.js';
+import {
+	PENDING_RETENTION_S,
+	SUPPRESSION_S,
+	TOKEN_TTL_S,
+	purgeScheduled
+} from '../waitlist-purge.js';
 import { sellerLegalName } from '../../../../../packages/billing-policy/seller.js';
 import {
 	MAX_SENDS,
-	PENDING_RETENTION_S,
 	RESEND_AFTER_S,
-	SUPPRESSION_S,
-	TOKEN_TTL_S,
 	clientKey,
 	confirm,
 	confirmationEmail,
@@ -34,7 +36,6 @@ const HMAC_KEY = key(1);
 const ENC_KEY = key(2);
 const BASE = 'https://kofra.example/early-access/confirm';
 
-/** The real migration and the real SQL of d1Store(), on an in-memory SQLite database. */
 function sqliteD1(): { d1: D1Like; db: DatabaseSync } {
 	const db = new DatabaseSync(':memory:');
 	db.exec(readFileSync(new URL('../../../migrations/0001_waitlist.sql', import.meta.url), 'utf8'));
@@ -135,7 +136,6 @@ describe('normaliseEmail and emailHash', () => {
 			'K@example.com',
 			'jose\u0301@example.com',
 			`${'é'.repeat(33)}@example.com`,
-			// More than one recipient, or header syntax, in one field.
 			'victim@example.com,evil.org',
 			'victim@example.com;evil.org',
 			'victim@example.com, other@example.org',
@@ -145,7 +145,6 @@ describe('normaliseEmail and emailHash', () => {
 			'a\\b@example.com',
 			'a:b@example.com',
 			'a@example.com:25',
-			// Not a host name.
 			'a@[1.2.3.4]',
 			'a@1.2.3.4',
 			'a@[::1]',
@@ -159,11 +158,9 @@ describe('normaliseEmail and emailHash', () => {
 			'a@example.com#x',
 			'a@user:pw@example.com',
 			'a@%65xample.com',
-			// Dots in the local part only between other characters.
 			'.a@example.com',
 			'a.@example.com',
 			'a..b@example.com',
-			// Invisible format characters: zero-width space, joiner, bidi override, soft hyphen, BOM.
 			'a\u200bb@example.com',
 			'a\u200db@example.com',
 			'a\u202eb@example.com',
@@ -176,10 +173,8 @@ describe('normaliseEmail and emailHash', () => {
 	});
 
 	it('gives a domain one spelling (IDNA), so look-alike spellings are one address', async () => {
-		// Fullwidth letters and a fullwidth dot.
 		expect(normaliseEmail('ada@\uff45xample.com')).toBe('ada@example.com');
 		expect(normaliseEmail('ada@example\uff0ecom')).toBe('ada@example.com');
-		// A Unicode label and its A-label, in any case.
 		expect(normaliseEmail('ada@B\u00fccher.example')).toBe('ada@xn--bcher-kva.example');
 		expect(normaliseEmail('ada@XN--Bcher-KVA.example')).toBe('ada@xn--bcher-kva.example');
 		expect(await emailHash(normaliseEmail('ada@\uff45xample.com')!, HMAC_KEY)).toBe(
@@ -206,7 +201,6 @@ describe('clientKey', () => {
 		expect(clientKey('::ffff:cb00:7107')).toBe('203.0.113.7');
 		expect(clientKey('2600::1:2:3:4:5')).toBe(clientKey('2600:0:0:1:2:3:4:5'));
 		expect(clientKey('2600::2:2:3:4:5')).toBe('2600:0:0:2::/64');
-		// Another line is another key.
 		expect(clientKey('2001:db8:1:3::9')).not.toBe(clientKey('2001:db8:1:2::9'));
 	});
 
@@ -289,11 +283,11 @@ describe('join', () => {
 
 	it('answers the same for a new, a pending and a confirmed address', async () => {
 		expect(await join('ada@example.com', BASE, deps)).toBe('sent');
-		expect(await join('ada@example.com', BASE, deps)).toBe('sent'); // pending: no second email
+		expect(await join('ada@example.com', BASE, deps)).toBe('sent');
 		expect(sent).toHaveLength(1);
 		expect(await confirm(lastToken(), deps)).toBe('confirmed');
 		clock += RESEND_AFTER_S + 1;
-		expect(await join('ada@example.com', BASE, deps)).toBe('sent'); // confirmed: no email
+		expect(await join('ada@example.com', BASE, deps)).toBe('sent');
 		expect(sent).toHaveLength(1);
 		expect((await rowOf('ada@example.com'))!.status).toBe('confirmed');
 		expect(await join('not an address', BASE, deps)).toBe('invalid');
@@ -359,7 +353,6 @@ describe('join', () => {
 			clock += RESEND_AFTER_S;
 		}
 		expect(sent).toHaveLength(MAX_SENDS);
-		// The last link still works, and the first request date never moved.
 		expect(await rowOf('ada@example.com')).toMatchObject({
 			status: 'pending',
 			created_at: first
@@ -370,7 +363,7 @@ describe('join', () => {
 	it('does not send a link that would outlive the row', async () => {
 		await join('ada@example.com', BASE, deps);
 		clock += PENDING_RETENTION_S - TOKEN_TTL_S;
-		await join('ada@example.com', BASE, deps); // expires exactly when the row does
+		await join('ada@example.com', BASE, deps);
 		expect(sent).toHaveLength(2);
 		await join('bob@example.com', BASE, deps);
 		clock = (await rowOf('bob@example.com'))!.created_at + PENDING_RETENTION_S - TOKEN_TTL_S + 1;
@@ -388,16 +381,14 @@ describe('daily send cap', () => {
 		await join('a@example.com', BASE, deps);
 		await join('b@example.com', BASE, deps);
 		expect(warn).not.toHaveBeenCalled();
-		expect(await join('c@example.com', BASE, deps)).toBe('sent'); // same answer, nothing done
+		expect(await join('c@example.com', BASE, deps)).toBe('sent');
 		expect(sent).toHaveLength(2);
 		expect(await rowOf('c@example.com')).toBeUndefined();
 		expect(warn).toHaveBeenCalledTimes(1);
-		expect(String(warn.mock.calls[0])).not.toMatch(/example/);
-		// A re-send counts against the cap as well.
+		expect(JSON.stringify(warn.mock.calls)).not.toMatch(/example/);
 		clock += RESEND_AFTER_S;
 		await join('a@example.com', BASE, deps);
 		expect(sent).toHaveLength(2);
-		// A day after the first two sends there is room again.
 		clock += 24 * 60 * 60 - RESEND_AFTER_S;
 		await join('c@example.com', BASE, deps);
 		expect(sent.map((m) => m.to)).toEqual(['a@example.com', 'b@example.com', 'c@example.com']);
@@ -411,6 +402,21 @@ describe('daily send cap', () => {
 		);
 		expect(sent).toHaveLength(3);
 		expect(rows()).toHaveLength(3);
+	});
+
+	it('holds when claims reach the store at the same moment', async () => {
+		const claims = await Promise.all(
+			[0, 1, 2, 3, 4].map((i) =>
+				deps.store.claimSend({
+					email_hash: `h${i}`,
+					email_enc: 'e',
+					token_hash: `t${i}`,
+					now: clock,
+					dailySendCap: 3
+				})
+			)
+		);
+		expect(claims.filter(Boolean)).toHaveLength(3);
 	});
 
 	it('counts re-sends and keeps the slot even after confirmation or address deletion', async () => {
@@ -464,6 +470,10 @@ describe('confirm', () => {
 		const token = lastToken();
 		const results = await Promise.all([confirm(token, deps), confirm(token, deps)]);
 		expect(results.sort()).toEqual(['confirmed', 'expired']);
+		await join('bob@example.com', BASE, deps);
+		const hash = await sha256(lastToken());
+		const raced = [deps.store.confirmToken(hash, clock), deps.store.confirmToken(hash, clock)];
+		expect((await Promise.all(raced)).filter(Boolean)).toHaveLength(1);
 	});
 
 	it('expires after 24 hours, to the second', async () => {
@@ -516,15 +526,14 @@ describe('retention', () => {
 		await join('confirmed@example.com', BASE, deps);
 		expect(await confirm(lastToken(), deps)).toBe('confirmed');
 		clock += 3 * DAY;
-		await join('pending@example.com', BASE, deps); // asks again on day 3: a new link, same date
+		await join('pending@example.com', BASE, deps);
 		expect(sent).toHaveLength(3);
 		expect((await rowOf('pending@example.com'))!.created_at).toBe(first);
 		clock = first + PENDING_RETENTION_S;
 		await join('other@example.com', BASE, deps);
-		expect((await rowOf('pending@example.com'))!.status).toBe('pending'); // at the limit: stays
+		expect((await rowOf('pending@example.com'))!.status).toBe('pending');
 		clock += 1;
 		await join('another@example.com', BASE, deps);
-		// Past it: the address and the token are gone, only the keyed hash is left.
 		expect(await rowOf('pending@example.com')).toEqual({
 			email_hash: await emailHash('pending@example.com', HMAC_KEY),
 			email_enc: null,
@@ -551,7 +560,6 @@ describe('retention', () => {
 		await join('ada@example.com', BASE, deps);
 		expect(sent).toHaveLength(1);
 		clock += 1;
-		// The purge at the start of this request deletes the row, so it is a new sign-up.
 		await join('ada@example.com', BASE, deps);
 		expect(sent).toHaveLength(2);
 		expect(await rowOf('ada@example.com')).toMatchObject({

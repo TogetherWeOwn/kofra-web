@@ -1,8 +1,9 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { inspect } = require("./check-migration-safety.cjs");
+const { inspect, reason } = require("./check-migration-safety.cjs");
 
 const kinds = (sql) => inspect(sql).map((f) => `${f.kind}:${f.name}`);
+const namedAt = (revs) => (rev) => revs.includes(rev);
 
 test("creating tables, columns with a default and indexes is safe", () => {
   assert.deepEqual(
@@ -40,6 +41,7 @@ test("a rollback-safe comment accepts the next statement only", () => {
     kinds("-- rollback-safe: rebuild keeps the name\nDROP TABLE a;\nDROP TABLE b;"),
     ["reference:b"],
   );
+  assert.deepEqual(kinds("-- rollback-safe:\nDROP TABLE a;"), ["reference:a"]);
   assert.deepEqual(kinds("-- comment mentioning DROP TABLE x;\nSELECT 1;"), []);
   assert.deepEqual(kinds("INSERT INTO t VALUES ('drop table x; here');"), []);
 });
@@ -59,4 +61,11 @@ test("DEFAULT and NOT NULL are read from the column, not from quoted text or CHE
 test("a table created after its drop is a rebuild of a live table, not exempt", () => {
   assert.deepEqual(kinds("DROP TABLE live; CREATE TABLE live (k TEXT);"), ["reference:live"]);
   assert.deepEqual(kinds("CREATE TABLE fresh (k TEXT); DROP TABLE fresh;"), []);
+});
+
+test("a drop passes only when neither the live release nor this change still names it", () => {
+  const drop = { kind: "reference", name: "legacy" };
+  assert.match(reason(drop, "abc1234", namedAt(["abc1234"])), /live release/);
+  assert.match(reason(drop, "abc1234", namedAt(["HEAD"])), /this change/);
+  assert.equal(reason(drop, "abc1234", namedAt([])), "");
 });

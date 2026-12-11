@@ -1,9 +1,3 @@
-// Hard gate: JavaScript and CSS bytes (gzip) the console ships. The console is rendered by the
-// Worker, so there are no HTML files to measure; this reads the client build instead and
-// checks (1) each route: the start-up code, its layouts, its page and their imports, and
-// (2) the whole client.
-// Deterministic: it reads the build output, not a browser. Exit 1 when over budget.
-// Usage: node scripts/budgets.mjs [client output dir]   (default: .svelte-kit/output/client)
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import path from 'node:path';
@@ -11,12 +5,6 @@ import { fileURLToPath } from 'node:url';
 
 const APP = fileURLToPath(new URL('..', import.meta.url));
 
-// Set from the first full build (2026-11-20: largest route 54.6 KB of JS and 5.9 KB of CSS,
-// all client JS 82.5 KB) plus headroom. Raise them only with a reason in the PR.
-// 2026-12-02: total 120 -> 128 KB for the self-serve pages (/start, open sign-up: about 4.5 KB
-// together); every route stays far under its own 80 KB.
-// 2026-12-05: #102 raised the total to 132 KB at 128.1 KB; #104 cut the client to 124.1 KB
-// (console icons drawn from data instead of Lucide components), so it is back to 128 KB.
 export const BUDGET = { routeJs: 80 * 1024, totalJs: 128 * 1024, routeCss: 12 * 1024 };
 
 const dir = process.argv[2]
@@ -25,7 +13,6 @@ const dir = process.argv[2]
 const manifest = JSON.parse(readFileSync(path.join(dir, '.vite/manifest.json'), 'utf8'));
 const gz = (file) => gzipSync(readFileSync(path.join(dir, file)), { level: 9 }).length;
 
-/** Every file a manifest entry loads, following static imports. */
 function closure(key, seen = new Set()) {
 	if (seen.has(key)) return seen;
 	seen.add(key);

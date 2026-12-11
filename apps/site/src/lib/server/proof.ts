@@ -1,6 +1,3 @@
-// The "Built on Kofra" figures for /status, read from the API through a service binding.
-// Nothing here invents a number: any doubt about the answer (missing binding, error, timeout,
-// malformed or stale report) shows the page without figures.
 import {
 	proofSystems,
 	type ProofMetrics,
@@ -10,13 +7,9 @@ import {
 import { readCapped, type PlansService } from './plans.js';
 
 export const PROOF_URL = 'https://api.kofra.app/public/v1/proof';
-/** Longest the page waits for the API. */
 const TIMEOUT_MS = 1000;
-/** A good report is reused for five minutes. */
 const FRESH_MS = 5 * 60 * 1000;
-/** Figures computed longer ago than this are not shown as current. */
 const MAX_AGE_MS = 48 * 60 * 60 * 1000;
-/** Clock skew allowed for a report dated slightly in the future. */
 const SKEW_MS = 5 * 60 * 1000;
 const MAX_BYTES = 16 * 1024;
 const MAX_SYSTEMS = 20;
@@ -69,10 +62,6 @@ function parseSystem(v: unknown): ({ id: string } & ProofMetrics) | null {
 	return { id: o.id, ...m };
 }
 
-/**
- * The API's report if every field is well formed and it is recent, else null. Systems this
- * site has no wording for, and systems with no figures, are left out.
- */
 export function parseProofReport(v: unknown, now = Date.now()): ProofReport | null {
 	if (typeof v !== 'object' || v === null) return null;
 	const o = v as Record<string, unknown>;
@@ -103,7 +92,6 @@ export function parseProofReport(v: unknown, now = Date.now()): ProofReport | nu
 			known.has(s!.id) && metricKeys.some((k) => s![k] !== null)
 	);
 	if (!shown.length) return null;
-	// Always in the site's order, whatever order the API used.
 	const order = proofSystems.map((s) => s.id as string);
 	shown.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
 	return { generatedAt: o.generated_at, windowDays: o.window_days as number, systems: shown };
@@ -126,7 +114,6 @@ export function parseJson(text: string): unknown {
 let cached: { at: number; report: ProofReport } | null = null;
 let inflight: Promise<ProofReport | 'off' | null> | null = null;
 
-/** Test hook: forget the cached report and any refresh in flight. */
 export function resetProofCache() {
 	cached = null;
 	inflight = null;
@@ -142,7 +129,6 @@ async function refresh(service: PlansService, now: number): Promise<ProofReport 
 			})
 		);
 		if (response.status === 404) {
-			// Withdrawn: no copy may keep showing figures.
 			await response.body?.cancel().catch(() => {});
 			cached = null;
 			return 'off';
@@ -161,12 +147,6 @@ async function refresh(service: PlansService, now: number): Promise<ProofReport 
 	}
 }
 
-/**
- * The current report, or null when the binding is missing (the release has not switched the
- * figures on), the API withdrew them (404), or it is slow, failing or malformed. A good report
- * is reused for five minutes, never once its figures are over 48 hours old. Any failed refresh
- * drops it: no figure is shown that the API did not just confirm.
- */
 export async function loadProofReport(
 	service: PlansService | undefined,
 	clock: () => number = Date.now
@@ -179,7 +159,5 @@ export async function loadProofReport(
 	const result = await (inflight ??= refresh(service, now).finally(() => {
 		inflight = null;
 	}));
-	// Checked again on the way out: the refresh may have been started (or joined) just before
-	// the figures turned 48 hours old.
 	return result === 'off' || result === null || !current(result) ? null : result;
 }

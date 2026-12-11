@@ -1,34 +1,19 @@
-// What the data source behind a request can show, so pages hide what has no data instead of
-// showing zeros. Plain data: it goes to every page.
-
 export interface WorkspaceInfo {
 	name: string;
 	kind: 'demo' | 'tenant0' | 'live';
 	features: {
-		/** Sample data that resets (the demo notice, Reset demo). */
 		sample: boolean;
-		/** Upload and download totals, request counts, the daily charts and the CSV. */
 		traffic: boolean;
-		/** The activity feed. */
 		events: boolean;
-		/** Key names and last-use times. */
 		keyNames: boolean;
-		/** A cap on active keys worth showing. */
 		keyLimit: boolean;
-		/** Deleting the whole workspace from Settings. */
 		workspaceDeletion: boolean;
-		/** Deleting files from the file browser (behind a confirmation). */
 		deleteFiles: boolean;
-		/** Buckets the console cannot open yet, which can be connected. */
 		connect: boolean;
-		/** Billing pages. */
 		billing: boolean;
-		/** API tokens (sample tokens in the demo, the API's own in live mode). */
 		apiTokens: boolean;
 	};
-	/** The access key the console itself uses; it is listed but cannot be revoked. */
 	consoleKeyId: string | null;
-	/** Buckets that can never be deleted here. */
 	protectedBuckets: string[];
 }
 
@@ -76,9 +61,6 @@ export function tenant0Workspace(
 	};
 }
 
-/**
- * A customer workspace in live mode. Unsupported features stay hidden.
- */
 export function liveWorkspace(name: string, billing = false): WorkspaceInfo {
 	return {
 		name,

@@ -26,7 +26,6 @@
 	const classes = $derived(['btn', variant, size, block && 'block', cls].filter(Boolean).join(' '));
 </script>
 
-<!-- A link when it navigates, a button when it acts; never a link styled as a button that acts. -->
 {#if rest.href !== undefined}
 	<a class={classes} {...rest as HTMLAnchorAttributes}>{@render children()}</a>
 {:else}

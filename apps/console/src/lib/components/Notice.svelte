@@ -11,7 +11,6 @@
 	}: {
 		tone?: 'info' | 'success' | 'warning' | 'danger';
 		title?: string;
-		/** Announce it (a result of the visitor's own action). */
 		live?: boolean;
 		children?: Snippet;
 	} = $props();
@@ -21,7 +20,6 @@
 	);
 </script>
 
-<!-- Tone shows as an icon and a word-bearing title, never as colour alone. -->
 <div class="notice {tone}" role={live ? (tone === 'danger' ? 'alert' : 'status') : undefined}>
 	<Icon {icon} class="icon" />
 	<div class="body">

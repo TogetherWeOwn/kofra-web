@@ -1,5 +1,3 @@
-// Dev container for Kofra Web. Mirrors CI (ubuntu-24.04, Node 24) and the setup in
-// docs/operations/00_development.md: global `vp`, `vp i`.
 {
 	"name": "Kofra Web",
 	"image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",

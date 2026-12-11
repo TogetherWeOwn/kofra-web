@@ -1,4 +1,3 @@
-// Shared parts of the upload routes: tenant0 only (the demo's uploads go to /demo-files).
 import { error, json } from '@sveltejs/kit';
 import { FileError } from './files.js';
 import { Tenant0Files } from './tenant0/files.js';
@@ -8,7 +7,6 @@ export function tenantFiles(locals: App.Locals): Tenant0Files {
 	return locals.files;
 }
 
-/** The declared body length, which must be present and exact. */
 export function declaredLength(request: Request): number {
 	const raw = request.headers.get('content-length');
 	if (raw === null || !/^[0-9]{1,15}$/.test(raw))
@@ -16,7 +14,6 @@ export function declaredLength(request: Request): number {
 	return Number(raw);
 }
 
-/** Runs an upload step and answers JSON; a refusal keeps its status and words. */
 export async function answer(step: () => Promise<unknown>) {
 	try {
 		return json((await step()) ?? { ok: true });
@@ -36,8 +33,6 @@ export async function readJson(request: Request): Promise<Record<string, unknown
 		const v: unknown = JSON.parse(text);
 		if (typeof v === 'object' && v !== null && !Array.isArray(v))
 			return v as Record<string, unknown>;
-	} catch {
-		/* refused below */
-	}
+	} catch {}
 	error(400, { message: 'Send a JSON object.' });
 }

@@ -3,10 +3,6 @@ import { expect, test, type Page } from '@playwright/test';
 import { rcloneFirstUpload } from '../src/lib/snippets.js';
 import { THEMES, VIEWPORTS } from './pages';
 
-// tenant0 mode against the local fake of the storage service (e2e/fake-storage.ts). Every
-// test starts from the fake's seed: buckets files (with folders) and scratch open in the
-// console, nntune not open yet; the console's own key and two other keys.
-
 const FAKE = 'http://127.0.0.1:4178';
 const DEPLOYED = 'http://127.0.0.1:4179';
 
@@ -37,7 +33,6 @@ test('as deployed, nothing is served without an Access token, and storage is nev
 	}
 	const forged = await request.get(`${DEPLOYED}/buckets`, {
 		headers: {
-			// A well-formed token signed by nobody.
 			'cf-access-jwt-assertion': [{ alg: 'RS256', kid: 'k1' }, {}, 'sig']
 				.map((p) =>
 					Buffer.from(typeof p === 'string' ? p : JSON.stringify(p)).toString('base64url')
@@ -222,7 +217,6 @@ test('leaving the page during a multipart upload stops it on storage', async ({
 			mimeType: 'application/octet-stream',
 			buffer: Buffer.alloc(48 * 1024 * 1024, 3)
 		});
-		// The first part starts only after the browser has registered the abort target.
 		await part;
 		await expect.poll(open).toBe(1);
 		await page.goto('/keys');
@@ -230,9 +224,26 @@ test('leaving the page during a multipart upload stops it on storage', async ({
 	} finally {
 		release.resolve();
 	}
-	// Stopped, not finished: no file was made.
 	await page.goto('/buckets/scratch');
 	await expect(main(page).getByRole('rowheader', { name: 'leave.bin' })).toHaveCount(0);
+});
+
+test('a multipart upload whose part fails is stopped on storage', async ({ page, request }) => {
+	await page.goto('/buckets/scratch');
+	await ready(page);
+	const secondPart = (url: URL) =>
+		url.pathname === '/buckets/scratch/upload/part' && url.searchParams.get('n') === '2';
+	await page.route(secondPart, (route) => route.fulfill({ status: 500 }));
+	const failed = page.waitForResponse((res) => secondPart(new URL(res.url())));
+	const open = async () =>
+		((await (await request.get(`${FAKE}/__test/uploads`)).json()) as { open: number }).open;
+	await page.locator('input[type="file"]').setInputFiles({
+		name: 'broken.bin',
+		mimeType: 'application/octet-stream',
+		buffer: Buffer.alloc(48 * 1024 * 1024, 4)
+	});
+	await failed;
+	await expect.poll(open).toBe(0);
 });
 
 test('a bucket with files and an unfinished upload offers no stop form', async ({
@@ -254,7 +265,6 @@ test('a bucket with files and an unfinished upload offers no stop form', async (
 	expect(
 		((await (await request.get(`${FAKE}/__test/uploads`)).json()) as { open: number }).open
 	).toBe(1);
-	// Old enough to be stopped, yet the bucket holds a file: still no form.
 	expect((await request.post(`${FAKE}/__test/age-uploads`)).status()).toBe(204);
 	await page.goto('/buckets/scratch/delete');
 	await expect(page.getByText('This bucket still holds files')).toBeVisible();
@@ -271,7 +281,6 @@ test('an unfinished upload left behind can be stopped from the delete page', asy
 		headers: origin
 	});
 	expect(((await start.json()) as { method: string }).method).toBe('MULTIPART');
-	// Just started: it may still be sending, so it is not offered.
 	await page.goto('/buckets/scratch/delete');
 	await expect(page.getByText('may still be sending')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Stop unfinished uploads' })).toHaveCount(0);
@@ -314,7 +323,6 @@ test('an upload address only works for what it was issued for', async ({ request
 	expect(
 		(await put(`/buckets/scratch/upload/object?t=${encodeURIComponent(token)}`, 'abc')).status()
 	).toBe(200);
-	// A cross-site request is refused before anything else.
 	const cross = await request.post('/buckets/scratch/upload', {
 		data: { key: 'b.txt', size: 1 },
 		headers: { origin: 'https://evil.example' }
@@ -332,7 +340,6 @@ test('delete files only through the confirmation that lists them', async ({ page
 	);
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Delete 1 file from files');
 	await expect(page.getByRole('rowheader', { name: 'docs/readme.txt' })).toBeVisible();
-	// The server checks the confirmation, not only the browser.
 	const form = await page
 		.locator('form[method="POST"]')
 		.evaluate((f) =>
@@ -376,7 +383,6 @@ test('open a bucket read-only, then allow changes', async ({ page }) => {
 	await page.getByRole('button', { name: 'Allow changes' }).click();
 	await expect(page).toHaveURL(/\/buckets\/nntune$/);
 	await expect(page.locator('input[type="file"]')).toHaveCount(1);
-	// nntune is protected by this deploy's settings: no delete link.
 	await expect(page.getByRole('link', { name: 'Delete bucket' })).toHaveCount(0);
 });
 
@@ -472,7 +478,6 @@ test('usage shows stored amounts only, and the workspace cannot be deleted', asy
 	await expect(main(page).getByRole('link', { name: 'files', exact: true })).toBeVisible();
 	await expect(main(page).getByRole('link', { name: 'nntune', exact: true })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Download CSV' })).toHaveCount(0);
-	// A bucket the console cannot open yet links to its Open page, not to a missing file list.
 	await main(page).getByRole('link', { name: 'nntune', exact: true }).click();
 	await expect(page).toHaveURL(/\/buckets\/nntune\/connect$/);
 	expect((await request.get('/billing')).status()).toBe(404);

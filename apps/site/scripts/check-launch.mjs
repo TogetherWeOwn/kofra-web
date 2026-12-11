@@ -1,8 +1,3 @@
-// CI check of the launch switches: run after
-// `KOFRA_SIGNUP_OPEN=true KOFRA_STATUS_LIVE=true pnpm run build`.
-// Fails if any page does not link the console sign-up, sign-in and the status page, if any page
-// still links /early-access, or if any page, twin or discovery file still says Kofra is in early
-// access or not open for sign-ups.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
@@ -10,7 +5,6 @@ const CLIENT = '.svelte-kit/cloudflare/client';
 const SIGN_UP = 'https://console.kofra.app/signup';
 const SIGN_IN = 'https://console.kofra.app/sign-in';
 const STATUS = '/status';
-/** Wording that must be gone once accounts are open. */
 const CLOSED =
 	/early access|not (yet )?open for sign-ups|opens for sign-ups|not accepting customers/i;
 

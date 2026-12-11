@@ -86,8 +86,7 @@ timing. Upload them to the PR. Do not commit them.
 
 ### 3 open PRs per person
 
-You can have 3 open PRs. A fourth is closed when you open it. Get one merged or closed, then open it
-again.
+You can have 3 open PRs. A fourth is closed when you open it.
 
 <a id="conflict-window"></a>
 
@@ -105,18 +104,12 @@ the open PR limit. The [feature PR limit](#vouched-features) still applies to th
 - If you make our lives harder as reviewers and maintainers, you will be banned. Examples are repeated
   pings, a fight over a closure, and a second account to get around a limit.
 
-A banned account is denounced in [.github/VOUCHED.td](.github/VOUCHED.td). Any issue or PR it opens
-is closed when it is opened.
-
 <a id="closure-and-reconsideration"></a>
 
 ## When your PR is closed
 
 A PR that breaks a rule gets a notice that names the rule and says how to fix it. The PR closes 72
 hours later. A reply or a push in that time sends it back for another look.
-
-After it is closed, fix the problem and comment on the PR, or open a focused replacement PR that links
-the old one.
 
 ## Licensing your contribution
 

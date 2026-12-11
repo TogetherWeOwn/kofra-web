@@ -51,7 +51,6 @@ describe('first upload commands', () => {
 		for (const cmd of [rcloneFirstUpload(f), awsFirstUpload(f)]) {
 			expect(cmd).toContain(SECRET_PROMPT);
 			expect(cmd.endsWith(' )')).toBe(true);
-			// One subshell besides the $(...) substitutions.
 			const bare = cmd.replaceAll(/\$\([^)]*\)/g, '');
 			expect(bare.split('(').length - 1).toBe(1);
 			expect(bare.split(')').length - 1).toBe(1);

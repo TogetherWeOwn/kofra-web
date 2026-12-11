@@ -4,8 +4,8 @@ import * as Option from 'effect/Option';
 import { getPropertyName, unwrapExpression } from '../utils.ts';
 
 const TEST_FILE_PATTERN = /\.(?:test|spec)\.[cm]?[jt]sx?$/u;
-// node:test has no `.each`, so files written against it keep their loops.
-const NODE_TEST_IMPORT_PATTERN = /["']node:test["']/u;
+// node:test and Playwright have no `.each`, so files written against them keep their loops.
+const NO_EACH_IMPORT_PATTERN = /["'](?:node:test|@playwright\/test)["']/u;
 const TEST_FUNCTIONS = new Set(['describe', 'it', 'suite', 'test']);
 const EACH_CAPABLE_MODIFIERS = new Set(['effect', 'live']);
 const LOOPS = new Set(['ForStatement', 'ForInStatement', 'ForOfStatement']);
@@ -52,7 +52,7 @@ export default defineRule({
 	},
 	create(context) {
 		if (!TEST_FILE_PATTERN.test(context.filename)) return {};
-		if (NODE_TEST_IMPORT_PATTERN.test(context.sourceCode.text)) return {};
+		if (NO_EACH_IMPORT_PATTERN.test(context.sourceCode.text)) return {};
 
 		return {
 			CallExpression(node) {

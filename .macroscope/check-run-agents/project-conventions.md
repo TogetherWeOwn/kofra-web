@@ -23,7 +23,4 @@ showToolCalls: true
 # Project conventions review
 
 - A site page is added or renamed in `apps/site/src/lib/registry.ts`; twins, `llms.txt`, JSON-LD and the sitemap are generated from it, never hand-written.
-- `packages/tokens/tokens.css` and `packages/api/vendor/**` are never edited by hand.
-- No inline styles in the console (the CSP allows none).
-- Launch switches stay off unless the build environment sets them to exactly `true`.
 - Console data goes through the SDK; no page reads the demo API directly.

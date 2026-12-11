@@ -1,13 +1,11 @@
-// A strict checker for the schema.org JSON-LD this site emits. Each type lists the properties
-// schema.org defines for it (only the ones we may use) and which of them we require. Unknown
-// types, unknown properties and missing required properties are errors, so a typo cannot ship.
-// Every type and property here was checked against the schema.org vocabulary file
-// (schemaorg-current-https.jsonld, including inherited domains) on 2026-11-19.
+import { hasSellerPlaceholder } from '../../../../packages/billing-policy/seller-validation.mjs';
 
 type Spec = { required: string[]; allowed: string[] };
 
 const THING = ['name', 'url', 'description', '@id'];
 
+// Allowed properties per type are those schema.org defines for it, inherited domains included,
+// as checked against schemaorg-current-https.jsonld on 2026-11-19.
 export const TYPES: Record<string, Spec> = {
 	Organization: {
 		required: ['name', 'url'],
@@ -46,7 +44,6 @@ export const TYPES: Record<string, Spec> = {
 	}
 };
 
-/** Returns a list of problems; empty means valid. */
 export function checkJsonLd(doc: unknown): string[] {
 	const problems: string[] = [];
 	const ids = new Set<string>();
@@ -97,8 +94,8 @@ export function checkJsonLd(doc: unknown): string[] {
 	for (const [id, where] of refs) {
 		if (!ids.has(id)) problems.push(`${where}: reference to undefined node ${id}`);
 	}
-	// Placeholders must never reach structured data.
-	if (/\[[A-Z][A-Z ]+\]/.test(JSON.stringify(doc)))
+	const text = JSON.stringify(doc);
+	if (/\[[A-Z][A-Z ]+\]/.test(text) || hasSellerPlaceholder(text))
 		problems.push('contains a [PLACEHOLDER] marker');
 	return problems;
 }

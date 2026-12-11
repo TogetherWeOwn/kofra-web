@@ -1,5 +1,3 @@
-// aws-cli guide: a Kofra profile with the measured upload settings, everyday commands, large
-// files, presigned links and common errors.
 import type { Block } from '#lib/blocks.js';
 import { AWS_CLI_SIZE_GUIDANCE, ENDPOINT, LARGE_UPLOAD, PROFILE, REGION } from '#lib/content.js';
 import { EARLY_NOTE } from '#lib/pages/docs.js';

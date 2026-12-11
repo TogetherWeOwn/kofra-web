@@ -1,5 +1,3 @@
-// Markdown twins: every page is also served as clean Markdown at <path>.md ("/" at /index.md).
-// Prerendered from the same content modules as the HTML (see src/lib/registry.ts).
 import { error } from '@sveltejs/kit';
 import { PAGES, twinDocument, twinPath } from '#lib/registry.js';
 

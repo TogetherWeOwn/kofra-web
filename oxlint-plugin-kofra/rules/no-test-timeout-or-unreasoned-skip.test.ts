@@ -136,6 +136,28 @@ describe(RULE, () => {
     `,
 		assertSkipMessage
 	);
+
+	rule.valid(
+		"allows Playwright's conditional skip with a reason, a run-time gate like skipIf",
+		`
+      import { test } from "@playwright/test";
+      const remote = process.env.REMOTE;
+      test("signs in", async () => {
+        test.skip(!!remote, "Passkeys are bound to the deployed host.");
+      });
+    `
+	);
+
+	rule.invalid(
+		'flags a Playwright skip whose condition is always true',
+		`
+      import { test } from "@playwright/test";
+      test("signs in", async () => {
+        test.skip(true, "not now");
+      });
+    `,
+		assertSkipMessage
+	);
 });
 
 createOxlintRuleHarness(RULE, { filename: 'Provider.live.test.ts' }).valid(
@@ -154,4 +176,21 @@ createOxlintRuleHarness(RULE).valid(
     const it = (_name: string, _fn: () => void, _ms: number) => {};
     it("x", () => {}, 1_000);
   `
+);
+
+const config = createOxlintRuleHarness(RULE, { filename: 'playwright.config.ts' });
+
+config.valid(
+	'allows test configs that never retry',
+	`
+    export default { retries: 0, test: { retry: 0, testTimeout: 60_000 } };
+  `
+);
+
+config.invalid(
+	'reports a test config that retries, even only on CI',
+	`
+    export default { retries: process.env.CI ? 2 : 0 };
+  `,
+	(output) => assert.match(output, /fixed, not retried/)
 );

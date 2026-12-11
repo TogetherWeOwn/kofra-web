@@ -66,8 +66,6 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
-      # Only reached after a successful destroy. A failed one keeps the label,
-      # so the scheduled retry picks the PR up again.
       - name: Clear the teardown marker
         if: github.event.action == 'closed'
         run: gh pr edit "${{ github.event.pull_request.number }}" --repo "$GITHUB_REPOSITORY" --remove-label preview
@@ -113,8 +111,6 @@ jobs:
       max-parallel: 4
       matrix:
         number: ${{ fromJSON(needs.list_closed_previews.outputs.numbers) }}
-    # Same group as the deploy and teardown for this PR, so a reopened PR's
-    # deploy cannot run concurrently with a teardown of its previous stage.
     concurrency:
       group: site-preview-${{ matrix.number }}
       cancel-in-progress: false

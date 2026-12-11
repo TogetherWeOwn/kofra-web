@@ -249,8 +249,6 @@ test('static assets are not indexable', async ({ page, request }) => {
 	expect(asset.headers()['x-robots-tag']).toContain('noindex');
 });
 
-// Until launch (KOFRA_INDEXABLE unset) nothing may be crawled, and robots.txt
-// itself carries the noindex header from the root _headers rule.
 test('robots.txt disallows crawling before launch and is not indexable', async ({ request }) => {
 	const response = await request.get('/robots.txt');
 	expect(response.status()).toBe(200);

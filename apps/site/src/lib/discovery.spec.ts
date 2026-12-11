@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { PAGES as E2E_PAGES } from '../../e2e/pages';
+import { PAGES as E2E_PAGES, WAITLIST_RESULT_PAGES } from '../../e2e/pages';
 import { llmsFullTxt, llmsTxt, robotsTxt, sitemapXml } from './discovery';
 import { readFileSync } from 'node:fs';
-import { graphFor } from './jsonld';
+import { graphFor, serialise } from './jsonld';
 import fixture from '../../e2e/legal-config.json';
 import { readLegalConfig } from '../../../../packages/billing-policy/legal-config';
-import { PAGES, legalPages, pageFor, twinDocument, twinPath } from './registry';
+import { twinFor } from './negotiate';
+import { PAGES, legalPages, pageFor, twinDocument } from './registry';
 import { checkJsonLd } from './schema-check';
-import { PRICES_FINAL, SITE } from './site';
+import { SITE } from './site';
 
 const pages = [...PAGES, ...legalPages(readLegalConfig(fixture))];
+const ABSOLUTE = /^(?:https:\/\/|mailto:[^\s@]+@[^\s@]+$)/u;
 
 describe('page registry', () => {
 	it('lists exactly the pages the e2e suite checks', () => {
@@ -29,20 +31,28 @@ describe('page registry', () => {
 		expect(pageFor('/')?.path).toBe('/');
 		expect(pageFor('/nope')).toBeUndefined();
 	});
+
+	it('lists every page route for the e2e and axe checks', () => {
+		const checked = [...E2E_PAGES, ...WAITLIST_RESULT_PAGES];
+		const routes = Object.keys(import.meta.glob('/src/routes/**/+page.svelte')).map(
+			(f) => f.slice('/src/routes'.length, -'/+page.svelte'.length) || '/'
+		);
+		const unchecked = routes.filter((route) => {
+			const pattern = new RegExp(`^${route.replace(/\[[^\]]+\]/g, '[^/]+')}$`);
+			return !checked.some((path) => pattern.test(path));
+		});
+		expect(unchecked.toSorted()).toEqual(['/early-access/confirm', '/status']);
+	});
 });
 
 describe('Markdown twins', () => {
-	for (const p of pages) {
-		it(`${p.path}: a complete document with absolute links`, () => {
-			const md = twinDocument(p);
-			expect(md).toMatch(/^<!-- Kofra: https:\/\/kofra\.app\S* /);
-			expect(md).toMatch(/\n# \S/);
-			expect(md).not.toMatch(/undefined|\[object |NaN/);
-			// Every Markdown link is absolute, so the file works on its own.
-			for (const [, href] of md.matchAll(/\]\(([^)]+)\)/g))
-				expect(href, p.path).toMatch(/^(?:https:\/\/|mailto:[^\s@]+@[^\s@]+$)/u);
-		});
-	}
+	it.each(pages)('$path: a complete document with absolute links', (p) => {
+		const md = twinDocument(p);
+		expect(md).toMatch(/^<!-- Kofra: https:\/\/kofra\.app\S* /);
+		expect(md).toMatch(/\n# \S/);
+		expect(md).not.toMatch(/undefined|\[object |NaN/);
+		for (const [, href] of md.matchAll(/\]\(([^)]+)\)/g)) expect(href, p.path).toMatch(ABSOLUTE);
+	});
 });
 
 describe('twins carry what the page shows', () => {
@@ -61,14 +71,11 @@ describe('twins carry what the page shows', () => {
 });
 
 describe('structured data', () => {
-	for (const p of pages) {
-		it(`${p.path}: valid schema.org JSON-LD`, () => {
-			expect(checkJsonLd(graphFor(p))).toEqual([]);
-		});
-	}
+	it.each(pages)('$path: valid schema.org JSON-LD', (p) => {
+		expect(checkJsonLd(graphFor(p))).toEqual([]);
+	});
 
 	it('withholds price offers and seller details while the catalog is pending', () => {
-		expect(PRICES_FINAL).toBe(false);
 		for (const path of ['/pricing', '/calculator']) {
 			const graph = JSON.stringify(graphFor(pageFor(path)!));
 			expect(graph).not.toMatch(/"Product"|"Offer"|"price"/);
@@ -94,6 +101,16 @@ describe('structured data', () => {
 		expect(bad({ '@type': 'Organization', name: '[COMPANY LEGAL NAME]', url: 'u' })).toContain(
 			'contains a [PLACEHOLDER] marker'
 		);
+		expect(bad({ '@type': 'Organization', name: 'K', url: 'u', legalName: 'TBD' })).toContain(
+			'contains a [PLACEHOLDER] marker'
+		);
+	});
+
+	it('escapes "<" so page text cannot close the JSON-LD script element', () => {
+		const graph = { name: '</script><script>alert(1)</script>' };
+		const json = serialise(graph);
+		expect(json).not.toContain('<');
+		expect(JSON.parse(json)).toEqual(graph);
 	});
 });
 
@@ -102,8 +119,13 @@ describe('discovery files', () => {
 		const txt = llmsTxt(pages);
 		expect(txt.startsWith('# Kofra\n\n> ')).toBe(true);
 		const links = [...txt.matchAll(/\]\((https:\/\/kofra\.app[^)]+)\)/g)].map((m) => m[1]);
-		expect(links.sort()).toEqual(pages.map((p) => `${SITE.origin}${twinPath(p.path)}`).sort());
+		expect(links.sort()).toEqual(pages.map((p) => `${SITE.origin}${twinFor(p.path)}`).sort());
 		expect(txt).toContain('Endpoint: https://s3.kofra.io');
+	});
+
+	it('llms.txt and llms-full.txt use only absolute links, like the twins', () => {
+		for (const txt of [llmsTxt(pages), llmsFullTxt(pages)])
+			for (const [, href] of txt.matchAll(/\]\(([^)]+)\)/g)) expect(href).toMatch(ABSOLUTE);
 	});
 
 	it('llms-full.txt holds every page', () => {

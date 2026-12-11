@@ -1,13 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import { emptyDemoBuckets } from './empty-demo';
 
-// Each test starts with a fresh browser context, so a fresh demo workspace.
-
 async function main(page: Page) {
 	return page.locator('main');
 }
 
-/** Waits until the page is hydrated, for steps that need its script. */
 async function ready(page: Page) {
 	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
 }
@@ -145,9 +142,9 @@ test('leaving the bucket page while an upload is starting sends no file', async 
 	page.on('request', (r) => {
 		if (r.method() === 'PUT') puts.push(r.url());
 	});
-	// Hold the upload-address request until the visitor has left the page.
+	const navigated = Promise.withResolvers<void>();
 	await page.route('**/buckets/projects/upload', async (route) => {
-		await new Promise((r) => setTimeout(r, 1500));
+		await navigated.promise;
 		await route.continue();
 	});
 	await page.locator('input[type="file"]').setInputFiles({
@@ -160,6 +157,7 @@ test('leaving the bucket page while an upload is starting sends no file', async 
 		.getByRole('link', { name: 'Usage' })
 		.click();
 	await expect(page).toHaveURL(/\/usage$/);
+	navigated.resolve();
 	await page.waitForTimeout(2500);
 	expect(puts).toEqual([]);
 	await page.goto('/buckets/projects');
@@ -195,7 +193,6 @@ test('create an access key: the secret is shown once, then revoke it with confir
 	await page.getByRole('link', { name: 'Revoke key e2e-key' }).click();
 	await expect(page.getByText(`Revokes access key ${id}`)).toBeVisible();
 	await page.getByRole('button', { name: 'Revoke key' }).click();
-	// The browser refuses an unticked required box; without script the server refuses too.
 	await expect(page).toHaveURL(new RegExp(`/keys/${id}/revoke$`));
 	await page.getByRole('checkbox').check();
 	await page.getByRole('button', { name: 'Revoke key' }).click();

@@ -3,7 +3,6 @@ import { account, field, refused } from '#lib/server/account/actions.js';
 import { nextPath, setSession } from '#lib/server/account/session.js';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
-/** One rule for the page and its action: no authenticator app means recovery codes. */
 const recoveryMode = (event: RequestEvent) =>
 	!event.locals.me?.user.totp || event.url.searchParams.get('recovery') === '1';
 

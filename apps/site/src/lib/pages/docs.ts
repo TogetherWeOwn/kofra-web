@@ -1,6 +1,3 @@
-// Docs landing: connection settings, the recommended client settings, the guides, and short
-// quick-starts for the tools without a page of their own. Rendered to HTML by Blocks.svelte and
-// to Markdown by toMarkdown, from these blocks only.
 import type { Block } from '#lib/blocks.js';
 import {
 	AWS_CLI_SIZE_GUIDANCE,
@@ -22,10 +19,8 @@ export const DOCS = {
 	lead: 'Kofra speaks the S3 API. Point any S3 tool at the Kofra endpoint, use path-style requests and sign in with a Kofra access key.'
 };
 
-/** Shell lines that set the key for one terminal session, without writing it to a config file. */
 export const KEY_ENV = `export AWS_ACCESS_KEY_ID="your-key-id"\nexport AWS_SECRET_ACCESS_KEY="your-secret-key"`;
 
-/** The early access note on guides, while accounts are closed. */
 export const EARLY_NOTE: Block[] = SIGNUP_OPEN
 	? []
 	: [

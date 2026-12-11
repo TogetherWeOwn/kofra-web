@@ -1,8 +1,3 @@
-// An in-memory, contract-shaped stand-in for the Kofra API, for the console's demo mode.
-// It answers the SDK through its `fetch` option, so the console calls the real SDK; only the
-// transport is replaced. Responses follow vendor/openapi.json (checked by backend.spec.ts),
-// errors use the codes and wording of vendor/errors.json. State lives in a DemoState that the
-// caller persists (the console keeps it in a cookie), so each visitor has their own demo.
 import catalogue from '../../vendor/errors.json';
 import type { components } from '../../vendor/sdk/schema.ts';
 import {
@@ -12,7 +7,7 @@ import {
 	SEED_FILES,
 	SEED_KEYS
 } from './seed.ts';
-import { type CompactGrant, type DemoState, fits } from './state.ts';
+import { type CompactGrant, type DemoState, type FrozenDemoState, fits } from './state.ts';
 
 type S = components['schemas'];
 export type Bucket = S['Bucket'];
@@ -25,17 +20,13 @@ const HOUR = 3_600_000;
 export const DEMO_TOKEN = 'kofra_tok_demo';
 
 export interface DemoOptions {
-	/** Clock; tests pass a fixed one. */
 	now?: () => number;
-	/** The S3 endpoint shown to the visitor. */
 	endpoint?: string;
 	/** Builds the URL a presigned download points at. Defaults to the S3 endpoint. */
 	downloadUrl?: (bucket: string, key: string, expiresAt: Date) => string;
 	/** Absolute URL of the console page where an Owner confirms workspace deletion. */
 	confirmDeletionUrl?: string;
-	/** Most buckets the demo holds (the cookie has room for little more). */
 	maxBuckets?: number;
-	/** Most files a visitor can add. */
 	maxUploads?: number;
 }
 
@@ -45,7 +36,6 @@ export interface DemoListing {
 	files: { key: string; name: string; size: number; type: string; modified: string }[];
 }
 
-/** Why a demo-only write was refused. */
 export type DemoRefusal = 'bucket_not_found' | 'demo_full' | 'invalid_key';
 
 type Problem = S['Problem'];
@@ -67,7 +57,6 @@ const iso = (ms: number) =>
 	new Date(Math.floor(ms / 1000) * 1000).toISOString().replace('.000Z', 'Z');
 const sec = (ms: number) => Math.floor(ms / 1000);
 
-/** A deterministic number in [0, 1) for a given integer, so a day's figures never change. */
 function noise(n: number): number {
 	const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
 	return x - Math.floor(x);
@@ -83,7 +72,6 @@ class HttpProblem extends Error {
 		readonly code: string,
 		readonly detail: string,
 		readonly fieldErrors?: S['FieldError'][],
-		/** For 405: the methods the path accepts. */
 		readonly allow?: string
 	) {
 		super(detail);
@@ -91,7 +79,7 @@ class HttpProblem extends Error {
 }
 
 export class DemoApi {
-	readonly state: DemoState;
+	readonly state: FrozenDemoState;
 	/** True once a request changed the state; the caller then persists it. */
 	dirty = false;
 	readonly #now: () => number;
@@ -117,7 +105,6 @@ export class DemoApi {
 		this.#maxUploads = options.maxUploads ?? 20;
 	}
 
-	/** A `fetch` for the SDK's `fetch` option. */
 	fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
 		const request = new Request(input, init);
 		const requestId = `req_demo${randomId('abcdefghijklmnopqrstuvwxyz0123456789', 18)}`;
@@ -133,18 +120,11 @@ export class DemoApi {
 		} catch (err) {
 			if (err instanceof HttpProblem) return problemResponse(err, requestId);
 			if (err instanceof DemoLimit) throw err;
-			// Anything else is a defect in the demo; answer as the API would, not with a throw.
 			return problemResponse(new HttpProblem('internal_error', 'Something went wrong.'), requestId);
 		}
 	};
 
-	/**
-	 * A creation time in Unix seconds, later than every time handed out before (even for items
-	 * since removed), so two changes in the same second still have a clear order: the event
-	 * feed's cursor relies on it.
-	 */
-	#stamp(): number {
-		const st = this.state;
+	#stamp(st: DemoState): number {
 		const latest = Math.max(
 			st.t ?? 0,
 			st.d,
@@ -156,36 +136,29 @@ export class DemoApi {
 		return st.t;
 	}
 
-	/**
-	 * Applies a change to the state, keeping it only if the state still fits one cookie;
-	 * otherwise restores the state and refuses with a demo limit. Every write goes through here.
-	 */
 	#commit(change: (st: DemoState) => void) {
-		const before = structuredClone(this.state);
-		change(this.state);
-		if (!fits(this.state)) {
-			const st = this.state as unknown as Record<string, unknown>;
+		const state = this.state as DemoState;
+		const before = structuredClone(state);
+		change(state);
+		if (!fits(state)) {
+			const st = state as unknown as Record<string, unknown>;
 			for (const k of Object.keys(st)) if (!(k in before)) delete st[k];
-			Object.assign(this.state, before);
+			Object.assign(state, before);
 			throw new DemoLimit('The demo has no room to record this change.');
 		}
 		this.dirty = true;
 	}
 
-	/** Bytes the visitor uploaded with a creation time in [from, to) (milliseconds). */
 	#uploadsBetween(from: number, to: number): number {
 		return this.state.o
 			.filter((o) => o[4] * 1000 >= from && o[4] * 1000 < to)
 			.reduce((n, o) => n + o[2], 0);
 	}
 
-	/** When a pending deletion was requested (Unix seconds), or 0. It lapses after 7 days unconfirmed. */
 	#deletionAt(): number {
 		const d = this.state.d;
 		return d && this.#now() < (d + 7 * 86_400) * 1000 ? d : 0;
 	}
-
-	// ---- Operations ------------------------------------------------------------------------
 
 	async #route(req: Request): Promise<{ status: number; body?: unknown }> {
 		const url = new URL(req.url);
@@ -207,13 +180,13 @@ export class DemoApi {
 		}
 		if (path === '/v1/account/deletion/cancel' && m === 'POST') {
 			only(q, []);
-			// The operation takes no body; anything sent is an unknown field.
 			if ((await req.text()).trim() !== '')
 				throw new HttpProblem('unknown_field', 'This operation accepts no request body.');
 			if (!this.#deletionAt())
 				throw new HttpProblem('deletion_not_requested', 'No deletion is pending.');
-			this.state.d = 0;
-			this.dirty = true;
+			this.#commit((st) => {
+				st.d = 0;
+			});
 			return { status: 200, body: this.account() };
 		}
 		if (path === '/v1/buckets') {
@@ -290,16 +263,11 @@ export class DemoApi {
 			const limit = limitOf(q);
 			const events = this.events();
 			const cursor = q.get('cursor');
-			// The cursor holds the time and ID of the last event delivered; the next page starts
-			// after that position, so events removed since (a revoked key) shift nothing.
 			const pos = (e: S['Event']) => [Date.parse(e.created_at), e.id] as const;
 			const after = (e: S['Event'], t: number, id: string) => {
 				const [et, eid] = pos(e);
 				return et > t || (et === t && eid > id);
 			};
-			// Sample events are placed relative to the current UTC day, so a cursor also names
-			// that day; on another day the feed answers feed_reset, as the API does when a
-			// position can no longer be trusted, and the reader starts over.
 			const day = Math.floor(this.#now() / DAY);
 			let rest = events;
 			if (cursor !== null) {
@@ -311,7 +279,6 @@ export class DemoApi {
 			}
 			const data = rest.slice(0, limit);
 			const last = data.at(-1);
-			// The feed always hands back a position to poll from.
 			const next = last ? `e_${day}_${pos(last)[0]}_${last.id}` : (cursor ?? `e_${day}_0_evt_0`);
 			return { status: 200, body: { data, next_cursor: next } };
 		}
@@ -373,7 +340,7 @@ export class DemoApi {
 				} satisfies S['Plan']
 			};
 		this.#commit((st) => {
-			st.d = this.#stamp();
+			st.d = this.#stamp(st);
 		});
 		return { status: 202, body: this.account().deletion };
 	}
@@ -382,7 +349,6 @@ export class DemoApi {
 		const now = this.#now();
 		const uploads = (name: string) => this.state.o.filter((o) => o[0] === name);
 		const sum = (name: string) => uploads(name).reduce((n, o) => n + o[2], 0);
-		// An upload over a sample file replaces it: its bytes and count leave the seed totals.
 		const replaced = (name: string) => {
 			const keys = new Set(uploads(name).map((o) => o[1]));
 			return seedFiles(name).filter(([key]) => keys.has(key));
@@ -424,7 +390,7 @@ export class DemoApi {
 		if (this.buckets().length >= this.#maxBuckets)
 			throw new DemoLimit(`The demo holds at most ${this.#maxBuckets} buckets.`);
 		this.#commit((st) => {
-			st.b.push([name, this.#stamp()]);
+			st.b.push([name, this.#stamp(st)]);
 		});
 		return { status: 201, body: this.#bucket(name) };
 	}
@@ -453,8 +419,6 @@ export class DemoApi {
 			if (st.b.some(([n]) => n === name)) st.b = st.b.filter(([n]) => n !== name);
 			else st.xb.push(name);
 			st.o = st.o.filter((o) => o[0] !== name);
-			// Deleting a bucket removes every grant on it (sample keys reach only buckets that
-			// hold files, which cannot be deleted).
 			for (const k of st.k) k[2] = k[2].filter(([bucket]) => bucket !== name);
 		});
 		return { status: 204 };
@@ -462,7 +426,7 @@ export class DemoApi {
 
 	keys(): AccessKey[] {
 		const now = this.#now();
-		const expand = (g: CompactGrant[]) =>
+		const expand = (g: readonly Readonly<CompactGrant>[]) =>
 			g.map(([bucket, a]) => ({
 				bucket,
 				access: a === 'rw' ? ('read_write' as const) : ('read' as const)
@@ -518,10 +482,9 @@ export class DemoApi {
 			);
 		const id = `KF${randomId('ABCDEFGHJKLMNPQRSTUVWXYZ0123456789', 14)}`;
 		this.#commit((st) => {
-			st.k.push([id, name, grants, this.#stamp()]);
+			st.k.push([id, name, grants, this.#stamp(st)]);
 		});
 		const key = this.keys().find((k) => k.id === id)!;
-		// The secret exists only in this response; nothing keeps it.
 		const secret = randomId('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789', 40);
 		return {
 			status: 201,
@@ -538,7 +501,6 @@ export class DemoApi {
 		if (Object.keys(body).length === 0) throw invalid('', 'Give `name`, `grants` or both.');
 		const current = this.keys().find((k) => k.id === id);
 		if (!current) throw new HttpProblem('key_not_found', `There is no access key ${id}.`);
-		// Work on copies: a refused edit must change nothing.
 		const name = body.name !== undefined ? keyName(body.name) : current.name;
 		const grants: CompactGrant[] = current.grants.map((g) => [
 			g.bucket,
@@ -558,7 +520,6 @@ export class DemoApi {
 			if (grants.length > 32)
 				throw new HttpProblem('grant_limit_reached', 'A key holds at most 32 grants.');
 		}
-		// A seed key is copied into the state the first time it changes.
 		const created = sec(Date.parse(current.created_at));
 		this.#commit((st) => {
 			st.k = [...st.k.filter((k) => k[0] !== id), [id, name, grants, created]];
@@ -595,8 +556,6 @@ export class DemoApi {
 	usageDays(): S['UsageDay'][] {
 		const now = this.#now();
 		const today = Math.floor(now / DAY);
-		// History comes from the sample workspace plus the visitor's uploads up to each day, so
-		// a new upload changes today's figures only, never a day already marked final.
 		const seedStored = SEED_BUCKETS.reduce((n, b) => n + b.storedBytes, 0);
 		const uploadedBy = (end: number) =>
 			this.state.o.filter((o) => o[4] * 1000 < end).reduce((n, o) => n + o[2], 0);
@@ -608,8 +567,6 @@ export class DemoApi {
 			days.push({
 				day: new Date(d * DAY).toISOString().slice(0, 10),
 				status: i <= 1 ? 'provisional' : 'final',
-				// Final days are sample figures only, so nothing a visitor does can change them;
-				// the visitor's uploads count from the provisional days on.
 				peak_stored_bytes:
 					Math.max(0, Math.round(seedStored - i * 1.35e9 - r * 0.6e9)) +
 					(i <= 1 ? uploadedBy(end) : 0),
@@ -634,7 +591,6 @@ export class DemoApi {
 		const downloaded = days
 			.filter((d) => Date.parse(d.day) >= periodStart)
 			.reduce((n, d) => n + d.downloaded_bytes, 0);
-		// The sample figure for today, plus the visitor's uploads of the last 24 hours.
 		const last = days.at(-1);
 		const sampleToday = last
 			? last.uploaded_bytes - this.#uploadsBetween(Math.floor(now / DAY) * DAY, now + 1)
@@ -664,10 +620,6 @@ export class DemoApi {
 	}
 
 	/** The event feed, oldest first. */
-	/**
-	 * The event feed, oldest first. Seed events are anchored to the start of the current UTC
-	 * day and every ID derives from the event itself, so a saved cursor stays valid.
-	 */
 	events(): S['Event'][] {
 		const day0 = Math.floor(this.#now() / DAY) * DAY;
 		const out: { t: number; type: string; subject: string; data: Record<string, unknown> }[] = [];
@@ -688,7 +640,6 @@ export class DemoApi {
 		for (const [name, t] of this.state.b)
 			out.push({ t: t * 1000, type: 'bucket.created', subject: name, data: { bucket: name } });
 		for (const [id, , , t] of this.state.k)
-			// An edited seed key is copied into the state; its creation event is the seed one.
 			if (!SEED_KEYS.some((k) => k.id === id))
 				out.push({ t: t * 1000, type: 'key.created', subject: id, data: { key_id: id } });
 		if (this.#deletionAt())
@@ -750,8 +701,6 @@ export class DemoApi {
 		};
 	}
 
-	// ---- Files (not in the contract yet; the console lists files through S3) ---------------
-
 	/** Files and folders directly under `prefix` (which is "" or ends in "/"), or null. */
 	listFiles(bucket: string, prefix: string): DemoListing | null {
 		if (!this.buckets().some((b) => b.name === bucket)) return null;
@@ -784,14 +733,12 @@ export class DemoApi {
 		return { folders: [...folders.values()].sort(byName), files: [...files.values()].sort(byName) };
 	}
 
-	/** Metadata of one file, or null. */
 	file(bucket: string, key: string) {
 		const slash = key.lastIndexOf('/');
 		const listing = this.listFiles(bucket, slash >= 0 ? key.slice(0, slash + 1) : '');
 		return listing?.files.find((f) => f.key === key) ?? null;
 	}
 
-	/** Records a finished upload; the bytes themselves are not kept. */
 	recordUpload(bucket: string, key: string, size: number, type: string): DemoRefusal | null {
 		if (!this.buckets().some((b) => b.name === bucket)) return 'bucket_not_found';
 		if (!Number.isSafeInteger(size) || size < 0 || !wellFormed(key)) return 'invalid_key';
@@ -803,17 +750,15 @@ export class DemoApi {
 			key.includes('//')
 		)
 			return 'invalid_key';
-		const others = this.state.o.filter((o) => !(o[0] === bucket && o[1] === key));
-		if (others.length >= this.#maxUploads) return 'demo_full';
-		// The demo's own stand-in for the 24-hour upload limit.
-		// Checked against the same figure the usage endpoint reports.
+		const other = (o: readonly unknown[]) => !(o[0] === bucket && o[1] === key);
+		if (this.state.o.filter(other).length >= this.#maxUploads) return 'demo_full';
 		const remaining = this.usage().upload_24h.remaining_bytes ?? Infinity;
 		if (size > remaining) return 'demo_full';
 		try {
 			this.#commit((st) => {
 				st.o = [
-					...others,
-					[bucket, key, size, type.slice(0, 100) || 'application/octet-stream', this.#stamp()]
+					...st.o.filter(other),
+					[bucket, key, size, type.slice(0, 100) || 'application/octet-stream', this.#stamp(st)]
 				];
 			});
 		} catch (err) {
@@ -824,7 +769,6 @@ export class DemoApi {
 	}
 }
 
-/** A demo-only refusal (the demo's own size limits); the console shows its message. */
 export class DemoLimit extends Error {
 	constructor(message: string) {
 		super(message);
@@ -832,15 +776,11 @@ export class DemoLimit extends Error {
 	}
 }
 
-// ---- Helpers ---------------------------------------------------------------------------------
-
-/** A real calendar date in YYYY-MM-DD form. */
 function isDate(day: string): boolean {
 	const t = Date.parse(`${day}T00:00:00Z`);
 	return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === day;
 }
 
-/** The methods a known path accepts, or null for an unknown path. */
 function allowedMethods(path: string): string | null {
 	if (path === '/v1/account') return 'GET, DELETE';
 	if (path === '/v1/account/deletion/cancel' || path === '/v1/objects/presign') return 'POST';
@@ -852,7 +792,6 @@ function allowedMethods(path: string): string | null {
 	return null;
 }
 
-/** True when the text has no lone surrogate (it can be encoded as UTF-8). */
 function wellFormed(s: string): boolean {
 	try {
 		encodeURIComponent(s);
@@ -862,7 +801,6 @@ function wellFormed(s: string): boolean {
 	}
 }
 
-/** A decoded path parameter that matches its pattern, or a validation_failed problem. */
 function pathParam(raw: string, pointer: string, pattern: RegExp): string {
 	let value: string;
 	try {
@@ -874,7 +812,6 @@ function pathParam(raw: string, pointer: string, pattern: RegExp): string {
 	return value;
 }
 
-/** The sample files of a seed bucket; own properties only, so "constructor" is just a name. */
 const seedFiles = (bucket: string) =>
 	Object.hasOwn(SEED_FILES, bucket) ? SEED_FILES[bucket]! : [];
 
@@ -907,7 +844,6 @@ const invalid = (pointer: string, detail: string) =>
 		{ pointer, code: 'invalid', detail }
 	]);
 
-/** Refuses query parameters the operation does not declare. */
 function only(q: URLSearchParams, allowed: string[]) {
 	for (const name of new Set(q.keys())) {
 		if (!allowed.includes(name))
@@ -941,7 +877,6 @@ async function readJson(req: Request): Promise<unknown> {
 	}
 }
 
-/** A JSON object with only the `allowed` fields and every `required` one. */
 function object(
 	input: unknown,
 	allowed: string[],
@@ -967,7 +902,6 @@ function keyName(v: unknown): string | null {
 	return v;
 }
 
-/** One page of a list, with an offset cursor. */
 function limitOf(q: URLSearchParams): number {
 	const limitRaw = q.get('limit');
 	if (limitRaw !== null && !/^\d{1,3}$/.test(limitRaw))

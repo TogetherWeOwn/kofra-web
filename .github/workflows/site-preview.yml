@@ -1,11 +1,5 @@
 name: Deploy site preview
 
-# Labeling a same-repository PR `preview` deploys its own test site,
-# ts-kofra-web-pr<n>-site on workers.dev, and comments its address. It never
-# touches a Custom Domain, route or DNS record. This job runs the PR's own code
-# with the staging Cloudflare credentials, which can only reach this account's
-# Workers, and only someone with write access can add the label. Teardown is in
-# site-preview-cleanup.yml and never runs PR code.
 on:
   pull_request:
     types: [labeled, synchronize, reopened]
@@ -59,8 +53,6 @@ jobs:
           node-version-file: package.json
           cache: true
 
-      # The staging environment's Cloudflare credentials. A preview sets no analytics
-      # token and keeps live prices, sign-up links and observability off.
       - id: deploy
         name: Deploy preview stage
         env:

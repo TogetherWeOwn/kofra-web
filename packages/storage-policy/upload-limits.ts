@@ -1,7 +1,6 @@
 export const MiB = 1024 ** 2;
 export const GiB = 1024 ** 3;
 
-/** Limits and recommended part size for S3 clients. */
 export const MULTIPART_LIMITS = {
 	maxParts: 10_000,
 	maxObjectBytes: 1_000_000_000_000,
@@ -10,7 +9,6 @@ export const MULTIPART_LIMITS = {
 	recommendedPartMiB: 96
 } as const;
 
-/** The console uploader uses fixed 16 MiB parts, including for existing upload grants. */
 export const MULTIPART_PART_BYTES = 16 * MiB;
 export const MAX_MULTIPART_BYTES = MULTIPART_LIMITS.maxParts * MULTIPART_PART_BYTES;
 

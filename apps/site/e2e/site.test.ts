@@ -21,7 +21,6 @@ for (const path of PAGES) {
 		expect((await page.title()).length).toBeGreaterThan(5);
 		const description = await page.locator('meta[name="description"]').getAttribute('content');
 		expect(description?.length ?? 0).toBeGreaterThan(50);
-		// The calculator and migration hub each add one standalone module.
 		const scripts = await page
 			.locator('script[src]')
 			.evaluateAll((els) => els.map((e) => e.getAttribute('src')));
@@ -40,8 +39,6 @@ for (const path of PAGES) {
 	});
 }
 
-// Hard gate: zero serious or critical axe violations on every page, in both themes, at
-// phone and desktop widths. Lesser findings are printed so they stay visible.
 for (const path of [...PAGES, ...WAITLIST_RESULT_PAGES]) {
 	for (const theme of THEMES) {
 		for (const vp of VIEWPORTS) {
@@ -53,7 +50,6 @@ for (const path of [...PAGES, ...WAITLIST_RESULT_PAGES]) {
 				const page = await context.newPage();
 				await page.goto(path);
 				await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-				// Open every disclosure so hidden answers and menus are checked too.
 				await page
 					.locator('details')
 					.evaluateAll((els) => els.forEach((d) => d.setAttribute('open', '')));
@@ -74,6 +70,21 @@ for (const path of [...PAGES, ...WAITLIST_RESULT_PAGES]) {
 			});
 		}
 	}
+}
+
+for (const colorScheme of THEMES) {
+	test(`${colorScheme}: keyboard focus shows a 2 px ring, and reduced motion stops transitions`, async ({
+		page
+	}) => {
+		await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+		await page.goto('/');
+		await page.keyboard.press('Tab');
+		const focused = page.locator(':focus');
+		await expect(focused).toHaveCSS('outline-style', 'solid');
+		await expect(focused).toHaveCSS('outline-width', '2px');
+		await expect(focused).toHaveCSS('outline-offset', '2px');
+		await expect(page.getByRole('link').first()).toHaveCSS('transition-duration', '0s');
+	});
 }
 
 test('the theme toggle switches, persists across pages and is announced as pressed', async ({
@@ -120,7 +131,6 @@ test('every internal link resolves, including its #fragment', async ({ page, req
 	const seen = new Set<string>();
 	for (const path of PAGES) {
 		await page.goto(path);
-		// Same-page anchors (skip link, "On this page") must point at an element on this page.
 		const anchors = await page
 			.locator('a[href^="#"]')
 			.evaluateAll((els) => els.map((e) => e.getAttribute('href')!.slice(1)));

@@ -1,6 +1,4 @@
 <script lang="ts">
-	// The self-serve path's last step: commands for a new or previously saved key,
-	// and a check that the first file arrived.
 	import { resolve } from '$app/paths';
 	import CopyButton from './CopyButton.svelte';
 	import CopyField from './CopyField.svelte';
@@ -68,7 +66,6 @@
 		}
 	}
 
-	// Watch for the first file for ten minutes; the button checks again after that.
 	$effect(() => {
 		const until = Date.now() + POLL_FOR_MS;
 		const timer = setInterval(() => {
@@ -147,7 +144,6 @@
 		{:else}
 			<p class="muted">This page checks for the file every few seconds.</p>
 			{#if message}<p>{message}</p>{/if}
-			<!-- Without JavaScript this reloads /start, which checks once (the secret is not shown again). -->
 			<form
 				method="GET"
 				action={resolve('/(app)/start')}

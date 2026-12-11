@@ -1,29 +1,9 @@
 #!/usr/bin/env node
 "use strict";
 
-// Fails a pull request whose SQL migration is not rollback-safe.
-//
-// Every merge to main deploys production, and a database change cannot be taken back
-// by redeploying the previous commit. So a migration may only expand the schema
-// (expand/contract): the release that stops using a table or column is never the
-// release that drops or renames it, and a new column cannot be NOT NULL without a
-// default, because the previous version keeps writing rows without it.
-//
-//   node .github/scripts/check-migration-safety.cjs <base-sha> [migration-dir ...]
-//
-// It reads the .sql files that the change adds or edits under the given directories
-// (default: migrations/) and flags:
-//   - DROP TABLE, DROP COLUMN, RENAME TABLE, RENAME COLUMN
-//       allowed only when no code outside migrations and docs still names the table
-//       or column, at the base commit (the live release) or at this change;
-//   - ADD COLUMN ... NOT NULL with no DEFAULT, and ALTER COLUMN ... SET NOT NULL.
-// A statement preceded by `-- rollback-safe: <reason>` is accepted as written; the
-// reason is the review record (for example a table rebuild that keeps its name).
-
 const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 
-/** Splits SQL into statements, dropping comments, and notes `-- rollback-safe:` markers. */
 function parseStatements(sql) {
   const statements = [];
   let text = "";
@@ -67,7 +47,6 @@ function parseStatements(sql) {
 
 const IDENT = String.raw`("[^"]+"|` + "`[^`]+`" + String.raw`|\[[^\]]+\]|[\w$.]+)`;
 
-/** The last dotted segment of an identifier, without quoting. */
 function bare(identifier) {
   const unquoted = identifier.replace(/^["`[]|["`\]]$/g, "");
   return unquoted
@@ -76,11 +55,8 @@ function bare(identifier) {
     .replace(/^["`[]|["`\]]$/g, "");
 }
 
-/** Findings for one migration file: { kind, name, message }. */
 function inspect(sql) {
   const statements = parseStatements(sql);
-  // A table this file creates is new, so dropping or renaming it later in the same
-  // file is not a change to anything live. A table created AFTER its drop is a rebuild.
   const createdAt = new Map();
   statements.forEach(({ text }, index) => {
     const match = new RegExp(
@@ -167,7 +143,6 @@ function inspect(sql) {
   return findings;
 }
 
-/** The column definition with quoted text, and the parentheses of CHECK and DEFAULT (...), blanked out. */
 function columnClauses(part) {
   let out = "";
   let depth = 0;
@@ -192,7 +167,6 @@ function columnClauses(part) {
   return out.replace(/\bcheck\s*\(\s*\)/gi, " ");
 }
 
-/** Splits a comma-separated ALTER action list, ignoring commas inside parentheses and quotes. */
 function splitTopLevel(text) {
   const parts = [];
   let depth = 0;
@@ -222,7 +196,6 @@ const EXCLUDED = [
   ":(exclude,glob)**/pnpm-lock.yaml",
 ];
 
-/** True when tracked code at `rev`, outside migrations and docs, names the identifier. */
 function referencedAt(rev, name) {
   try {
     execFileSync(
@@ -235,6 +208,15 @@ function referencedAt(rev, name) {
     if (error.status === 1) return false;
     throw error;
   }
+}
+
+function reason(finding, base, usedAt) {
+  if (finding.kind === "not-null") return "the previous release keeps writing rows without it";
+  if (usedAt(base, finding.name)) {
+    return `the live release (${base.slice(0, 12)}) still uses "${finding.name}"; stop using it in one release and drop it in the next`;
+  }
+  if (usedAt("HEAD", finding.name)) return `this change still uses "${finding.name}"`;
+  return "";
 }
 
 function run(base, dirs) {
@@ -250,18 +232,11 @@ function run(base, dirs) {
   let failed = false;
   for (const file of changed) {
     for (const finding of inspect(fs.readFileSync(file, "utf8"))) {
-      let reason = "";
-      if (finding.kind === "not-null") {
-        reason = "the previous release keeps writing rows without it";
-      } else if (referencedAt(base, finding.name)) {
-        reason = `the live release (${base.slice(0, 12)}) still uses "${finding.name}"; stop using it in one release and drop it in the next`;
-      } else if (referencedAt("HEAD", finding.name)) {
-        reason = `this change still uses "${finding.name}"`;
-      }
-      if (reason) {
+      const why = reason(finding, base, referencedAt);
+      if (why) {
         failed = true;
         console.log(
-          `::error file=${file}::${file} ${finding.message}, which is not rollback-safe: ${reason}. Add a DEFAULT, or split it into expand then contract releases. A reviewed exception takes a "-- rollback-safe: <reason>" comment on the statement.`,
+          `::error file=${file}::${file} ${finding.message}, which is not rollback-safe: ${why}. Add a DEFAULT, or split it into expand then contract releases. A reviewed exception takes a "-- rollback-safe: <reason>" comment on the statement.`,
         );
       }
     }
@@ -272,7 +247,7 @@ function run(base, dirs) {
   return failed ? 1 : 0;
 }
 
-module.exports = { parseStatements, inspect };
+module.exports = { parseStatements, inspect, reason };
 
 if (require.main === module) {
   const [base, ...dirs] = process.argv.slice(2);

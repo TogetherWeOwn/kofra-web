@@ -34,7 +34,7 @@ describe('twinFor', () => {
 	it('maps page paths to their twin and ignores assets', () => {
 		expect(twinFor('/')).toBe('/index.md');
 		expect(twinFor('/docs')).toBe('/docs.md');
-		expect(twinFor('/docs/')).toBeNull(); // the framework redirects it first
+		expect(twinFor('/docs/')).toBeNull();
 		expect(twinFor('/legal/terms')).toBe('/legal/terms.md');
 		expect(twinFor('/_app/immutable/x.js')).toBeNull();
 		expect(twinFor('/og.png')).toBeNull();

@@ -1,15 +1,10 @@
-// The private hop to the account, API and storage services. Kept apart from env.ts (which
-// imports the Workers runtime) so tests can run the entrypoint and the caller.
 import type { Upstream } from './config.js';
 
-/** What the entrypoint throws when a call passes its deadline; the caller turns it back. */
 export const PRIVATE_TIMEOUT = 'Private console service timed out';
 
-// Runs in a Dynamic Worker. A signal cannot cross RPC, so the deadline arrives as a number
-// and the signal is made here, next to the real fetch. Errors stay generic so no upstream
-// detail leaks, apart from a timeout, which callers report as a retryable 503.
-// The caller retains RPC timing. The Dynamic Worker has no telemetry pipeline
-// for the HTTP span with the original storage or account path.
+// A signal cannot cross RPC, so the deadline arrives as a number and the signal is made
+// here, next to the real fetch. The caller retains RPC timing. The Dynamic Worker has no
+// telemetry pipeline for the HTTP span with the original storage or account path.
 export const privateServiceSource = `
 import { WorkerEntrypoint } from 'cloudflare:workers';
 
@@ -62,9 +57,6 @@ async function sendPrivately(
 		};
 		return await entrypoint.send(service, request, timeoutMs);
 	} catch (e) {
-		// RPC keeps an error's message but not its name: restore the timeout so storage
-		// errors map it to a retryable 503 (tenant0/api.ts, tenant0/files.ts). Anything else
-		// stays generic, without the original as its cause.
 		timedOut = e instanceof Error && e.message.includes(PRIVATE_TIMEOUT);
 	}
 	if (timedOut)
@@ -72,7 +64,6 @@ async function sendPrivately(
 	throw new Error('Private console service unavailable');
 }
 
-/** Upstreams that reach each bound private service through the private entrypoint. */
 export function privateUpstreams(release: ReleaseBindings): Partial<Record<string, Upstream>> {
 	const upstreams: Partial<Record<string, Upstream>> = {};
 	for (const service of privateServices) {

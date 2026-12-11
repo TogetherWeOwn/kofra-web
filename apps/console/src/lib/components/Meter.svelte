@@ -1,14 +1,8 @@
 <script lang="ts">
-	/**
-	 * Used against included, as a bar (never a donut). The fill is the accent, then the
-	 * warning colour from 80% and the danger colour at 100%, always with the words beside it.
-	 * Sized with SVG attributes, so the strict style policy needs no inline styles.
-	 */
 	let { value, max, label, text }: { value: number; max: number; label: string; text: string } =
 		$props();
 	const ratio = $derived(max > 0 ? Math.min(1, Math.max(0, value / max)) : 0);
 	const tone = $derived(ratio >= 1 ? 'danger' : ratio >= 0.8 ? 'warning' : 'ok');
-	// A sliver stays visible for small non-zero values.
 	const shown = $derived(value > 0 ? Math.max(ratio, 0.01) : 0);
 </script>
 

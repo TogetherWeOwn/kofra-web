@@ -8,7 +8,6 @@
     "dev": "node scripts/dev-runner.ts site",
     "dev:console": "node scripts/dev-runner.ts console",
     "typecheck": "vp run -r --cache --concurrency-limit 4 typecheck",
-    "tc": "vp run -r --cache --concurrency-limit 4 typecheck",
     "check:changed": "node scripts/check-changed.ts",
     "lint": "vp lint --report-unused-disable-directives",
     "lint:words": "node scripts/forbidden-words.mjs",

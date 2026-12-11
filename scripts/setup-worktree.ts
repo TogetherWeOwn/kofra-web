@@ -75,8 +75,6 @@ if (installStatus !== 0 || cancelSignal) {
 	process.exit(installStatus || 1);
 }
 
-// pnpm cannot clone or hardlink across filesystems, so a store on another
-// device silently turns every worktree install into a full copy.
 const storeDir: unknown = JSON.parse(
 	NodeFS.readFileSync(NodePath.join(worktree, 'node_modules', '.modules.yaml'), 'utf8')
 ).storeDir;
@@ -99,7 +97,6 @@ if (
 	);
 }
 
-// Worktrees link main-checkout env files; replace only symlinks so real files always survive.
 for (const file of ENV_FILES) {
 	const source = NodePath.join(projectRoot, file);
 	const sourceStat = NodeFS.lstatSync(source, { throwIfNoEntry: false });

@@ -1,6 +1,3 @@
-// Renders the social preview image (static/og.png, 1200×630) and the square logo
-// (static/logo.png, 512×512) with the site's own font and colours. Run after a brand or
-// tagline change: node scripts/og-image.mjs. The outputs are committed.
 import { chromium } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';

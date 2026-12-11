@@ -1,8 +1,3 @@
-// Short signed tokens the console hands to its own pages: an upload address, or the exact
-// list of files a delete confirmation showed. HMAC-SHA256 under a key derived from a server
-// secret, so a page cannot change what the server agreed to. They are not credentials: every
-// request that carries one still passes the Access check first.
-
 const enc = new TextEncoder();
 const LABEL = 'kofra-console/tokens/v1';
 
@@ -24,7 +19,6 @@ function fromB64url(s: string): Uint8Array<ArrayBuffer> | null {
 
 export type TokenKey = CryptoKey;
 
-/** The token key, derived from a server secret with a fixed label. */
 export async function tokenKey(secret: string): Promise<TokenKey> {
 	const root = await crypto.subtle.importKey(
 		'raw',
@@ -40,7 +34,6 @@ export async function tokenKey(secret: string): Promise<TokenKey> {
 	]);
 }
 
-/** `payload.signature`. The payload names its purpose and expiry (seconds). */
 export async function seal(
 	key: TokenKey,
 	purpose: string,
@@ -52,7 +45,6 @@ export async function seal(
 	return `${body}.${b64url(sig)}`;
 }
 
-/** The token's data, or null when it is malformed, forged, expired or for another purpose. */
 export async function open<T extends Record<string, unknown>>(
 	key: TokenKey,
 	purpose: string,

@@ -8,10 +8,6 @@
 	let { code, title }: Props = $props();
 </script>
 
-<!--
-	Long lines wrap instead of scrolling, so the block never needs keyboard focus to be read.
-	Plain text: no highlighting script, no copy button (the site ships no JavaScript beyond the theme toggle).
--->
 <figure class="code">
 	{#if title}<figcaption>{title}</figcaption>{/if}
 	<pre><code>{code}</code></pre>

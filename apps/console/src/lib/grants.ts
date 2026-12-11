@@ -2,7 +2,6 @@ import type { Grant } from '@kofra/api';
 
 export type Access = Grant['access'];
 
-/** "Read and write: backups · Read only: photos, projects" */
 export function grantSummary(grants: Grant[]): string {
 	const rw = grants.filter((g) => g.access === 'read_write').map((g) => g.bucket);
 	const r = grants.filter((g) => g.access === 'read').map((g) => g.bucket);
@@ -17,7 +16,6 @@ export function grantSummary(grants: Grant[]): string {
 		.join(' · ');
 }
 
-/** Grants from the create form: one `access:<bucket>` field per bucket, "none" by default. */
 export function grantsFromForm(form: FormData, buckets: string[]): Grant[] {
 	const out: Grant[] = [];
 	for (const bucket of buckets) {

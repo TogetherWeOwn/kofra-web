@@ -1,8 +1,16 @@
 import { KofraError } from '@kofra/api';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { actions } from './+page.server.js';
 
 vi.mock('$app/paths', () => ({ resolve: (id: string) => id }));
+
+const T0 = Date.UTC(2026, 11, 5, 12);
+beforeEach(() => {
+	vi.useFakeTimers({ now: T0, toFake: ['Date'] });
+});
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 const provision = actions.provision!;
 const replace = actions.replace!;
@@ -22,7 +30,6 @@ const problem = (status: number, code: string) =>
 		retryable: false
 	});
 
-/** `secret` is the create answer's secret (null: a replay); `listed` the workspace's keys. */
 function event(
 	fields: Record<string, string>,
 	o: {
@@ -78,7 +85,7 @@ it('keeps the typed bucket name through the identity check for a stale sign-in s
 	const { create, event: e } = event({ bucket: 'team-photos' });
 	(e.locals as { me: unknown }).me = {
 		user: { totp: false, passkeys: 0 },
-		session: { step_at: new Date(Date.now() - 11 * 60_000).toISOString(), level: 1 }
+		session: { step_at: new Date(T0 - 11 * 60_000).toISOString(), level: 1 }
 	};
 	await expect(provision(e)).rejects.toMatchObject({
 		status: 303,
@@ -91,7 +98,7 @@ it('keeps the bucket name through the identity check before replacing a key', as
 	const { revoke, event: e } = event({ bucket: 'team-photos', key_id: 'KFKEY000000001' });
 	(e.locals as { me: unknown }).me = {
 		user: { totp: false, passkeys: 0 },
-		session: { step_at: new Date(Date.now() - 11 * 60_000).toISOString(), level: 1 }
+		session: { step_at: new Date(T0 - 11 * 60_000).toISOString(), level: 1 }
 	};
 	await expect(replace(e)).rejects.toMatchObject({
 		status: 303,
@@ -108,6 +115,18 @@ type Result = {
 };
 
 describe('/start provision', () => {
+	it('creates nothing before the payment is confirmed', async () => {
+		const { create, event: e } = event({ bucket: 'files-ab12cd' });
+		const locals = e.locals as unknown as {
+			apiFetch: () => Promise<Response>;
+			api: { buckets: { create: () => unknown } };
+		};
+		locals.apiFetch = async () => Response.json({ capacity_status: 'pending' });
+		expect(((await provision(e)) as Result).status).toBe(409);
+		expect(locals.api.buckets.create).not.toHaveBeenCalled();
+		expect(create).not.toHaveBeenCalled();
+	});
+
 	it('creates the key with a stable idempotency key, shows the secret once and keeps no cookie', async () => {
 		const { create, revoke, set, event: e } = event({ bucket: 'files-ab12cd' });
 		const result = (await provision(e)) as Result;

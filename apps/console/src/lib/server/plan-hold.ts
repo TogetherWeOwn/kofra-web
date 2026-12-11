@@ -1,11 +1,8 @@
 import type { BillingState } from './billing.js';
 
-// What Get started tells a customer whose plan exists but cannot take uploads yet. Server-side
-// text keeps it out of the client bundle.
 export interface PlanHold {
 	title: string;
 	message: string;
-	// The Billing link says what the customer can do there.
 	action: string;
 }
 
@@ -32,7 +29,6 @@ export function planHold({
 			message: 'Billing shows what to do next.',
 			action: 'Open Billing to see why'
 		};
-	// Defensive: the API sends nothing else on this stage today.
 	return {
 		title: 'Your plan is not active',
 		message: 'Billing shows its status.',

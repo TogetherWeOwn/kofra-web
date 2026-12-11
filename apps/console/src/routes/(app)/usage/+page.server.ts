@@ -3,7 +3,6 @@ import { recentDays } from '#lib/server/lists.js';
 import { KofraError, paginate } from '@kofra/api';
 import type { PageServerLoad } from './$types';
 
-/** Every bucket the console can open, across pages. */
 async function openNames(locals: App.Locals): Promise<string[]> {
 	const names: string[] = [];
 	const list = (a: { limit?: number; cursor?: string }) => locals.api.buckets.list(a);
@@ -29,7 +28,6 @@ export const load: PageServerLoad = async ({ locals }) => {
 				: null,
 			locals.api.usage.buckets({ limit: 200 }),
 			locals.countsComplete(),
-			// Best effort: without it the rows link to the file browser as before.
 			features.connect ? openNames(locals).catch(() => null) : null
 		]);
 		let notice = 'Figures for the last two days are provisional and can still change.';
@@ -45,7 +43,6 @@ export const load: PageServerLoad = async ({ locals }) => {
 			days,
 			notice,
 			buckets: buckets.data,
-			// Buckets the console can open link to their files; the others to their Open page.
 			open,
 			countsComplete,
 			crumbs: [{ label: 'Usage' }]

@@ -39,3 +39,15 @@ it('shares the account request with the shell while listing keys in parallel', a
 	});
 	expect(get).toHaveBeenCalledTimes(1);
 });
+
+it.each(['TESTACCESSKEY0001', '<b>x</b>'])(
+	'announces no revoke for %s, which is still listed or not a key ID',
+	async (revoked) => {
+		const page = await load({
+			locals: { api: { keys: { list: async () => ({ data: [{ id: 'TESTACCESSKEY0001' }] }) } } },
+			parent: async () => ({ account: { limits: { active_keys: 10 }, s3_endpoint: 'x' } }),
+			url: new URL(`https://console.example/keys?${new URLSearchParams({ revoked })}`)
+		} as unknown as Parameters<typeof load>[0]);
+		expect(page).toMatchObject({ revoked: null });
+	}
+);

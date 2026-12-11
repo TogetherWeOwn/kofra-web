@@ -16,8 +16,6 @@ const apex = 'kofra.app';
 const www = `www.${apex}`;
 const target = process.env.TARGET;
 assert.ok(target === 'preview' || target === 'production', 'Invalid release target');
-// A preview is an isolated test site for one pull request: its own Worker on workers.dev,
-// never a Custom Domain, route or DNS record on kofra.app.
 const preview = target === 'preview';
 const stage = process.env.PREVIEW_STAGE ?? '';
 assert.ok(!preview || /^pr[1-9][0-9]{0,8}$/.test(stage), 'Invalid preview stage');
@@ -43,9 +41,6 @@ assert.ok(
 	legal || Object.keys(settings).every((key) => identityFields.has(key)),
 	'Incomplete or invalid publication settings'
 );
-// The live price list on /pricing: off unless the environment says exactly "true". On, the
-// site reads the catalogue from the API Worker through a service binding, so that Worker
-// must be named.
 const pricesLive = process.env.KOFRA_PRICES_LIVE ?? '';
 assert.match(pricesLive, /^(?:true|false)?$/, 'Invalid live prices flag');
 const apiWorker = process.env.KOFRA_API_WORKER ?? '';
@@ -53,10 +48,8 @@ assert.ok(
 	pricesLive !== 'true' || /^[a-z0-9][a-z0-9-]{0,62}$/.test(apiWorker),
 	'Live prices need a valid API Worker name'
 );
-// Plan buttons on /pricing link the console sign-up (with the plan) only when this says "true".
 const signupLinks = process.env.KOFRA_SIGNUP_LINKS ?? '';
 assert.match(signupLinks, /^(?:true|false)?$/, 'Invalid sign-up links flag');
-// The console the plan buttons link to: this environment's console, an https origin.
 const signupOrigin = process.env.KOFRA_SIGNUP_ORIGIN || 'https://console.kofra.app';
 assert.ok(
 	(() => {
@@ -69,7 +62,6 @@ assert.ok(
 	})(),
 	'Invalid sign-up origin'
 );
-// Preview plan buttons must never send testers to the production console.
 assert.ok(
 	!(preview && signupLinks === 'true') ||
 		(process.env.KOFRA_SIGNUP_ORIGIN && signupOrigin !== 'https://console.kofra.app'),
@@ -182,11 +174,9 @@ async function deploy() {
 	config.name = worker;
 	config.workers_dev = preview;
 	config.preview_urls = false;
-	// A preview runs no scheduled jobs.
 	if (preview) config.triggers = { crons: [] };
 	config.analytics_engine_datasets = [
 		{ binding: 'WORKER_ERRORS', dataset: `kofra_site_errors_${target}` },
-		// Funnel step counts; a data point holds the step name only.
 		{ binding: 'FUNNEL', dataset: `kofra_funnel_${target}` }
 	];
 	config.vars = {
@@ -270,9 +260,6 @@ async function smoke() {
 		'Expected the console sign-in link'
 	);
 	assert.ok(!signUp.test(pages[0][1]), 'The site must keep signup invite-only');
-	// /pricing renders per request (live prices, the funnel count), so it is checked as served.
-	// Without live prices it must show the same announcement and call to action as its
-	// Markdown twin in the artifact.
 	const twin = readFileSync(join(bundle, 'client', 'pricing.md'), 'utf8');
 	const announcement = twin.split('\n').find((line) => line.includes('announced'));
 	const cta = twin.match(/\[([^\]]+)\]\(https:\/\/kofra\.app(\/early-access)\)/);
@@ -289,7 +276,6 @@ async function smoke() {
 			pricesLive === 'true',
 			'The pricing page does not match the live prices setting'
 		);
-		// Any sign-up link, on the production console or this environment's.
 		const links = [...html.matchAll(/href="(https:\/\/[^"/]+)\/signup([^"]*)"/g)];
 		if (pricesLive === 'true' && signupLinks === 'true') {
 			assert.ok(links.length > 0, 'Expected plan sign-up links');
@@ -436,7 +422,6 @@ async function releaseHealth(command) {
 				'An earlier attempt is still active. Restore the last healthy version before retrying.'
 			);
 		}
-		// Check the deployment credential can read analytics before making changes.
 		const end = Date.now();
 		await cf.traffic(previous.id, end - 180_000, end);
 		writeFileSync(path, previous.id, { mode: 0o600, flag: 'wx' });

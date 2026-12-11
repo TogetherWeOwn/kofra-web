@@ -1,6 +1,8 @@
 import { KofraError } from '@kofra/api';
 import { expect, it, vi } from 'vitest';
-import { load } from './+page.server.js';
+import { actions as deleteFiles } from '../delete-files/+page.server.js';
+import { actions as stopUploads } from '../stop-uploads/+page.server.js';
+import { actions, load } from './+page.server.js';
 
 vi.mock('$app/paths', () => ({
 	resolve: (id: string) => id
@@ -37,4 +39,26 @@ it.each([
 	} as unknown as Parameters<typeof load>[0]);
 
 	expect(result).toMatchObject({ blockedTitle: title, plan: null });
+});
+
+it.each([
+	['a bucket', actions.default!, { confirm: 'other' }],
+	['files', deleteFiles.default!, { key: 'a.txt', etag: '"x"', token: 't' }],
+	['unfinished uploads', stopUploads.default!, { token: 't' }]
+])('deletes no %s the confirmation did not cover', async (_, action, fields) => {
+	const called = vi.fn();
+	const form = new FormData();
+	for (const [name, value] of Object.entries(fields)) form.set(name, value);
+	const answer = await Promise.resolve(
+		action({
+			params: { bucket: 'example' },
+			request: new Request('https://console.example/', { method: 'POST', body: form }),
+			locals: {
+				api: { buckets: { delete: called } },
+				files: { deleteFiles: called, stopOpenUploads: called }
+			}
+		} as never)
+	).catch((e: unknown) => e);
+	expect(answer).toMatchObject({ status: 400 });
+	expect(called).not.toHaveBeenCalled();
 });

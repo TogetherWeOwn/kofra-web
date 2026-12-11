@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadProofReport, parseProofReport, PROOF_URL, resetProofCache } from './proof.js';
 
-// Test fixtures only: these figures are synthetic and never shown publicly.
 const NOW = Date.parse('2026-12-03T12:00:00Z');
 const at = (t: number) => () => t;
 const kofra = {

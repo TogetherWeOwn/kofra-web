@@ -1,5 +1,3 @@
-// WebDAV guide: the connection settings, the app password, each operating system's built-in
-// client, rclone, and the limits. WebDAV is not open yet; the page says so first.
 import type { Block } from '#lib/blocks.js';
 import { PROFILE, WEBDAV_HOST, WEBDAV_URL } from '#lib/content.js';
 

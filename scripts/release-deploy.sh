@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-# Deploys the marketing site (apps/site). Called by
-# .github/workflows/deploy-production.yml and .github/workflows/site-preview.yml
-# with the matching GitHub environment's secrets and variables in the step env.
-#   preview     builds the site, deploys it to its own workers.dev test site
-#               (ts-kofra-web-pr<N>-site, set by PREVIEW_STAGE), smoke-tests it.
-#   production  builds the site, records the live version, deploys it to
-#               kofra-site, watches its health, and restores the recorded version
-#               if the deploy or the watch fails or the run is cancelled.
-# The console is deployed by kofra-api's deploy, not here.
 set -euo pipefail
 
 target="${1:?usage: scripts/release-deploy.sh preview|production}"

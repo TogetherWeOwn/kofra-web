@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - main
-  # Redeploys main after a variable or secret change. A deploy that fails its
-  # health watch restores the previous site version by itself.
   workflow_dispatch:
 
 permissions:
@@ -47,12 +45,8 @@ jobs:
           node-version-file: package.json
           cache: true
 
-      # Builds the site, records the live version, deploys, and watches health for
-      # about four minutes. It restores the recorded version if the deploy or the
-      # watch fails or the run is cancelled (docs/operations/04_site_release.md).
       - name: Deploy production site
         run: bash scripts/release-deploy.sh production
-        # The production environment's Cloudflare credentials and site secrets.
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

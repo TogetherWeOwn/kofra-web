@@ -8,24 +8,16 @@ with a version tag. This page covers what a person has to know or set up once.
 
 Every push to `main` runs `Deploy production`: it builds the marketing site from the merge commit, deploys it to
 the `kofra-site` Worker, watches its health, and posts a `deploy / production` commit status
-([04_site_release.md](./04_site_release.md) has the details). Runs queue one after another and are never cancelled,
-and a run that takes more than 15 minutes fails. The console is built and deployed by kofra-api's Deploy production; this repository's deploy does not start it. Console-only changes ship with the next kofra-api merge, or by running kofra-api's Deploy production (`workflow_dispatch`).
+([04_site_release.md](./04_site_release.md) has the details). The console is built and deployed by kofra-api's Deploy production; this repository's deploy does not start it. Console-only changes ship with the next kofra-api merge, or by running kofra-api's Deploy production (`workflow_dispatch`).
 
 - **Redeploy after a variable or secret change:** run `Deploy production` from `main` (`workflow_dispatch`).
-- **A bad deploy:** the deploy restores the previous site version by itself when its health watch fails. For a
-  regression found later, fix forward with a normal PR, or revert the merge commit; the revert deploys like any other.
+- **A bad deploy:** for a regression found after the health watch, fix forward with a normal PR, or revert the merge commit; the revert deploys like any other.
 - **Database changes:** production is not rolled back with the code, so a migration in `apps/site/migrations` must be
-  rollback-safe (expand/contract). The `Migrations are rollback-safe` job in `Check` fails a PR that drops or renames
-  a table or column that code still uses (at the live commit or in the PR), or adds a NOT NULL column without a
-  default. Stop using a column in one release and drop it in the next. A reviewed exception, such as a table
-  rebuild that keeps its name, takes a `-- rollback-safe: <reason>` comment on the statement.
+  rollback-safe (expand/contract). Stop using a column in one release and drop it in the next.
 
 ## Previews
 
-Label a same-repository PR `preview` to deploy its own test site, `ts-kofra-web-pr<N>-site`, on workers.dev. It
-redeploys on every push, comments its address on the PR, and is removed when the label is removed or the PR
-closes (`site-preview.yml`, `site-preview-cleanup.yml`). A previous teardown that failed keeps the label, and the
-daily cleanup run retries it. A preview never uses a Custom Domain, route or DNS record.
+Label a same-repository PR `preview` to deploy its own test site, `ts-kofra-web-pr<N>-site`, on workers.dev.
 
 ## Version tags
 
@@ -37,10 +29,6 @@ daily cleanup run retries it. A preview never uses a Custom Domain, route or DNS
 
 A tag only labels a commit; it deploys nothing. Set the repository variable `PAUSE_NIGHTLY=true` to stop scheduled
 nightlies. Manual runs still work.
-
-## How a version is decided
-
-The version comes from the tag and is stamped into the build in memory. Nothing is committed before the release. After a stable release, the `finalize` job commits `chore(release): prepare vX.Y.Z` to `main` as the Release App, retrying a rebase up to five times, because `main` moves while the job runs.
 
 ## One-time setup
 

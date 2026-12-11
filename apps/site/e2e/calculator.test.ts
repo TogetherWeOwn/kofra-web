@@ -73,7 +73,6 @@ test('links each current provider to its prefilled migration guide', async ({ pa
 });
 
 test('updates monthly savings from the PAYG rates supplied to the browser', async ({ page }) => {
-	// Substitute the calculator's server-rendered price data with a synthetic monthly plan.
 	const payg = { perTB: 10, minimumMonthly: 15, downloadMultiple: 2, extraPerGB: 0.02 };
 	await page.route('**/calculator', async (route) => {
 		const response = await route.fetch();

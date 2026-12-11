@@ -1,5 +1,13 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { load } from './+page.server.js';
+
+const T0 = Date.UTC(2026, 11, 5, 12);
+beforeEach(() => {
+	vi.useFakeTimers({ now: T0, toFake: ['Date'] });
+});
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 it('returns members without billing access to their workspace', async () => {
 	const apiFetch = vi.fn();
@@ -16,7 +24,6 @@ it('returns members without billing access to their workspace', async () => {
 	expect(apiFetch).not.toHaveBeenCalled();
 });
 
-/** A paid workspace with no first file yet; `keys` are its access keys (or an error reading them). */
 function paidLoad(search: string, stepAt: string, keys: unknown[] | Error = []) {
 	const state = { capacity_status: 'paid', options: [], pricing: { extra_per_gb: 0.01 } };
 	const apiFetch = vi.fn(async (input: RequestInfo | URL) =>
@@ -49,7 +56,7 @@ function paidLoad(search: string, stepAt: string, keys: unknown[] | Error = []) 
 	return { list, result };
 }
 
-const fresh = () => new Date().toISOString();
+const fresh = () => new Date(T0).toISOString();
 const key = (name: string, created_at: string, ...grants: [string, string][]) => ({
 	id: `KFKEY${created_at.slice(0, 4)}`,
 	name,
@@ -59,7 +66,7 @@ const key = (name: string, created_at: string, ...grants: [string, string][]) =>
 });
 
 it('keeps the bucket name from the identity check and warns before a stale step', async () => {
-	const stale = new Date(Date.now() - 11 * 60_000).toISOString();
+	const stale = new Date(T0 - 11 * 60_000).toISOString();
 	const data = await paidLoad('?bucket=team-photos', stale).result;
 	expect(data.bucket).toBe('team-photos');
 	expect(data.bucketHelp).toContain('confirm it’s you before it creates the key');

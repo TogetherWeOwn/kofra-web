@@ -1,6 +1,5 @@
 import 'vite-plus/test/config';
 import { defineConfig } from 'vite-plus';
-import * as NodeURL from 'node:url';
 import { cachedTestTasks } from './scripts/lib/cached-tests.ts';
 import { cliTestFiles } from './scripts/lib/cli-test-files.ts';
 
@@ -12,7 +11,6 @@ const TEST_EXCLUDE = [
 	'**/.{idea,git,cache,output,temp}/**'
 ];
 
-// Directories whose tests belong to a package's own test config.
 const TEST_CONFIG_PACKAGES = [
 	'apps/console',
 	'apps/site',
@@ -20,13 +18,8 @@ const TEST_CONFIG_PACKAGES = [
 	'packages/tokens',
 	'packages/ui'
 ];
-// `vp test run <file>` from the repo root hands each file to its package's
-// config. Packages that borrow this config (`--config ../../vite.config.ts`) run
-// from their own directory, as CI does, so they keep one plain project.
 const isRepoRootTestRun = process.cwd() === import.meta.dirname;
 
-// Setting up every package's project costs 5-20 s; a run that names test files
-// only needs the projects that own them.
 const ownedTestProjects = await (async () => {
 	const files = isRepoRootTestRun ? await cliTestFiles() : undefined;
 	if (!files) return undefined;
@@ -48,13 +41,13 @@ export default defineConfig({
 	},
 	test: {
 		environment: 'node',
-		// Fixture subprocesses must not inherit the outer task runner’s cache policy.
+		// vp reads VP_REMOTE_CACHE and VP_REMOTE_CACHE_URL from the environment, which
+		// fixture subprocesses would inherit from the outer run.
 		env: { VP_REMOTE_CACHE: 'off', VP_REMOTE_CACHE_URL: '' },
 		exclude: TEST_EXCLUDE,
 		hookTimeout: 60_000,
 		testTimeout: 60_000,
 		allowOnly: !process.env.CI,
-		// Flaky tests are fixed, not retried.
 		retry: 0,
 		fakeTimers: {
 			toFake: [
@@ -85,7 +78,6 @@ export default defineConfig({
 											exclude: [
 												...TEST_EXCLUDE,
 												...TEST_CONFIG_PACKAGES.map((dir) => `${dir}/**`),
-												// node:test, run by `node --test` in CI (Test job).
 												'scripts/**'
 											]
 										}
@@ -97,7 +89,6 @@ export default defineConfig({
 			: {})
 	},
 	staged: {
-		// In order, so lint reads the formatted file. CI lint failures cost a full round trip.
 		'*': ['vp fmt --no-error-on-unmatched-pattern', 'vp lint --no-error-on-unmatched-pattern']
 	},
 	fmt: {
@@ -112,25 +103,18 @@ export default defineConfig({
 			'.wrangler',
 			'worker-configuration.d.ts',
 			'LICENSE',
-			// Generated from tokens.json by packages/tokens/scripts/build.ts.
 			'packages/tokens/tokens.css',
-			// Vendored unchanged from kofra-api; packages/api/src/vendor.spec.ts pins the hashes.
-			'packages/api/vendor/**'
+			'packages/api/vendor/**',
+			'.macroscope/ignore.md'
 		],
 		sortPackageJson: {},
-		// The code style this repo was written in (prettier.config.js at 4da6d23), so adopting
-		// Vite+ reformats nothing. Svelte files were formatted too (prettier-plugin-svelte).
 		useTabs: true,
 		singleQuote: true,
 		trailingComma: 'none',
 		printWidth: 100,
 		svelte: true,
 		overrides: [
-			// The release sets the root version with a two-space `"version"` line
-			// (.github/scripts/set-release-version.cjs).
 			{ files: ['./package.json'], options: { useTabs: false } },
-			// Blueprint workflow files keep the templates' style: the workflow script tests rewrite
-			// double-quoted constants (resolve-release.test.cjs), and updates diff cleanly.
 			{
 				files: ['.github/**'],
 				options: { useTabs: false, singleQuote: false, trailingComma: 'all' }
@@ -149,7 +133,6 @@ export default defineConfig({
 			'.svelte-kit',
 			'.wrangler',
 			'worker-configuration.d.ts',
-			// Vendored unchanged from kofra-api; packages/api/src/vendor.spec.ts pins the hashes.
 			'packages/api/vendor/**'
 		],
 		plugins: ['eslint', 'oxc', 'unicorn', 'typescript'],
@@ -171,34 +154,9 @@ export default defineConfig({
 			'kofra/no-test-in-loop': 'error',
 			'kofra/no-test-timeout-or-unreasoned-skip': 'error',
 			'kofra/no-wall-clock-in-tests': 'error',
-			'kofra/require-suppression-reason': 'error'
+			'kofra/require-suppression-reason': 'error',
+			'typescript/no-explicit-any': 'error'
 		},
-		overrides: [
-			{
-				// Blueprint-owned workflow scripts. Fix them in the repo blueprint, then delete this override.
-				files: ['.github/scripts/**'],
-				rules: { 'kofra/no-low-value-comments': 'warn' }
-			},
-			{
-				// The blueprint imports node:url for repos with a resolve block; this repo has none.
-				files: ['vite.config.ts'],
-				rules: { 'eslint/no-unused-vars': 'warn' }
-			},
-			{
-				// The apps, packages and release scripts predate these rules (ESLint at 4da6d23).
-				// Fix their findings, then delete this override.
-				files: ['apps/**', 'packages/**', 'scripts/*.mjs'],
-				rules: {
-					'oxc/no-accumulating-spread': 'warn',
-					'kofra/no-low-value-comments': 'warn',
-					'kofra/no-polling-loop-in-tests': 'warn',
-					'kofra/no-real-time-wait-in-tests': 'warn',
-					'kofra/no-test-in-loop': 'warn',
-					'kofra/no-test-timeout-or-unreasoned-skip': 'warn',
-					'kofra/no-wall-clock-in-tests': 'warn'
-				}
-			}
-		],
 		options: {
 			reportUnusedDisableDirectives: 'error',
 			typeAware: false,

@@ -4,9 +4,9 @@ import * as Option from 'effect/Option';
 import { getPropertyName, unwrapExpression } from '../utils.ts';
 
 const TEST_FILE_PATTERN = /\.(?:test|spec)\.[cm]?[jt]sx?$/u;
-// Opt-in suites that drive real provider agents through whole turns; minutes are the
-// expected cost there, not a hidden wait.
 const LIVE_TEST_FILE_PATTERN = /\.live\.(?:test|spec)\.[cm]?[jt]sx?$/u;
+const TEST_CONFIG_FILE_PATTERN = /(?:^|[/\\])(?:vite|vitest|playwright)\.config\.[cm]?[jt]s$/u;
+const RETRY_OPTIONS = new Set(['retries', 'retry']);
 const TEST_FUNCTIONS = new Set(['describe', 'it', 'suite', 'test']);
 const HOOK_FUNCTIONS = new Set(['afterAll', 'afterEach', 'beforeAll', 'beforeEach']);
 const FOCUS_OR_SKIP_MODIFIERS = new Set(['only', 'skip', 'todo']);
@@ -18,11 +18,10 @@ const QUARANTINE_PATTERN =
 
 const TIMEOUT_MESSAGE =
 	'Per-test timeouts and retries hide waits that should be event-driven; the project timeout is the ceiling. Remove the override and await the milestone.';
+const RETRY_MESSAGE = 'Flaky tests are fixed, not retried. Set this to 0 and fix the test.';
 const SKIP_MESSAGE =
 	'A skipped test needs a tracking issue in the comment above it: `// quarantine: #1234 <why>`.';
 
-// Walks `it.effect.each(cases)` / `describe.skipIf(x)` / `it.layer(L)` down to the
-// identifier that registers the test.
 const chainRoot = (node: unknown): Option.Option<string> => {
 	const expression = unwrapExpression(node);
 	if (Option.isNone(expression)) return Option.none();
@@ -72,6 +71,25 @@ const isStringLiteral = (node: unknown) =>
 		(expression) => expression.type === 'Literal' && typeof expression.value === 'string'
 	);
 
+const isLiteralTrue = (node: unknown) =>
+	Option.exists(
+		unwrapExpression(node),
+		(expression) => expression.type === 'Literal' && expression.value === true
+	);
+
+// Playwright's `test.skip(condition, reason)` is a run-time gate, the same as `skipIf`.
+const isReasonedConditionalSkip = (node: ESTree.Node) => {
+	const call = node.parent;
+	if (call?.type !== 'CallExpression' || call.callee !== node) return false;
+	const [condition, reason] = call.arguments;
+	return (
+		condition !== undefined &&
+		!isStringLiteral(condition) &&
+		!isLiteralTrue(condition) &&
+		isStringLiteral(reason)
+	);
+};
+
 const enclosingStatement = (node: ESTree.Node): ESTree.Node => {
 	let current: ESTree.Node = node;
 	while (current.parent && !/(?:Statement|Declaration)$/u.test(current.type)) {
@@ -85,10 +103,20 @@ export default defineRule({
 		type: 'problem',
 		docs: {
 			description:
-				'Disallow per-test timeouts and retries, and require a tracking issue for skipped or focused tests.'
+				'Disallow per-test timeouts, retries in tests or test configs, and skipped or focused tests without a tracking issue.'
 		}
 	},
 	create(context) {
+		if (TEST_CONFIG_FILE_PATTERN.test(context.filename)) {
+			return {
+				Property(node) {
+					if (!Option.exists(getPropertyName(node.key), (name) => RETRY_OPTIONS.has(name))) return;
+					const value = unwrapExpression(node.value);
+					if (Option.exists(value, (v) => v.type === 'Literal' && v.value === 0)) return;
+					context.report({ node, message: RETRY_MESSAGE });
+				}
+			};
+		}
 		if (!TEST_FILE_PATTERN.test(context.filename)) return {};
 		const checkTimeouts = !LIVE_TEST_FILE_PATTERN.test(context.filename);
 
@@ -151,9 +179,9 @@ export default defineRule({
 				if (!Option.exists(getPropertyName(node.property), (n) => FOCUS_OR_SKIP_MODIFIERS.has(n))) {
 					return;
 				}
-				// `it["skip"](...)` is the same registration; only a dynamic key is unknowable here.
 				if (node.computed && !isStringLiteral(node.property)) return;
 				if (!isTestChain(node.object)) return;
+				if (isReasonedConditionalSkip(node)) return;
 				reportUnlessQuarantined(node);
 			}
 		};

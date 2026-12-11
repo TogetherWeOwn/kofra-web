@@ -1,6 +1,3 @@
-// Calls to the storage service: its S3 API, signed with the console's own key, and its admin
-// API, with the admin bearer token. Both secrets stay inside this module's closure: nothing
-// here returns them, logs them or puts them in an error.
 import type { Tenant0Config } from '../config.js';
 import {
 	EMPTY_SHA256,
@@ -15,7 +12,6 @@ import {
 } from './sigv4.js';
 import { blocks, escapeXml, strip, text } from './xml.js';
 
-/** A refusal or failure from the storage service: its status and code, never a secret. */
 export class StorageError extends Error {
 	constructor(
 		readonly status: number,
@@ -56,18 +52,14 @@ export interface Head {
 	modified: string;
 }
 
-/** Calls that change nothing get this long; uploads stream for as long as they take. */
 const CALL_TIMEOUT_MS = 20_000;
-/** Bound on pages read for one admin listing, so a broken cursor cannot loop forever. */
 const MAX_PAGES = 20;
 
 async function failure(res: Response): Promise<StorageError> {
 	let body = '';
 	try {
 		body = await res.text();
-	} catch {
-		/* no body */
-	}
+	} catch {}
 	let code = text(body, 'Code');
 	let message = text(body, 'Message');
 	if (!code) {
@@ -75,9 +67,7 @@ async function failure(res: Response): Promise<StorageError> {
 			const j = JSON.parse(body) as { error?: unknown; message?: unknown };
 			if (typeof j.error === 'string') code = j.error;
 			if (typeof j.message === 'string') message = j.message;
-		} catch {
-			/* not JSON */
-		}
+		} catch {}
 	}
 	return new StorageError(res.status, code ?? `HTTP${res.status}`, message ?? '');
 }
@@ -91,13 +81,12 @@ const urlDecode = (s: string | undefined, encoded: boolean) => {
 	}
 };
 
-/** An access key id as a path segment; anything else never reaches the service. */
 function keyPath(id: string): string {
 	if (!/^[A-Z0-9]{16,128}$/.test(id)) throw new StorageError(404, 'NoSuchAccessKey');
 	return id;
 }
 
-/** A stream body with a declared length, so the service gets Content-Length. */
+/** FixedLengthStream makes fetch send Content-Length rather than a chunked body. */
 function sized(body: ReadableStream<Uint8Array>, length: number): ReadableStream<Uint8Array> {
 	const Fixed = (globalThis as { FixedLengthStream?: new (n: number) => TransformStream })
 		.FixedLengthStream;
@@ -116,7 +105,6 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 
 	function target(bucket?: string, key?: string): string {
 		let path = '/';
-		// A name that could not be a bucket never reaches the service.
 		if (bucket !== undefined && !/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket))
 			throw new StorageError(404, 'NoSuchBucket');
 		if (bucket) path += bucket;
@@ -137,7 +125,7 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 
 	function fetchWithTimeout(request: Request): Promise<Response> {
 		const { upstream } = cfg;
-		// Deployed bindings create the signal after RPC. Loopback tests send HTTP directly.
+		// An AbortSignal cannot cross RPC: deployed bindings make it after the call.
 		if (upstream.fetchWithTimeout) return upstream.fetchWithTimeout(request, CALL_TIMEOUT_MS);
 		return upstream.fetch(new Request(request, { signal: AbortSignal.timeout(CALL_TIMEOUT_MS) }));
 	}
@@ -210,8 +198,6 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 	}
 
 	return {
-		// ---- S3, with the console's key -------------------------------------------------
-
 		async listBuckets(): Promise<{ name: string; created: string }[]> {
 			const xml = await (await ok(await s3({ method: 'GET' }))).text();
 			return blocks(xml, 'Bucket').map((b) => ({
@@ -252,7 +238,6 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 			};
 		},
 
-		/** The object's details, or null when there is no such object. */
 		async head(bucket: string, key: string): Promise<Head | null> {
 			const res = await s3({ method: 'HEAD', bucket, key });
 			if (res.status === 404) return null;
@@ -266,7 +251,6 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 			};
 		},
 
-		/** A new object; never replaces one (`If-None-Match: *`). */
 		async putNew(
 			bucket: string,
 			key: string,
@@ -314,7 +298,6 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 			return { etag: res.headers.get('etag') ?? '' };
 		},
 
-		/** Completes an upload into a new object; never replaces one. */
 		async completeUpload(
 			bucket: string,
 			key: string,
@@ -354,8 +337,6 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 			await ok(await s3({ method: 'DELETE', bucket, key, query: [['uploadId', uploadId]] }));
 		},
 
-		/** True when the bucket has at least one unfinished multipart upload. */
-		/** Unfinished multipart uploads in the bucket, up to MAX_PAGES pages of 1,000. */
 		async openUploads(
 			bucket: string,
 			maxPages = MAX_PAGES
@@ -374,7 +355,6 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 					const u = {
 						key: text(b, 'Key') ?? '',
 						uploadId: text(b, 'UploadId') ?? '',
-						// Unknown start: treated as just started, so it is never stopped as stale.
 						initiated: Number.isFinite(t) ? t : Date.now()
 					};
 					if (u.key && u.uploadId) out.push(u);
@@ -403,12 +383,10 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 			return blocks(xml, 'Upload').length > 0;
 		},
 
-		/** Deletes exactly the version with this ETag (412 when the object changed). */
 		async deleteObject(bucket: string, key: string, ifMatch: string) {
 			await ok(await s3({ method: 'DELETE', bucket, key, headers: { 'if-match': ifMatch } }));
 		},
 
-		/** A presigned GET on the public host. */
 		async presignGet(bucket: string, key: string, expiresIn: number): Promise<string> {
 			const path = target(bucket, key);
 			const q = await presignQuery(creds, {
@@ -420,8 +398,6 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 			});
 			return checkedUrl(publicBase, path, q);
 		},
-
-		// ---- admin API, with the admin token ---------------------------------------------
 
 		async listKeys(): Promise<KeySummary[]> {
 			const out: KeySummary[] = [];
@@ -478,7 +454,6 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 			if (!res.ok) throw await failure(res);
 		},
 
-		/** Live files and bytes per bucket, and whether the counters are complete. */
 		async usage(): Promise<{ seeded: boolean; buckets: BucketCount[] }> {
 			const buckets: BucketCount[] = [];
 			let seeded = true;

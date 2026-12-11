@@ -1,4 +1,3 @@
-// Copy for the FAQ, security, early access and licences pages.
 import type { Block } from '#lib/blocks.js';
 import plexSans from '#lib/licences/ibm-plex-sans.txt?raw';
 import plexMono from '#lib/licences/ibm-plex-mono.txt?raw';
@@ -70,7 +69,6 @@ export const LICENCES = {
 	lead: 'This website uses these open-source works. Their licences are reproduced in full below.'
 };
 
-/** Open-source works used on the site, with their full licence texts (src/lib/licences/). */
 export const LICENCE_WORKS = [
 	{
 		id: 'plex-sans',

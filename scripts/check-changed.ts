@@ -1,8 +1,9 @@
-// Runs the checks a change needs instead of all of them. Base: merge-base with origin/main.
 // @effect-diagnostics nodeBuiltinImport:off - standalone Node tooling runs before workspace dependencies resolve.
 import * as NodeChildProcess from 'node:child_process';
 
+import { decide, readWorkspace } from '../.github/scripts/ci-changes.cjs';
 import { vitePlusCommand } from './check-changed-command.ts';
+import { TEST_FILE } from './lib/cli-test-files.ts';
 
 const git = (...args: string[]) =>
 	NodeChildProcess.execFileSync('git', args, { encoding: 'utf8' }).split('\n').filter(Boolean);
@@ -14,22 +15,26 @@ const changed = [
 		...git('ls-files', '--others', '--exclude-standard')
 	])
 ];
-if (changed.every((file) => /\.(md|mdx|txt)$/.test(file) || file.startsWith('docs/'))) {
-	console.log('check-changed: nothing to run for these files');
-	process.exit(0);
-}
+const packages = readWorkspace();
+const names = decide(changed, packages, false).affected;
+const affected = packages.filter((pkg) => names.includes(pkg.name));
+console.log(`check-changed: ${affected.map((pkg) => pkg.name).join(', ') || 'no packages'}`);
 
-const run = (args: string[]) => {
-	const [command, commandArgs] = vitePlusCommand(args);
-	const result = NodeChildProcess.spawnSync(command, commandArgs, { stdio: 'inherit' });
+const spawn = (command: string, args: ReadonlyArray<string>, cwd?: string) => {
+	const result = NodeChildProcess.spawnSync(command, args, { stdio: 'inherit', cwd });
 	if (result.status !== 0) process.exit(result.status ?? 1);
 };
+const run = (args: string[]) => spawn(...vitePlusCommand(args));
+const filters = (list: typeof packages) => list.flatMap((pkg) => ['--filter', pkg.name]);
+
 run(['fmt', '--check']);
 run(['lint']);
-run(['run', '-r', 'typecheck']);
-const tests = changed.filter((file) => /\.test\.[cm]?[jt]sx?$/.test(file));
-run(
-	tests.length > 0 && tests.length === changed.length
-		? ['test', 'run', ...tests]
-		: ['run', '-r', 'test']
-);
+if (affected.length > 0) run(['run', ...filters(affected), 'typecheck']);
+const tested = affected.filter((pkg) => pkg.hasTest);
+if (tested.length > 0) run(['run', ...filters(tested), 'test']);
+const onlyTests = changed.every((file) => TEST_FILE.test(file));
+// The same build and byte budgets as ci.yml's Build job, for each affected app.
+for (const app of onlyTests ? [] : affected.filter((pkg) => pkg.dir.startsWith('apps/'))) {
+	run(['run', '--filter', app.name, 'build']);
+	spawn('node', ['scripts/budgets.mjs'], app.dir);
+}

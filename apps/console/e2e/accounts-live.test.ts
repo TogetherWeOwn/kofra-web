@@ -1,8 +1,3 @@
-// The sign-in and account journeys against the real account service and API (the Kofra API
-// Worker on a local D1; see live-servers.ts), not the in-memory fake: invites, the
-// verification link, the welcome step, the authenticator app with real codes, passkeys with
-// a virtual authenticator and the real WebAuthn checks, password reset, CSRF and API tokens.
-// Runs only when KOFRA_API_DIR names a built kofra-api checkout.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
@@ -15,14 +10,12 @@ const RUN = randomBytes(3).toString('hex');
 const PW = `live ${randomBytes(9).toString('base64url')} password`;
 const addr = (local: string) => `${local}.${RUN}${'@'}example.com`;
 
-// A deployed API's database (see live-servers.ts), or the local one.
 const REMOTE_D1 = process.env.KOFRA_E2E_REMOTE_D1;
 
 function sql(command: string): Record<string, unknown>[] {
 	const where = REMOTE_D1
 		? [REMOTE_D1, '--remote']
-		: // The launcher's own copy of the API configuration, the one it migrated and runs.
-			['DB', '--local', '--persist-to', STATE, '-c', path.join(STATE, 'api', 'wrangler.toml')];
+		: ['DB', '--local', '--persist-to', STATE, '-c', path.join(STATE, 'api', 'wrangler.toml')];
 	const out = execFileSync(wrangler, ['d1', 'execute', ...where, '--json', '--command', command], {
 		cwd: path.resolve(import.meta.dirname, '..'),
 		env: { ...process.env, CI: '1' },
@@ -31,12 +24,11 @@ function sql(command: string): Record<string, unknown>[] {
 	return (JSON.parse(out) as { results: Record<string, unknown>[] }[])[0]?.results ?? [];
 }
 
-/** A user's ID by address, as an SQL subquery (addresses are this run's own). */
 const userOf = (email: string) =>
 	`(SELECT id FROM account_users WHERE email_key = '${email.toLowerCase()}')`;
 
-// Remove what this run made (it may run against a shared staging database): its own
-// addresses exactly, and only workspaces whose members are all its own, by ID.
+// It may run against a shared staging database: remove its own addresses exactly, and only
+// workspaces whose members are all its own, by ID.
 test.afterAll(() => {
 	const addresses = [
 		'owner',
@@ -75,7 +67,6 @@ test.afterAll(() => {
 	expect(sql(`SELECT count(*) AS n FROM account_users WHERE id IN ${mine}`)[0]?.n).toBe(0);
 });
 
-/** What the operator interface does for a customer invite: the hash in D1, the token to the person. */
 function invite(email: string, confirms = true): string {
 	const token = randomBytes(32).toString('base64url');
 	const hash = createHash('sha256').update(token).digest('hex');
@@ -87,17 +78,21 @@ function invite(email: string, confirms = true): string {
 	return token;
 }
 
-/** The newest link token mailed to `email` (kept in the local outbox). */
 async function mailed(email: string): Promise<string> {
-	for (let i = 0; i < 30; i++) {
-		const rows = sql(
-			`SELECT text_body FROM account_mail_outbox WHERE to_addr = '${email.toLowerCase()}' ORDER BY id DESC LIMIT 1`
-		);
-		const m = /token=([A-Za-z0-9_-]{43})/.exec(String(rows[0]?.text_body ?? ''));
-		if (m) return encodeURIComponent(m[1]!);
-		await new Promise((r) => setTimeout(r, 300));
-	}
-	throw new Error('no mail');
+	let token = '';
+	await expect
+		.poll(
+			() => {
+				const rows = sql(
+					`SELECT text_body FROM account_mail_outbox WHERE to_addr = '${email.toLowerCase()}' ORDER BY id DESC LIMIT 1`
+				);
+				token = /token=([A-Za-z0-9_-]{43})/.exec(String(rows[0]?.text_body ?? ''))?.[1] ?? '';
+				return token;
+			},
+			{ message: `no mail to ${email}` }
+		)
+		.not.toBe('');
+	return encodeURIComponent(token);
 }
 
 function totp(secret: string, step: number): string {
@@ -139,7 +134,6 @@ async function signOut(page: Page) {
 	await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 }
 
-/** Invite, sign-up and the first workspace: a signed-in owner. */
 async function newOwner(page: Page, local: string, name = 'New Customer') {
 	const email = addr(local);
 	await page.goto(`/signup?invite=${invite(email)}`);
@@ -147,7 +141,6 @@ async function newOwner(page: Page, local: string, name = 'New Customer') {
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password').fill(PW);
 	await page.getByRole('button', { name: 'Create account' }).click();
-	// The invite for exactly this address confirms it: signed in at once, no mail.
 	await expect(page.getByLabel('Workspace name')).toHaveValue(`${name.split(' ')[0]}'s workspace`);
 	await page.getByRole('button', { name: 'Create workspace' }).click();
 	await expect(page).toHaveURL('/');
@@ -156,7 +149,6 @@ async function newOwner(page: Page, local: string, name = 'New Customer') {
 }
 
 test('invite, sign-up, workspace on the real service', async ({ page }) => {
-	// An invite for another address, or none, is refused by the service.
 	await page.goto(`/signup?invite=${invite(addr('someone-else'))}`);
 	await page.getByLabel('Name').fill('Wrong Person');
 	await page.getByLabel('Email').fill(addr('wrong'));
@@ -169,7 +161,6 @@ test('invite, sign-up, workspace on the real service', async ({ page }) => {
 	await axe(page);
 	const cookie = (await page.context().cookies()).find((c) => c.name === '__Host-kofra_session');
 	expect(cookie).toMatchObject({ secure: true, httpOnly: true, sameSite: 'Lax', path: '/' });
-	// The invite stood in for the confirmation link: none was issued.
 	expect(
 		sql(
 			`SELECT count(*) AS n FROM account_email_tokens WHERE purpose = 'verify' AND email = '${addr('owner')}'`
@@ -263,7 +254,6 @@ test('the authenticator app with real codes, then sign-in in two steps', async (
 	await login(page, email);
 	await expect(page.getByRole('heading', { name: 'Two-step verification' })).toBeVisible();
 	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
-	// The code that confirmed the app was spent by it (replay guard).
 	await page.getByLabel('Code', { exact: true }).fill(totp(secret, step));
 	await page.getByRole('button', { name: 'Continue' }).click();
 	await expect(page.getByText('That code did not work. Try again.')).toBeVisible();
@@ -271,7 +261,6 @@ test('the authenticator app with real codes, then sign-in in two steps', async (
 	await page.getByRole('button', { name: 'Continue' }).click();
 	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
 
-	// A recovery code works once.
 	await signOut(page);
 	await login(page, email);
 	await expect(page.getByRole('heading', { name: 'Two-step verification' })).toBeVisible();
@@ -332,17 +321,13 @@ test('password reset through the mailed link', async ({ browser, baseURL, page: 
 	await login(page, email, password);
 	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
 	await context.close();
-	// The reset ended the first browser's session.
 	await first.goto('/account');
 	await expect(first.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 });
 
 test('a passkey is registered and signs in, checked by the real WebAuthn verifier', async ({
-	page,
-	browserName
+	page
 }) => {
-	test.skip(browserName !== 'chromium', 'The virtual authenticator uses Chromium CDP.');
-	// A deployed API's passkeys belong to its own console host, not to this local one.
 	test.skip(!!REMOTE_D1, 'Passkeys are bound to the deployed console host.');
 	const cdp = await page.context().newCDPSession(page);
 	await cdp.send('WebAuthn.enable');

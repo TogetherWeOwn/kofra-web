@@ -1,7 +1,6 @@
 import { answer, declaredLength, tenantFiles } from '#lib/server/uploads.js';
 import type { RequestHandler } from './$types';
 
-/** One part of a multipart upload (`n` from 1), under the upload's token. */
 export const PUT: RequestHandler = async ({ locals, params, request, url }) => {
 	const files = tenantFiles(locals);
 	const length = declaredLength(request);

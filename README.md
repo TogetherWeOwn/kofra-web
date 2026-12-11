@@ -3,21 +3,7 @@
 The public web front end of Kofra: the marketing site, the customer console and the shared UI kit.
 
 **Status:** the marketing site (`apps/site`) is built and in early access; the console (`apps/console`)
-runs as a demo with sample data, ahead of sign-in and the management API. Pages, static assets and error
-responses carry `X-Robots-Tag: noindex` until launch.
-
-## Layout
-
-| Path              | Package          | What it is                                                       |
-| ----------------- | ---------------- | ---------------------------------------------------------------- |
-| `apps/site`       | `@kofra/site`    | Marketing site, with the waitlist and status page off by default |
-| `apps/console`    | `@kofra/console` | Customer console; server-rendered                                |
-| `packages/ui`     | `@kofra/ui`      | Shared Svelte 5 components, base styles and the theme script     |
-| `packages/tokens` | `@kofra/tokens`  | Design tokens (DTCG `tokens.json`) and generated `tokens.css`    |
-| `packages/api`    | `@kofra/api`     | The Kofra API client (TypeScript SDK) and the console's demo API |
-
-Stack: SvelteKit, Svelte 5 (runes), TypeScript (strict), Vite+, `@sveltejs/adapter-cloudflare` on Cloudflare
-Workers with static assets. Tests use Vitest and Playwright.
+defaults to a demo with sample data.
 
 ## Documentation
 
@@ -29,7 +15,7 @@ Workers with static assets. Tests use Vitest and Playwright.
 
 ## Contributing
 
-We have limited review capacity. Small, focused fixes are the most likely to be merged. Features need an approved discussion first.
+We have limited review capacity. Small, focused fixes are the most likely to be merged.
 
 - Read [CONTRIBUTING.md](./CONTRIBUTING.md) before you report a bug or open a pull request.
 - Put feature requests in [Ideas](https://github.com/TogetherWeOwn/kofra-web/discussions/categories/ideas).

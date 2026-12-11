@@ -148,7 +148,6 @@ export async function restore({
 	assert.match(previous, versionId, 'Invalid rollback target');
 	let active = await cf.active();
 	if (active.id === previous && checkAgain) {
-		// An interrupted deploy request may already have reached Cloudflare.
 		await wait(15_000);
 		active = await cf.active();
 	}

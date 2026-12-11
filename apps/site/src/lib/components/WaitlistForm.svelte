@@ -5,7 +5,6 @@
 </script>
 
 <svelte:head>
-	<!-- Cloudflare Turnstile: the only third-party script, on this page only, when the waitlist is on. -->
 	<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 	<script src={waitlistFormScript} defer></script>
 </svelte:head>

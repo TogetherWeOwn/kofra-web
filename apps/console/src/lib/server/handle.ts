@@ -23,10 +23,6 @@ function unavailable(): Response {
 	);
 }
 
-/**
- * One verifier per isolate and configuration, so the Access certs are cached between
- * requests. Tests pass their own.
- */
 let cached: { key: string; verify: AccessVerifier } | null = null;
 function verifierFor(cfg: Tenant0Config): AccessVerifier {
 	const key = JSON.stringify(cfg.access);
@@ -47,20 +43,12 @@ export interface HandleOptions {
 	now?: () => number;
 }
 
-/**
- * The console's request hook. "demo" serves per-visitor sample data. "tenant0" serves the
- * operator's own storage account and first checks Cloudflare Access's signed token on every
- * request (gate.ts). Any other configuration refuses every request: a build never serves a
- * workspace without its sign-in. "live" and "live-fake" sign customers in through the
- * account service (live.ts).
- */
 export function makeHandle(getConfig: () => ConsoleConfig, options: HandleOptions = {}): Handle {
 	return async ({ event, resolve }) => {
 		const cfg = getConfig();
 		if (cfg.mode === 'live' && cfg.liveBilling && event.url.pathname === '/webhooks/stripe')
 			return applyHeaders(await forwardStripeWebhook(cfg.api!, event.request));
 		if (cfg.mode === 'live' || cfg.mode === 'live-fake') return handleLive(cfg, event, resolve);
-		// The modes below have no customer sign-in.
 		event.locals.mode = cfg.mode;
 		event.locals.account = null;
 		event.locals.me = null;
@@ -91,7 +79,6 @@ export function makeHandle(getConfig: () => ConsoleConfig, options: HandleOption
 		const t = cfg.tenant0;
 		const gate = await checkRequest(event.request, t, (options.verifier ?? verifierFor)(t));
 		if (!gate.ok) {
-			// The reason only: never the token or a claim.
 			console.log(
 				JSON.stringify({
 					event: 'access-denied',
@@ -109,12 +96,10 @@ export function makeHandle(getConfig: () => ConsoleConfig, options: HandleOption
 			token: LOCAL_TOKEN,
 			baseUrl: 'https://api.kofra.app',
 			fetch: tenant.fetch,
-			// A retried write could repeat it; the transport answers in one go.
 			maxRetries: 0
 		});
 		event.locals.files = new Tenant0Files(tenant, storage, tokenKey(t.storage.secret), now);
 		event.locals.workspace = tenant0Workspace(t.workspaceName, t.storage.keyId, t.protectedBuckets);
-		// A failed read is reported by the page's own API call (as busy storage), not here.
 		event.locals.countsComplete = () =>
 			tenant.usage().then(
 				(u) => u.seeded,

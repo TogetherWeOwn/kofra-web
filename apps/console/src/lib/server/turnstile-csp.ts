@@ -1,9 +1,5 @@
-// Content-Security-Policy for the open sign-up page, which loads Cloudflare Turnstile. Every
-// other page keeps the console's strict policy (vite.config.ts).
-
 export const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
 
-/** The policy plus Turnstile: its script and its challenge frame, nothing else. */
 export function withTurnstile(csp: string): string {
 	const directives = csp
 		.split(';')

@@ -1,5 +1,3 @@
-// S3 compatibility reference: what the API supports today, its limits and its errors.
-// Keep this page true to the service as deployed; it is what tools and AI assistants rely on.
 import type { Block } from '#lib/blocks.js';
 import {
 	AWS_CLI_SIZE_GUIDANCE,
@@ -13,6 +11,7 @@ import {
 import { EARLY_NOTE } from '#lib/pages/docs.js';
 import { supportPath } from '../../../../../packages/billing-policy/seller.js';
 
+// Keep this page true to the service as deployed; tools and AI assistants rely on it.
 export const S3 = {
 	heading: 'S3 compatibility',
 	description: `Which S3 API operations Kofra supports, its limits and its error codes. Endpoint ${ENDPOINT}, region ${REGION}, path-style requests, Signature Version 4.`,

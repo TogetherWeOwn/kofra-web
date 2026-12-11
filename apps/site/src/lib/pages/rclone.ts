@@ -1,5 +1,3 @@
-// rclone guide: a Kofra remote with the measured upload settings, copy, sync and mount, moving
-// data from another cloud, and checking a copy.
 import type { Block } from '#lib/blocks.js';
 import {
 	ENDPOINT,

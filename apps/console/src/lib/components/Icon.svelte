@@ -1,9 +1,6 @@
 <script lang="ts">
 	import type { IconNode } from '#lib/icons.js';
 
-	// Draws a Lucide icon from its data (#lib/icons.ts) with Lucide's default attributes. Every
-	// console icon is decorative: it is hidden from assistive technology and the text beside it
-	// carries the meaning.
 	let { icon, class: className }: { icon: IconNode; class?: string } = $props();
 </script>
 

@@ -1,6 +1,3 @@
-// Copy-ready configuration for a new access key. Built in the browser's page only, from the
-// one response that holds the secret; nothing here is stored.
-
 export interface KeyMaterial {
 	id: string;
 	secret: string;
@@ -27,7 +24,6 @@ export function rcloneConfig(k: KeyMaterial, remote = 'kofra'): string {
 		`secret_access_key = ${k.secret}`,
 		`endpoint = ${k.endpoint}`,
 		`region = ${REGION}`,
-		// Buckets are addressed by path on the endpoint, not as subdomains.
 		'force_path_style = true'
 	].join('\n');
 }
@@ -43,38 +39,20 @@ export function awsCliCommands(k: KeyMaterial, profile = 'kofra'): string {
 	].join('\n');
 }
 
-/* ---------------- The first upload (self-serve /start) ---------------- */
-
-/**
- * A new key's ID and endpoint and the one bucket it can write. The secret is not part of it:
- * the page shows the secret on its own, and every command reads it from a silent prompt, so
- * it never lands in shell history or in a copied command.
- */
 export interface FirstUpload {
 	id: string;
 	endpoint: string;
 	bucket: string;
 }
 
-/** Single-quoted for a POSIX shell, so no value is ever read as shell syntax. */
 const q = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
 
-/**
- * Every block starts by writing its test file into a new temporary directory (never the
- * current one) and uploads it under a new name, so running a block twice overwrites nothing.
- */
 export const TEST_FILE = 'd=$(mktemp -d) && printf \'hello from kofra\\n\' > "$d/hello.txt"';
 const OBJECT = '"kofra-first-upload-$(date +%s).txt"';
 
-/**
- * Opens a subshell that asks for the secret on the terminal without echoing it (and with
- * tracing off), so the secret is never in a copied command, shell history or a trace, and is
- * gone when the subshell ends. The command block closes the subshell with " )".
- */
 export const SECRET_PROMPT =
 	"( set +x; printf 'Secret access key: ' >/dev/tty; IFS= read -rs KOFRA_SECRET </dev/tty || exit 1; echo >/dev/tty";
 
-/** rclone with the remote in environment variables: nothing is written to rclone.conf. */
 export function rcloneFirstUpload(k: FirstUpload): string {
 	return [
 		TEST_FILE,
@@ -91,11 +69,10 @@ export function rcloneFirstUpload(k: FirstUpload): string {
 }
 
 /**
- * The AWS CLI. Kofra needs path-style requests, which only a profile can set, so the "kofra"
- * profile keeps the settings that are not secret. The key comes from the environment for this
- * one command. The profile is chosen with AWS_PROFILE rather than --profile: an explicit
- * --profile makes the CLI ignore credentials in the environment. --endpoint-url also serves
- * versions before 2.13, which do not read endpoint_url from a profile.
+ * Kofra needs path-style requests, which only a profile can set, so the "kofra" profile keeps
+ * the settings that are not secret. The profile is chosen with AWS_PROFILE rather than
+ * --profile: an explicit --profile makes the CLI ignore credentials in the environment.
+ * --endpoint-url also serves versions before 2.13, which do not read endpoint_url from a profile.
  */
 export function awsFirstUpload(k: FirstUpload, profile = 'kofra'): string {
 	return [
@@ -108,10 +85,6 @@ export function awsFirstUpload(k: FirstUpload, profile = 'kofra'): string {
 	].join('\n');
 }
 
-/**
- * WebDAV signs in with an app password, not an S3 access key. curl is given only the app
- * password's ID and asks for its secret itself, so the secret is never in the command line.
- */
 export function webdavFirstUpload(endpoint: string, bucket: string): string {
 	return [
 		TEST_FILE,

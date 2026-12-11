@@ -18,7 +18,6 @@
 	}
 </script>
 
-<!-- Needs script (the clipboard API); hidden until the theme script marks html.js. -->
 <button type="button" class="copy btn-plain btn-sm" onclick={copy} aria-label={label}>
 	<Icon icon={Copy} class="icon" />Copy
 </button>
