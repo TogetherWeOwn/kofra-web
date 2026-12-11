@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import Button from './Button.svelte';
 import Callout from './Callout.svelte';
 import CodeBlock from './CodeBlock.svelte';
-import ComparisonTable from './ComparisonTable.svelte';
 import FAQ from './FAQ.svelte';
 import FeatureGrid from './FeatureGrid.svelte';
 import Footer from './Footer.svelte';
@@ -172,50 +171,6 @@ describe('PricingTable', () => {
 		expect(text(soldOut!)).toContain('Founders spots sold out');
 		expect(soldOut!.querySelector('a, button')).toBeNull();
 		expect(q(available!, 'a').getAttribute('href')).toBe('/early-access');
-	});
-});
-
-describe('ComparisonTable', () => {
-	it('is a captioned table in a focusable named region, with text for every icon', async () => {
-		const a = await audit(ComparisonTable, {
-			label: 'Plan comparison',
-			columns: ['Free', 'Team'],
-			rows: [
-				{ label: 'Storage price', values: ['Included', '$9 per TB a month'] },
-				{ label: 'Audit log', values: [false, true] }
-			]
-		});
-		expect(a.violations).toEqual([]);
-		const region = q(a.document, '[role="region"]');
-		const caption = q(a.document, 'caption');
-		expect(region.getAttribute('aria-labelledby')).toBe(caption.id);
-		expect(caption.id).not.toBe('');
-		expect(region.getAttribute('tabindex')).toBe('0');
-		expect(text(q(a.document, 'caption'))).toBe('Plan comparison');
-		expect(all(a.document, 'tbody th[scope="row"]').map(text)).toEqual([
-			'Storage price',
-			'Audit log'
-		]);
-		expect(all(a.document, 'tbody tr:nth-child(2) td').map(text)).toEqual([
-			'Not included',
-			'Included'
-		]);
-	});
-});
-
-describe('ComparisonTable options', () => {
-	it('shows the row header on request and marks secondary columns for phones', async () => {
-		const a = await audit(ComparisonTable, {
-			label: 'Plan summary',
-			rowHeader: 'Plan',
-			showRowHeader: true,
-			columns: ['Storage', 'Smallest bill'],
-			rows: [{ label: 'Vault', values: ['2 TB', '$180'] }],
-			secondary: [1]
-		});
-		expect(a.violations).toEqual([]);
-		expect(text(q(a.document, 'thead th'))).toBe('Plan');
-		expect(all(a.document, '.hs').map(text)).toEqual(['Smallest bill', '$180']);
 	});
 });
 

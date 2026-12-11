@@ -26,12 +26,6 @@ export type Plan = {
 	featured?: boolean;
 } & ({ cta: NavItem; availability?: never } | { cta?: never; availability: string });
 
-/** One comparison row: a label and one value per plan. `true` / `false` render as an icon plus hidden text. */
-export interface CompareRow {
-	label: string;
-	values: (string | boolean)[];
-}
-
 export interface Feature {
 	icon: IconComponent;
 	title: string;
