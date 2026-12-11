@@ -1,6 +1,5 @@
 import { definePlugin } from '@oxlint/plugins';
 
-import noFrameWaitsInBrowserTests from './rules/no-frame-waits-in-browser-tests.ts';
 import noLowValueComments from './rules/no-low-value-comments.ts';
 import noPollingLoopInTests from './rules/no-polling-loop-in-tests.ts';
 import noRealTimeWaitInTests from './rules/no-real-time-wait-in-tests.ts';
@@ -14,7 +13,6 @@ export default definePlugin({
 		name: 'kofra'
 	},
 	rules: {
-		'no-frame-waits-in-browser-tests': noFrameWaitsInBrowserTests,
 		'no-low-value-comments': noLowValueComments,
 		'no-polling-loop-in-tests': noPollingLoopInTests,
 		'no-real-time-wait-in-tests': noRealTimeWaitInTests,
