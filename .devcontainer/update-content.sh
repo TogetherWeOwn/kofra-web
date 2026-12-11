@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Runs at least once and again on every prebuild refresh, so every step here
+# must be idempotent.
 set -euo pipefail
 
 # Volume mounts (pnpm store, node_modules) and the directories docker creates

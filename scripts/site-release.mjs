@@ -85,6 +85,7 @@ async function cloudflareRequest(method, path) {
 	return { response, info };
 }
 
+// The preview's own workers.dev address: <Worker>.<account subdomain>.workers.dev.
 async function previewHostname() {
 	const { response, info } = await cloudflareRequest('GET', '/workers/subdomain');
 	assert.ok(

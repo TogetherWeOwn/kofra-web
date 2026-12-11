@@ -1,15 +1,21 @@
 const assert = require("node:assert/strict");
+const { spawnSync } = require("node:child_process");
 const { readdirSync, readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { test } = require("node:test");
 
+const read = (path) => readFileSync(path, "utf8").replace(/^\s*#.*\n/gm, "");
 const dir = join(__dirname, "..", "workflows");
 const workflows = readdirSync(dir)
   .filter((f) => /\.ya?ml$/.test(f))
-  .map((f) => ({
-    file: f,
-    text: readFileSync(join(dir, f), "utf8").replace(/^\s*#.*\n/gm, ""),
-  }));
+  .map((f) => ({ file: f, text: read(join(dir, f)) }));
+const actionsDir = join(__dirname, "..", "actions");
+const actions = readdirSync(actionsDir).map((name) => ({
+  file: `actions/${name}/action.yml`,
+  text: read(join(actionsDir, name, "action.yml")),
+}));
+const workflow = (file) => workflows.find((w) => w.file === file).text;
+const action = (name) => actions.find((a) => a.file === `actions/${name}/action.yml`).text;
 
 function jobs(text) {
   const body = text.split(/^jobs:\n/m)[1] ?? "";
@@ -33,7 +39,7 @@ const runsProjectCode = (block) =>
     block,
   );
 
-for (const { file, text } of workflows) {
+for (const { file, text } of [...workflows, ...actions]) {
   test(`${file}: third-party actions are pinned to a full commit SHA`, () => {
     for (const m of text.matchAll(/^\s*-?\s*uses:\s*([^\s#]+)/gm)) {
       const ref = m[1];
@@ -42,7 +48,9 @@ for (const { file, text } of workflows) {
       assert.match(ref, /@[0-9a-f]{40}$/, `${ref} is not pinned to a commit SHA`);
     }
   });
+}
 
+for (const { file, text } of workflows) {
   test(`${file}: permissions are declared, at the top or on every job`, () => {
     if (/^permissions:/m.test(text)) return;
     for (const [name, block] of Object.entries(jobs(text))) {
@@ -74,6 +82,14 @@ for (const { file, text } of workflows) {
         /ref:\s*\$\{\{\s*github\.event\.pull_request\.head\.(?:sha|ref)/,
         "pull_request_target runs with secrets; checking out the PR head runs untrusted code with them",
       );
+      assert.doesNotMatch(
+        text,
+        /\bgit\b["',\s[]+(?:checkout|switch|worktree|reset|restore|stash|merge|rebase|pull|cherry-pick|apply|am)\b/,
+        "pull_request_target may fetch PR commits as git data, never put them in the working tree",
+      );
+      for (const [, path] of text.matchAll(/\brequire\(\s*([^)]*)\)/g)) {
+        assert.match(path, /^["']node:|\.github\/scripts\//, `${path} is not a trusted script`);
+      }
     });
   }
 }
@@ -107,6 +123,143 @@ test("every job that checks out code does not keep the token unless it pushes", 
           assert.ok(canWrite(block), `${file} ${name} keeps checkout credentials but never writes`);
         }
       }
+    }
+  }
+});
+
+test("ci.yml: Check fails on any skip that changes did not ask for", () => {
+  const program = /jq -e '([^']+)'/.exec(jobs(workflow("ci.yml")).check)[1];
+  const gates = {
+    typecheck: "true",
+    build: "true",
+    test: "true",
+    test_packages: "",
+    test_web: "true",
+  };
+  const passes = (skipped, outputs = gates) => {
+    const results = { changes: { result: "success", outputs } };
+    for (const job of ["lint", "build", "test", "test_web", "migrations"]) {
+      results[job] = { result: skipped.includes(job) ? "skipped" : "success", outputs: {} };
+    }
+    return spawnSync("jq", ["-e", program], { input: JSON.stringify(results) }).status === 0;
+  };
+  assert.equal(passes([]), true);
+  assert.equal(passes(["test", "migrations"], { ...gates, test: "false" }), true);
+  assert.equal(passes(["test"]), false);
+  assert.equal(passes(["lint"]), false);
+  assert.equal(passes(["build"], { ...gates, build: "false" }), false);
+});
+
+test("ci.yml: no gate continues on error", () => {
+  assert.doesNotMatch(workflow("ci.yml"), /continue-on-error/);
+});
+
+test("ci-changes runs every job on a push to main and whenever git cannot answer", () => {
+  const text = action("ci-changes");
+  assert.match(text, /mode=\(--full\)/);
+  const gitCalls = text.match(/^\s*git /gm) ?? [];
+  assert.equal((text.match(/\|\| fail_open /g) ?? []).length, gitCalls.length);
+});
+
+test("setup-ci-deps saves the toolchain before anything installs or runs project code", () => {
+  const text = action("setup-ci-deps");
+  const save = text.indexOf("- name: Save Vite+");
+  assert.ok(save !== -1 && save < text.indexOf("- name: Install dependencies"));
+  for (const step of text.slice(text.indexOf("  steps:\n"), save).split(/^ {4}- /m)) {
+    assert.doesNotMatch(step, /uses: actions\/cache@/, "a combined cache saves after the job");
+    assert.doesNotMatch(step, /\b(?:vp|pnpm|npm|npx) (?:install|i|ci|run|exec|dlx|test|build)\b/);
+    if (/setup-vp@/.test(step)) assert.match(step, /run-install: false/);
+  }
+});
+
+test("Cloudflare credentials reach only environment jobs, and production only from main", () => {
+  for (const { file, text } of workflows) {
+    for (const [name, block] of Object.entries(jobs(text))) {
+      const environment = /^ {4}environment:(?: *\n {6}name:)? *(\S+)/m.exec(header(block))?.[1];
+      if (/secrets\.CLOUDFLARE_/.test(block)) {
+        assert.ok(
+          environment,
+          `${file} ${name} reads Cloudflare credentials outside an environment`,
+        );
+      }
+      if (environment === "production") {
+        assert.equal(file, "deploy-production.yml", `${file} ${name} uses production`);
+        assert.match(field(block, "if"), /github\.ref == 'refs\/heads\/main'/);
+      }
+    }
+  }
+});
+
+test("site-preview.yml: only a labeled same-repository PR deploys, with no production settings", () => {
+  const text = workflow("site-preview.yml");
+  for (const block of Object.values(jobs(text))) {
+    assert.match(field(block, "if"), /head\.repo\.full_name == github\.repository/);
+    assert.match(field(block, "if"), /labels\.\*\.name, 'preview'/);
+  }
+  assert.doesNotMatch(
+    text,
+    /KOFRA_WEB_ANALYTICS_TOKEN|KOFRA_PRICES_LIVE|KOFRA_SIGNUP_LINKS|WORKERS_OBSERVABILITY_ENABLED/,
+  );
+});
+
+test("site preview deploy, teardown and retry for one PR share one concurrency group", () => {
+  const groups = workflows
+    .filter(({ file }) => file.startsWith("site-preview"))
+    .flatMap(({ text }) => Object.values(jobs(text)))
+    .map((block) => /^ {4}concurrency:\n {6}group: (.*)$/m.exec(header(block))?.[1])
+    .filter(Boolean);
+  assert.equal(groups.length, 3);
+  for (const group of groups) {
+    assert.match(
+      group,
+      /^site-preview-\$\{\{ (?:github\.event\.pull_request|matrix)\.number \}\}$/,
+    );
+  }
+});
+
+test("site-preview-cleanup.yml: the teardown marker goes only after a successful destroy", () => {
+  for (const [name, block] of Object.entries(jobs(workflow("site-preview-cleanup.yml")))) {
+    const list = steps(block);
+    const destroy = list.findIndex((step) => /site-release\.mjs destroy/.test(step));
+    list.forEach((step, i) => {
+      if (!/--remove-label preview/.test(step)) return;
+      assert.ok(destroy !== -1 && destroy < i, `${name} clears the marker before a destroy`);
+      assert.doesNotMatch(step, /always\(\)|failure\(\)|cancelled\(\)|continue-on-error/);
+      assert.doesNotMatch(list[destroy], /continue-on-error/);
+    });
+  }
+});
+
+test("release.yml: a preview release stays a draft", () => {
+  const text = workflow("release.yml");
+  assert.match(
+    text,
+    /echo "release_channel=preview" >> "\$GITHUB_OUTPUT"\n\s*echo "is_prerelease=true"/,
+  );
+  for (const block of Object.values(jobs(text))) {
+    for (const step of steps(block)) {
+      if (/uses: softprops\/action-gh-release@/.test(step)) {
+        assert.match(step, /draft: \$\{\{ needs\.preflight\.outputs\.is_prerelease \}\}/);
+      }
+      if (/--draft=false/.test(step)) assert.match(step, /if: .*release_channel != 'preview'/);
+    }
+  }
+});
+
+test("release.yml: the release tests run every test command ci.yml's Test job runs", () => {
+  const release = jobs(workflow("release.yml")).test;
+  for (const [, command] of jobs(workflow("ci.yml")).test.matchAll(
+    /^ {8}run: (node --test .+)$/gm,
+  )) {
+    assert.ok(release.includes(`run: ${command}`), `release.yml's test job skips ${command}`);
+  }
+});
+
+test("pr-limits.yml: nothing is labeled, commented on or closed until PR_LIMITS_ENFORCE is true", () => {
+  for (const block of Object.values(jobs(workflow("pr-limits.yml")))) {
+    for (const step of steps(block).filter((s) => /pr-limits\.cjs/.test(s))) {
+      assert.match(step, /DRY_RUN: \$\{\{ vars\.PR_LIMITS_ENFORCE != 'true'/);
+      assert.match(step, /dryRun: process\.env\.DRY_RUN === "true"/);
     }
   }
 });

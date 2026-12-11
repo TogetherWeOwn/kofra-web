@@ -10,6 +10,8 @@ catalog:
   # single vite-plus instance for vp test and @effect/vitest.
   '@types/node': 24.19.2
   effect: 4.2.0
+  # 1.9.0, not 1.8.0: it bundles vitest 5.1.2, the version the apps' own vitest
+  # (^5.1.2) needs for its @vitest/* peers under strictPeerDependencies.
   vite-plus: 1.9.0
 
 overrides:
@@ -38,6 +40,8 @@ packageExtensions:
 patchedDependencies:
   '@effect/vitest@4.2.0': patches/@effect__vitest@4.2.0.patch
 
+# Unmet peers fail resolution, so a pin outside a dependency's peer range is
+# caught when the lockfile changes instead of scrolling past as a warning.
 strictPeerDependencies: true
 
 # pnpm 10 (packageManager): allowBuilds is pnpm 11+, so build scripts stay on the pnpm 10 list.

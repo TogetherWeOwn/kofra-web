@@ -41,6 +41,8 @@ export default defineConfig({
 	},
 	test: {
 		environment: 'node',
+		// vp reads VP_REMOTE_CACHE and VP_REMOTE_CACHE_URL from the environment, which
+		// fixture subprocesses would inherit from the outer run.
 		env: { VP_REMOTE_CACHE: 'off', VP_REMOTE_CACHE_URL: '' },
 		exclude: TEST_EXCLUDE,
 		hookTimeout: 60_000,

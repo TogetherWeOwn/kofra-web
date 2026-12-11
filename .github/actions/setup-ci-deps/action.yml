@@ -91,6 +91,9 @@ runs:
           echo "namespace=filtered-$(printf '%s' "$INSTALL_ARGS" | cksum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
         fi
 
+    # The store stays a cache tarball on the runner's disk: pnpm copies instead of
+    # hard-linking from a store on another filesystem (a sticky disk made installs
+    # 28-49 s against 9 s plus an 11 s restore).
     - name: Restore pnpm store
       id: pnpm_cache
       if: inputs.install == 'true'
@@ -128,6 +131,9 @@ runs:
         path: ${{ steps.pnpm_store.outputs.verified }}
         key: ${{ steps.pnpm_verified.outputs.cache-primary-key }}
 
+    # A cache saved by a pull request run is readable only by that PR's reruns, so a
+    # stacked PR only restores. Concurrent saves of one key compress the store, and
+    # only one save wins.
     - name: Save pnpm store
       if: >-
         inputs.install == 'true' && inputs.save-pnpm-store == 'true' &&

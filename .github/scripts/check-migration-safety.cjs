@@ -210,6 +210,15 @@ function referencedAt(rev, name) {
   }
 }
 
+function reason(finding, base, usedAt) {
+  if (finding.kind === "not-null") return "the previous release keeps writing rows without it";
+  if (usedAt(base, finding.name)) {
+    return `the live release (${base.slice(0, 12)}) still uses "${finding.name}"; stop using it in one release and drop it in the next`;
+  }
+  if (usedAt("HEAD", finding.name)) return `this change still uses "${finding.name}"`;
+  return "";
+}
+
 function run(base, dirs) {
   const changed = execFileSync(
     "git",
@@ -223,18 +232,11 @@ function run(base, dirs) {
   let failed = false;
   for (const file of changed) {
     for (const finding of inspect(fs.readFileSync(file, "utf8"))) {
-      let reason = "";
-      if (finding.kind === "not-null") {
-        reason = "the previous release keeps writing rows without it";
-      } else if (referencedAt(base, finding.name)) {
-        reason = `the live release (${base.slice(0, 12)}) still uses "${finding.name}"; stop using it in one release and drop it in the next`;
-      } else if (referencedAt("HEAD", finding.name)) {
-        reason = `this change still uses "${finding.name}"`;
-      }
-      if (reason) {
+      const why = reason(finding, base, referencedAt);
+      if (why) {
         failed = true;
         console.log(
-          `::error file=${file}::${file} ${finding.message}, which is not rollback-safe: ${reason}. Add a DEFAULT, or split it into expand then contract releases. A reviewed exception takes a "-- rollback-safe: <reason>" comment on the statement.`,
+          `::error file=${file}::${file} ${finding.message}, which is not rollback-safe: ${why}. Add a DEFAULT, or split it into expand then contract releases. A reviewed exception takes a "-- rollback-safe: <reason>" comment on the statement.`,
         );
       }
     }
@@ -245,7 +247,7 @@ function run(base, dirs) {
   return failed ? 1 : 0;
 }
 
-module.exports = { parseStatements, inspect };
+module.exports = { parseStatements, inspect, reason };
 
 if (require.main === module) {
   const [base, ...dirs] = process.argv.slice(2);
