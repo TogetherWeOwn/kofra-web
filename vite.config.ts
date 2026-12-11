@@ -102,7 +102,8 @@ export default defineConfig({
 			'worker-configuration.d.ts',
 			'LICENSE',
 			'packages/tokens/tokens.css',
-			'packages/api/vendor/**'
+			'packages/api/vendor/**',
+			'.macroscope/ignore.md'
 		],
 		sortPackageJson: {},
 		useTabs: true,
