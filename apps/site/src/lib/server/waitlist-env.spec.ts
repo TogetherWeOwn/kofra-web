@@ -33,7 +33,12 @@ describe('waitlistRuntime', () => {
 				text: expect.stringContaining('https://kofra.example/early-access/confirm?token=t')
 			})
 		);
-		expect(rt!.deps.now()).toBeCloseTo(Date.now() / 1000, -1);
+		vi.useFakeTimers({ now: new Date('2026-03-15T12:00:00.900Z'), toFake: ['Date'] });
+		try {
+			expect(rt!.deps.now()).toBe(1_773_576_000);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('takes the daily send cap from the environment, and stops on a malformed one', () => {

@@ -253,11 +253,20 @@ describe('loadPriceList', () => {
 			)
 		};
 		const waitUntil = vi.fn();
-		const started = Date.now();
-		expect(await loadPriceList(slow, { now: 0, waitUntil, coldWaitMs: 20 })).toBeNull();
-		expect(Date.now() - started).toBeLessThan(500);
+		const result = vi.fn();
+		vi.useFakeTimers();
+		const loading = loadPriceList(slow, { now: 0, waitUntil, coldWaitMs: 20 }).then(result);
+		try {
+			await vi.advanceTimersByTimeAsync(19);
+			expect(result).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(1);
+			expect(result).toHaveBeenCalledExactlyOnceWith(null);
+		} finally {
+			release();
+			await loading;
+			vi.useRealTimers();
+		}
 		expect(waitUntil).toHaveBeenCalledOnce();
-		release();
 		expect(await waitUntil.mock.calls[0]![0]).toEqual(list);
 		expect(await loadPriceList(slow, { now: 1 })).toEqual(list);
 		expect(slow.fetch).toHaveBeenCalledTimes(1);

@@ -1,8 +1,16 @@
 import { KofraError } from '@kofra/api';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { actions } from './+page.server.js';
 
 vi.mock('$app/paths', () => ({ resolve: (id: string) => id }));
+
+const T0 = Date.UTC(2026, 11, 5, 12);
+beforeEach(() => {
+	vi.useFakeTimers({ now: T0, toFake: ['Date'] });
+});
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 const provision = actions.provision!;
 const replace = actions.replace!;
@@ -77,7 +85,7 @@ it('keeps the typed bucket name through the identity check for a stale sign-in s
 	const { create, event: e } = event({ bucket: 'team-photos' });
 	(e.locals as { me: unknown }).me = {
 		user: { totp: false, passkeys: 0 },
-		session: { step_at: new Date(Date.now() - 11 * 60_000).toISOString(), level: 1 }
+		session: { step_at: new Date(T0 - 11 * 60_000).toISOString(), level: 1 }
 	};
 	await expect(provision(e)).rejects.toMatchObject({
 		status: 303,
@@ -90,7 +98,7 @@ it('keeps the bucket name through the identity check before replacing a key', as
 	const { revoke, event: e } = event({ bucket: 'team-photos', key_id: 'KFKEY000000001' });
 	(e.locals as { me: unknown }).me = {
 		user: { totp: false, passkeys: 0 },
-		session: { step_at: new Date(Date.now() - 11 * 60_000).toISOString(), level: 1 }
+		session: { step_at: new Date(T0 - 11 * 60_000).toISOString(), level: 1 }
 	};
 	await expect(replace(e)).rejects.toMatchObject({
 		status: 303,

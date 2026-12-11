@@ -1,6 +1,6 @@
 import { Kofra, KofraError } from '@kofra/api';
 import { contractChecked } from '@kofra/api/testing';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FAKE, FakeStorage } from '../../../../e2e/fake-storage.js';
 import { readTenant0, type Tenant0Config } from '../config.js';
 import { FileError } from '../files.js';
@@ -8,6 +8,12 @@ import { StorageError, createStorageClient } from '../storage/client.js';
 import { tokenKey } from '../tokens.js';
 import { LOCAL_TOKEN, Tenant0Api } from './api.js';
 import { PART_SIZE, Tenant0Files } from './files.js';
+
+const T0 = Date.UTC(2026, 0, 2, 9);
+const freezeClock = () => vi.useFakeTimers({ now: T0, toFake: ['Date'] });
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 function setup(requestId?: string) {
 	const fake = new FakeStorage();
@@ -293,6 +299,7 @@ describe('tenant0 transport: the contract over the storage service', () => {
 	});
 
 	it('presigns downloads the service accepts, and only those', async () => {
+		freezeClock();
 		const { api, fake, problems } = setup();
 		const p = await api.objects.presign({
 			body: { bucket: 'files', key: 'docs/readme.txt', method: 'GET', expires_in_seconds: 300 }
@@ -304,8 +311,7 @@ describe('tenant0 transport: the contract over the storage service', () => {
 		expect(ok.status).toBe(200);
 		expect(await ok.text()).toBe('Read me first.\n');
 		expect((await fake.fetch(new Request(p.url.replace('readme', 'readmf')))).status).toBe(403);
-		const later = Date.now() + 301_000;
-		fake.now = () => later;
+		fake.now = () => T0 + 301_000;
 		expect((await fake.fetch(new Request(p.url))).status).toBe(403);
 		expect(
 			await code(
@@ -455,6 +461,7 @@ describe('tenant0 files', () => {
 	});
 
 	it('still aborts a multipart upload after its token expired, and nothing else', async () => {
+		freezeClock();
 		const { files, fake, tenant, storage, cfg } = setup();
 		const t = await files.startUpload(
 			'files',
@@ -468,7 +475,7 @@ describe('tenant0 files', () => {
 			tenant,
 			storage,
 			tokenKey(cfg.storage.secret),
-			() => Date.now() + 13 * 3600_000
+			() => T0 + 13 * 3600_000
 		);
 		expect(await code(later.uploadGrant('files', t.token, 'multipart'))).toBe('file:403');
 		const g = await later.uploadGrant('files', t.token, 'multipart', { expired: true });
@@ -481,6 +488,7 @@ describe('tenant0 files', () => {
 	});
 
 	it('lists and stops exactly the stale unfinished uploads shown', async () => {
+		freezeClock();
 		const { files, fake, api, tenant, storage, cfg } = setup();
 		await api.buckets.create({ body: { name: 'left' } });
 		await files.startUpload(
@@ -495,14 +503,14 @@ describe('tenant0 files', () => {
 			tenant,
 			storage,
 			tokenKey(cfg.storage.secret),
-			() => Date.now() + 12.5 * 3600_000
+			() => T0 + 12.5 * 3600_000
 		);
 		expect(await almost.openUploads('left')).toMatchObject({ stale: 0, recent: 1 });
 		const later = new Tenant0Files(
 			tenant,
 			storage,
 			tokenKey(cfg.storage.secret),
-			() => Date.now() + 14 * 3600_000
+			() => T0 + 14 * 3600_000
 		);
 		const shown = await later.openUploads('left');
 		expect(shown).toMatchObject({ stale: 1, recent: 0, empty: true });

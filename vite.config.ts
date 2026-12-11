@@ -158,8 +158,7 @@ export default defineConfig({
 				files: ['apps/**', 'packages/**', 'scripts/*.mjs'],
 				rules: {
 					'kofra/no-polling-loop-in-tests': 'warn',
-					'kofra/no-real-time-wait-in-tests': 'warn',
-					'kofra/no-wall-clock-in-tests': 'warn'
+					'kofra/no-real-time-wait-in-tests': 'warn'
 				}
 			}
 		],
