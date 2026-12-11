@@ -114,7 +114,8 @@ export default defineRule({
 			if (restatesNextName(comments.at(-1)!.loc.end.line, lines)) {
 				return 'Drop the comment; it only repeats the name below it. Say why, or say nothing.';
 			}
-			if (lines.length > MAX_COMMENT_LINES && !LICENSE_PATTERN.test(text)) {
+			const prose = lines.filter((line) => !JSDOC_TYPE_PATTERN.test(line));
+			if (prose.length > MAX_COMMENT_LINES && !LICENSE_PATTERN.test(text)) {
 				return `Cut this to ${MAX_COMMENT_LINES} lines or fewer: keep the constraint, drop the background.`;
 			}
 			return undefined;

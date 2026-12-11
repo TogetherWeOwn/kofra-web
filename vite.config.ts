@@ -155,13 +155,8 @@ export default defineConfig({
 		},
 		overrides: [
 			{
-				files: ['.github/scripts/**'],
-				rules: { 'kofra/no-low-value-comments': 'warn' }
-			},
-			{
 				files: ['apps/**', 'packages/**', 'scripts/*.mjs'],
 				rules: {
-					'kofra/no-low-value-comments': 'warn',
 					'kofra/no-polling-loop-in-tests': 'warn',
 					'kofra/no-real-time-wait-in-tests': 'warn',
 					'kofra/no-test-in-loop': 'warn',
