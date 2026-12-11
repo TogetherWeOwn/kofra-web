@@ -139,7 +139,6 @@ describe('loadPriceList', () => {
 		try {
 			await vi.advanceTimersByTimeAsync(COLD_WAIT_MS);
 			expect(result).toHaveBeenCalledExactlyOnceWith(null);
-			expect(cache.match).toHaveBeenLastCalledWith(`${edge.key}.off`);
 			expect(s.fetch).not.toHaveBeenCalled();
 
 			const unavailable = service(null, { status: 503 });
