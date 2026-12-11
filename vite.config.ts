@@ -1,6 +1,5 @@
 import 'vite-plus/test/config';
 import { defineConfig } from 'vite-plus';
-import * as NodeURL from 'node:url';
 import { cachedTestTasks } from './scripts/lib/cached-tests.ts';
 import { cliTestFiles } from './scripts/lib/cli-test-files.ts';
 
@@ -158,10 +157,6 @@ export default defineConfig({
 			{
 				files: ['.github/scripts/**'],
 				rules: { 'kofra/no-low-value-comments': 'warn' }
-			},
-			{
-				files: ['vite.config.ts'],
-				rules: { 'eslint/no-unused-vars': 'warn' }
 			},
 			{
 				files: ['apps/**', 'packages/**', 'scripts/*.mjs'],
