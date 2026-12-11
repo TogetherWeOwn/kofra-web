@@ -4,6 +4,8 @@ import * as Option from 'effect/Option';
 import { getPropertyName, isIdentifier, unwrapExpression } from '../utils.ts';
 
 const TEST_FILE_PATTERN = /\.(?:test|spec)\.[cm]?[jt]sx?$/u;
+// A Playwright test drives a server in another process, whose clock no test can fake.
+const PLAYWRIGHT_IMPORT_PATTERN = /["']@playwright\/test["']/u;
 const WALL_CLOCK_CALLS = new Set([
 	'Date.now',
 	'performance.now',
@@ -86,6 +88,7 @@ export default defineRule({
 	},
 	create(context) {
 		if (!TEST_FILE_PATTERN.test(context.filename)) return {};
+		if (PLAYWRIGHT_IMPORT_PATTERN.test(context.sourceCode.text)) return {};
 
 		return {
 			CallExpression(node) {

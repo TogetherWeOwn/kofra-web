@@ -22,6 +22,18 @@ describe('kofra/no-wall-clock-in-tests', () => {
     `
 	);
 
+	rule.valid(
+		'ignores Playwright files, whose server runs on its own clock',
+		`
+      import { test } from "@playwright/test";
+
+      test("signs in with a one-time code", async ({ page }) => {
+        const step = Math.floor(Date.now() / 30_000);
+        await page.getByLabel("Code").fill(String(step));
+      });
+    `
+	);
+
 	rule.invalid(
 		'reports Date.now fixtures',
 		`
