@@ -7,14 +7,13 @@ Report vulnerabilities privately through GitHub:
 The rest of this file is for agents and maintainers auditing Kofra Web or triaging
 reports. It defines who is trusted with what, which boundaries a real finding
 crosses, and what is intended. The reasoning behind each boundary lives in
-[architecture](docs/internals/01_architecture.md),
-in their area.
+[architecture](docs/internals/01_architecture.md).
 
 ## The model in one paragraph
 
 Both apps are public Cloudflare Workers. The site holds no user data except the early-access waitlist, which is
-off. The console's only mode today is the demo: an in-memory API per visitor cookie, with sample data, no
-identity and no secret; any other mode answers 503 on every page. Secrets reach the Workers only through the
+off. The console defaults to the demo: an in-memory API per visitor cookie, with sample data, no
+identity and no secret. Secrets reach the site Worker only through the
 `staging` (previews) and `production` GitHub environments at deploy time and are never committed (`.env`,
 `.dev.vars`). The console sends a CSP with per-response nonces and no inline styles, and destructive
 console actions are confirmed on the server. Public material must not name back-end vocabulary or internal

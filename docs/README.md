@@ -1,8 +1,6 @@
 # Kofra Web docs
 
 - [Kofra Web User Guide](./user/README.md)
-- [Get started](./user/install.md)
-- [FAQ](./user/faq.md)
 
 Feature specifications:
 
@@ -17,9 +15,7 @@ Feature specifications:
 Start with the [development runbook](./operations/00_development.md),
 [contribution policy](../CONTRIBUTING.md), and [trademark policy](../TRADEMARK.md).
 
-Internal docs preserve architectural decisions, trust boundaries, conventions, and cross-cutting
-traps that the source alone does not explain. Most code changes do not need an internal
-documentation update. Follow the [documentation rules](../AGENTS.md#documentation) before adding
+Follow the [documentation rules](../AGENTS.md#documentation) before adding
 anything.
 
 ### Internals (in reading order)
@@ -27,7 +23,6 @@ anything.
 - [00 · Glossary](./internals/00_glossary.md)
 - [01 · Architecture](./internals/01_architecture.md)
 - [15 · Testing](./internals/15_testing.md)
-- [17 · Scripts](./internals/17_scripts.md)
 
 ### Runbooks
 

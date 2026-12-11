@@ -29,12 +29,6 @@ A new test earns permanent CI cost only when **both** hold:
 1. It catches a realistic regression that TypeScript, svelte-check, lint, the byte budgets, the forbidden-word check, and existing tests miss.
 2. Normal users would hit it and we would drop work to hotfix it — **or** it guards a high-consequence area (security/permissions/secrets, data loss/corruption, protocol correctness, migrations, or a documented perf/budget guard) or a new module's core behavior.
 
-Flag and ask to delete, trim, fold, or move down a layer:
-
-- **Project edges**: a change to a page, header or call to action without a check that its Markdown twin, JSON-LD or launch-switch behaviour still holds; a console change that loosens the CSP or the server-side confirmation of a destructive action; a release-script change without a `release-health.test.mjs` case.
-
-Leave `All clear` when nothing above applies.
-
 Post each finding as a brief inline comment on the new test with one concrete fix. Ask only for fewer or smaller tests, never for more coverage.
 
 When there are no findings, make the entire final response exactly `All clear` on one line with nothing else.
