@@ -38,6 +38,16 @@ describe('kofra/no-real-time-wait-in-tests', () => {
 		'const wait = (page.waitForTimeout as (ms: number) => Promise<void>).bind(page); await wait(2500);'
 	);
 
+	rule.invalid(
+		'reports a sleep called through a non-null assertion',
+		'await page.waitForTimeout!(2500);'
+	);
+
+	rule.invalid(
+		'reports a sleep called through a type assertion',
+		'async function wait(page) { await (page.waitForTimeout as (ms: number) => Promise<void>)(2500); }'
+	);
+
 	helperRule.invalid(
 		'reports Playwright sleeps in e2e helpers',
 		'export async function openBucket(page) { await page.waitForTimeout(2500); }'

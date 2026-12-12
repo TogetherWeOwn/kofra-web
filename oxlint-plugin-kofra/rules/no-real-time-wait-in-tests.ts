@@ -235,9 +235,9 @@ export default defineRule({
 			CallExpression(node) {
 				const reportFor = (message: string) => context.report({ node: node.callee, message });
 
-				const { callee } = node;
+				const callee = Option.getOrUndefined(unwrapExpression(node.callee));
 				const target =
-					callee.type === 'MemberExpression' && hasStaticProperty(callee, 'bind')
+					callee?.type === 'MemberExpression' && hasStaticProperty(callee, 'bind')
 						? Option.getOrUndefined(unwrapExpression(callee.object))
 						: callee;
 				if (target?.type === 'MemberExpression' && hasStaticProperty(target, 'waitForTimeout')) {
