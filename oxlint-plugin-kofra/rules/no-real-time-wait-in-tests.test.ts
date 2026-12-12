@@ -5,6 +5,9 @@ import { createOxlintRuleHarness } from '../test/utils.ts';
 const rule = createOxlintRuleHarness('kofra/no-real-time-wait-in-tests', {
 	filename: 'fixture.test.ts'
 });
+const helperRule = createOxlintRuleHarness('kofra/no-real-time-wait-in-tests', {
+	filename: 'e2e/open-bucket.ts'
+});
 
 const REAL_CLOCK = /Real-clock wait in a test/;
 const UNDRIVEN = /never fire without `TestClock.adjust`/;
@@ -19,6 +22,21 @@ describe('kofra/no-real-time-wait-in-tests', () => {
 	rule.invalid('reports Playwright sleeps', 'await page.waitForTimeout(2500);', (output) => {
 		assert.match(output, /Playwright assertion/);
 	});
+
+	rule.invalid(
+		'reports bound Playwright sleeps',
+		'const sleep = page.waitForTimeout.bind(page); await sleep(2500);'
+	);
+
+	helperRule.invalid(
+		'reports Playwright sleeps in e2e helpers',
+		'export async function openBucket(page) { await page.waitForTimeout(2500); }'
+	);
+
+	helperRule.valid(
+		'allows bound event waits in e2e helpers',
+		'const wait = page.waitForResponse.bind(page); await wait("**/upload");'
+	);
 
 	rule.valid(
 		'allows TestClock-driven sleeps and timeout safety nets',
@@ -197,5 +215,6 @@ productionRule.valid(
 
     const it = { live: (_name: string, run: () => unknown) => run() };
     it.live("waits", () => Effect.sleep("1 second"));
+    await client.waitForTimeout(2500);
   `
 );

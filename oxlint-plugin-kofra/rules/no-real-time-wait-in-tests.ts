@@ -4,6 +4,7 @@ import * as Option from 'effect/Option';
 import { getPropertyName, isIdentifier, unwrapExpression } from '../utils.ts';
 
 const TEST_FILE_PATTERN = /\.(?:test|spec)\.[cm]?[jt]sx?$/u;
+const E2E_DIRECTORY = /(?:^|[/\\])e2e[/\\]/u;
 const TEST_CLOCK_DRIVERS = new Set(['adjust', 'setTime']);
 const TIMER_PROMISES_MODULES = new Set(['node:timers/promises', 'timers/promises']);
 const TIMER_FUNCTIONS = new Set(['setTimeout', 'setInterval', 'setImmediate']);
@@ -113,6 +114,10 @@ const enclosingTester = (node: ESTree.Node): Option.Option<Tester> => {
 	return tester;
 };
 
+const hasStaticProperty = (member: ESTree.MemberExpression, name: string) =>
+	(!member.computed || member.property.type === 'Literal') &&
+	Option.exists(getPropertyName(member.property), (key) => key === name);
+
 const memberCallName = (callee: unknown): Option.Option<readonly [string, string]> => {
 	const expression = unwrapExpression(callee);
 	if (Option.isNone(expression) || expression.value.type !== 'MemberExpression') {
@@ -173,7 +178,8 @@ export default defineRule({
 		}
 	},
 	create(context) {
-		if (!TEST_FILE_PATTERN.test(context.filename)) return {};
+		const isTest = TEST_FILE_PATTERN.test(context.filename);
+		if (!isTest && !E2E_DIRECTORY.test(context.filename)) return {};
 		let drivesTestClock = false;
 		const untilDrivenReports: Array<{ node: ESTree.Node; message: string }> = [];
 		const timerPromiseLocals = new Set<string>();
@@ -220,16 +226,17 @@ export default defineRule({
 				const reportFor = (message: string) => context.report({ node: node.callee, message });
 
 				const { callee } = node;
-				if (
-					callee.type === 'MemberExpression' &&
-					(!callee.computed || callee.property.type === 'Literal') &&
-					Option.exists(getPropertyName(callee.property), (name) => name === 'waitForTimeout')
-				) {
+				const target =
+					callee.type === 'MemberExpression' && hasStaticProperty(callee, 'bind')
+						? callee.object
+						: callee;
+				if (target.type === 'MemberExpression' && hasStaticProperty(target, 'waitForTimeout')) {
 					reportFor(
 						'Replace `waitForTimeout` with a Playwright assertion or wait for the expected event.'
 					);
 					return;
 				}
+				if (!isTest) return;
 
 				if (
 					isTimerPromiseCall(node.callee) ||
