@@ -217,6 +217,16 @@ describe('kofra/no-real-time-wait-in-tests', () => {
 });
 
 createOxlintRuleHarness('kofra/no-real-time-wait-in-tests', {
+	packageRoot: 'apps/console',
+	cwd: 'apps/console/e2e',
+	filename: 'apps/console/e2e/recheck/open-bucket.ts'
+}).invalid(
+	'reports helper sleeps when lint starts inside e2e',
+	'export async function openBucket(page) { await page.waitForTimeout(2500); }'
+);
+
+createOxlintRuleHarness('kofra/no-real-time-wait-in-tests', {
+	packageRoot: 'e2e/repo/apps/site',
 	cwd: 'e2e/repo',
 	filename: 'e2e/repo/apps/site/src/client.ts'
 }).valid('ignores e2e directories above the project', 'await client.waitForTimeout(2500);');

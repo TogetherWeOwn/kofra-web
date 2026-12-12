@@ -1,6 +1,8 @@
 import { defineRule, type ESTree } from '@oxlint/plugins';
 import * as Option from 'effect/Option';
-import { relative } from 'node:path';
+import { findPackageJSON } from 'node:module';
+import { dirname, relative } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { getPropertyName, isIdentifier, unwrapExpression } from '../utils.ts';
 
@@ -12,6 +14,13 @@ const TIMER_FUNCTIONS = new Set(['setTimeout', 'setInterval', 'setImmediate']);
 const SCHEDULE_WAITS = new Set(['spaced', 'fixed', 'exponential']);
 const TESTER_ROOTS = new Set(['it', 'test']);
 const FUNCTIONS = new Set(['ArrowFunctionExpression', 'FunctionExpression', 'FunctionDeclaration']);
+
+const isE2EHelper = (filename: string, cwd: string) => {
+	if (!E2E_DIRECTORY.test(filename)) return false;
+	const manifest = findPackageJSON('.', pathToFileURL(filename));
+	const root = manifest?.endsWith('package.json') ? dirname(manifest) : cwd;
+	return E2E_DIRECTORY.test(relative(root, filename));
+};
 
 const REAL_CLOCK_MESSAGE =
 	'Real-clock wait in a test. Await the `Deferred`/`Queue`/event that marks the milestone, or run under `it.effect` and `TestClock.adjust`. `it.live` is for subprocess/network fixtures, not for sleeping.';
@@ -180,7 +189,7 @@ export default defineRule({
 	},
 	create(context) {
 		const isTest = TEST_FILE_PATTERN.test(context.filename);
-		if (!isTest && !E2E_DIRECTORY.test(relative(context.cwd, context.filename))) return {};
+		if (!isTest && !isE2EHelper(context.filename, context.cwd)) return {};
 		let drivesTestClock = false;
 		const untilDrivenReports: Array<{ node: ESTree.Node; message: string }> = [];
 		const timerPromiseLocals = new Set<string>();
