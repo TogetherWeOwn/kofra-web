@@ -49,7 +49,7 @@ When an agent repeats a mistake, add a check here instead of more prose. Drop a 
 | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
 | No inline styles in the console (its CSP blocks them in the built Worker)            | `apps/console/src/lib/csp.spec.ts`                                      |
 | Every lint or type suppression says why; no explicit `any`                           | `kofra/require-suppression-reason`, `typescript/no-explicit-any`        |
-| Tests use fixed clocks, no timer sleeps, polling loops, timeouts or reasonless skips | the `kofra/*` test rules in `oxlint-plugin-kofra/`                      |
+| Tests use fixed clocks, no timed sleeps, polling loops, timeouts or reasonless skips | the `kofra/*` test rules in `oxlint-plugin-kofra/`                      |
 | Never hand-edit `packages/tokens/tokens.css` or `packages/api/vendor/`               | `packages/tokens/src/tokens.spec.ts`, `packages/api/src/vendor.spec.ts` |
 | Per-page JS and CSS byte budgets                                                     | `apps/*/scripts/budgets.mjs`, in CI and `check:changed`                 |
 | No back-end vocabulary or internal names in copy, code or build output               | `scripts/forbidden-words.mjs`                                           |

@@ -1,15 +1,26 @@
 import { defineRule, type ESTree } from '@oxlint/plugins';
 import * as Option from 'effect/Option';
+import { findPackageJSON } from 'node:module';
+import { dirname, relative } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { getPropertyName, isIdentifier, unwrapExpression } from '../utils.ts';
 
 const TEST_FILE_PATTERN = /\.(?:test|spec)\.[cm]?[jt]sx?$/u;
+const E2E_DIRECTORY = /(?:^|[/\\])e2e[/\\]/u;
 const TEST_CLOCK_DRIVERS = new Set(['adjust', 'setTime']);
 const TIMER_PROMISES_MODULES = new Set(['node:timers/promises', 'timers/promises']);
 const TIMER_FUNCTIONS = new Set(['setTimeout', 'setInterval', 'setImmediate']);
 const SCHEDULE_WAITS = new Set(['spaced', 'fixed', 'exponential']);
 const TESTER_ROOTS = new Set(['it', 'test']);
 const FUNCTIONS = new Set(['ArrowFunctionExpression', 'FunctionExpression', 'FunctionDeclaration']);
+
+const isE2EHelper = (filename: string, cwd: string) => {
+	if (!E2E_DIRECTORY.test(filename)) return false;
+	const manifest = findPackageJSON('.', pathToFileURL(filename));
+	const root = manifest?.endsWith('package.json') ? dirname(manifest) : cwd;
+	return E2E_DIRECTORY.test(relative(root, filename));
+};
 
 const REAL_CLOCK_MESSAGE =
 	'Real-clock wait in a test. Await the `Deferred`/`Queue`/event that marks the milestone, or run under `it.effect` and `TestClock.adjust`. `it.live` is for subprocess/network fixtures, not for sleeping.';
@@ -113,6 +124,10 @@ const enclosingTester = (node: ESTree.Node): Option.Option<Tester> => {
 	return tester;
 };
 
+const hasStaticProperty = (member: ESTree.MemberExpression, name: string) =>
+	(!member.computed || member.property.type === 'Literal') &&
+	Option.exists(getPropertyName(member.property), (key) => key === name);
+
 const memberCallName = (callee: unknown): Option.Option<readonly [string, string]> => {
 	const expression = unwrapExpression(callee);
 	if (Option.isNone(expression) || expression.value.type !== 'MemberExpression') {
@@ -173,7 +188,8 @@ export default defineRule({
 		}
 	},
 	create(context) {
-		if (!TEST_FILE_PATTERN.test(context.filename)) return {};
+		const isTest = TEST_FILE_PATTERN.test(context.filename);
+		if (!isTest && !isE2EHelper(context.filename, context.cwd)) return {};
 		let drivesTestClock = false;
 		const untilDrivenReports: Array<{ node: ESTree.Node; message: string }> = [];
 		const timerPromiseLocals = new Set<string>();
@@ -218,6 +234,19 @@ export default defineRule({
 			},
 			CallExpression(node) {
 				const reportFor = (message: string) => context.report({ node: node.callee, message });
+
+				const callee = Option.getOrUndefined(unwrapExpression(node.callee));
+				const target =
+					callee?.type === 'MemberExpression' && hasStaticProperty(callee, 'bind')
+						? Option.getOrUndefined(unwrapExpression(callee.object))
+						: callee;
+				if (target?.type === 'MemberExpression' && hasStaticProperty(target, 'waitForTimeout')) {
+					reportFor(
+						'Replace `waitForTimeout` with a Playwright assertion or wait for the expected event.'
+					);
+					return;
+				}
+				if (!isTest) return;
 
 				if (
 					isTimerPromiseCall(node.callee) ||

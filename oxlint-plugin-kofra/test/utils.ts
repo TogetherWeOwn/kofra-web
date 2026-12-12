@@ -60,6 +60,8 @@ interface RuleHarness {
 
 interface RuleHarnessOptions {
 	readonly filename?: string;
+	readonly cwd?: string;
+	readonly packageRoot?: string;
 	readonly ruleOptions?: ReadonlyArray<unknown>;
 }
 
@@ -115,6 +117,9 @@ export const createOxlintRuleHarness = (
 			})
 		);
 		yield* fs.makeDirectory(path.dirname(sourcePath), { recursive: true });
+		if (options.packageRoot) {
+			yield* fs.writeFileString(path.join(fixtureDir, options.packageRoot, 'package.json'), '{}');
+		}
 		yield* fs.writeFileString(sourcePath, source);
 
 		// Run through the current Node binary: oxlint's bin is an extensionless
@@ -122,7 +127,7 @@ export const createOxlintRuleHarness = (
 		// otherwise pick up whatever node is first on PATH.
 		const output = yield* spawnAndCollectOutput(
 			ChildProcess.make(process.execPath, [oxlintBin, '--config', configPath, sourcePath], {
-				cwd: repoRoot
+				cwd: options.cwd ? path.join(fixtureDir, options.cwd) : repoRoot
 			})
 		);
 
