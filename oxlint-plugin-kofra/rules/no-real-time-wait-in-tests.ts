@@ -219,6 +219,18 @@ export default defineRule({
 			CallExpression(node) {
 				const reportFor = (message: string) => context.report({ node: node.callee, message });
 
+				const { callee } = node;
+				if (
+					callee.type === 'MemberExpression' &&
+					(!callee.computed || callee.property.type === 'Literal') &&
+					Option.exists(getPropertyName(callee.property), (name) => name === 'waitForTimeout')
+				) {
+					reportFor(
+						'Replace `waitForTimeout` with a Playwright assertion or wait for the expected event.'
+					);
+					return;
+				}
+
 				if (
 					isTimerPromiseCall(node.callee) ||
 					(isCallbackTimer(node.callee) && isInsidePromiseExecutor(node))

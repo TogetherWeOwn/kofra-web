@@ -12,6 +12,15 @@ const MIXED = /they never meet/;
 
 describe('kofra/no-real-time-wait-in-tests', () => {
 	rule.valid(
+		'allows waiting for a Playwright response',
+		'await page.waitForResponse("**/upload");'
+	);
+
+	rule.invalid('reports Playwright sleeps', 'await page.waitForTimeout(2500);', (output) => {
+		assert.match(output, /Playwright assertion/);
+	});
+
+	rule.valid(
 		'allows TestClock-driven sleeps and timeout safety nets',
 		`
       import { it } from "@effect/vitest";

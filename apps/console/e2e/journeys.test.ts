@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import { emptyDemoBuckets } from './empty-demo';
 
 async function main(page: Page) {
@@ -142,25 +142,25 @@ test('leaving the bucket page while an upload is starting sends no file', async 
 	page.on('request', (r) => {
 		if (r.method() === 'PUT') puts.push(r.url());
 	});
-	const navigated = Promise.withResolvers<void>();
-	await page.route('**/buckets/projects/upload', async (route) => {
-		await navigated.promise;
-		await route.continue();
-	});
+	const presign = Promise.withResolvers<Route>();
+	await page.route('**/buckets/projects/upload', presign.resolve);
 	await page.locator('input[type="file"]').setInputFiles({
 		name: 'left-behind.txt',
 		mimeType: 'text/plain',
 		buffer: Buffer.from('never sent')
 	});
+	const route = await presign.promise;
 	await page
 		.getByRole('navigation', { name: 'Console sections' })
 		.getByRole('link', { name: 'Usage' })
 		.click();
 	await expect(page).toHaveURL(/\/usage$/);
-	navigated.resolve();
-	await page.waitForTimeout(2500);
+	await route.continue();
+	const response = await route.request().response();
+	expect(await response?.json()).toMatchObject({ method: 'PUT' });
+	await page.goBack();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('projects');
 	expect(puts).toEqual([]);
-	await page.goto('/buckets/projects');
 	await expect(page.getByRole('rowheader', { name: 'left-behind.txt' })).toHaveCount(0);
 });
 
