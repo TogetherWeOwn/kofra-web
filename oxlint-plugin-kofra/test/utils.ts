@@ -60,6 +60,7 @@ interface RuleHarness {
 
 interface RuleHarnessOptions {
 	readonly filename?: string;
+	readonly cwd?: string;
 	readonly ruleOptions?: ReadonlyArray<unknown>;
 }
 
@@ -122,7 +123,7 @@ export const createOxlintRuleHarness = (
 		// otherwise pick up whatever node is first on PATH.
 		const output = yield* spawnAndCollectOutput(
 			ChildProcess.make(process.execPath, [oxlintBin, '--config', configPath, sourcePath], {
-				cwd: repoRoot
+				cwd: options.cwd ? path.join(fixtureDir, options.cwd) : repoRoot
 			})
 		);
 

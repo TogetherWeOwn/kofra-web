@@ -1,5 +1,6 @@
 import { defineRule, type ESTree } from '@oxlint/plugins';
 import * as Option from 'effect/Option';
+import { relative } from 'node:path';
 
 import { getPropertyName, isIdentifier, unwrapExpression } from '../utils.ts';
 
@@ -179,7 +180,7 @@ export default defineRule({
 	},
 	create(context) {
 		const isTest = TEST_FILE_PATTERN.test(context.filename);
-		if (!isTest && !E2E_DIRECTORY.test(context.filename)) return {};
+		if (!isTest && !E2E_DIRECTORY.test(relative(context.cwd, context.filename))) return {};
 		let drivesTestClock = false;
 		const untilDrivenReports: Array<{ node: ESTree.Node; message: string }> = [];
 		const timerPromiseLocals = new Set<string>();
@@ -228,9 +229,9 @@ export default defineRule({
 				const { callee } = node;
 				const target =
 					callee.type === 'MemberExpression' && hasStaticProperty(callee, 'bind')
-						? callee.object
+						? Option.getOrUndefined(unwrapExpression(callee.object))
 						: callee;
-				if (target.type === 'MemberExpression' && hasStaticProperty(target, 'waitForTimeout')) {
+				if (target?.type === 'MemberExpression' && hasStaticProperty(target, 'waitForTimeout')) {
 					reportFor(
 						'Replace `waitForTimeout` with a Playwright assertion or wait for the expected event.'
 					);

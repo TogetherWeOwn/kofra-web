@@ -28,6 +28,16 @@ describe('kofra/no-real-time-wait-in-tests', () => {
 		'const sleep = page.waitForTimeout.bind(page); await sleep(2500);'
 	);
 
+	rule.invalid(
+		'reports a sleep bound through a non-null assertion',
+		'const wait = page.waitForTimeout!.bind(page); await wait(2500);'
+	);
+
+	rule.invalid(
+		'reports a sleep bound through a type assertion',
+		'const wait = (page.waitForTimeout as (ms: number) => Promise<void>).bind(page); await wait(2500);'
+	);
+
 	helperRule.invalid(
 		'reports Playwright sleeps in e2e helpers',
 		'export async function openBucket(page) { await page.waitForTimeout(2500); }'
@@ -205,6 +215,11 @@ describe('kofra/no-real-time-wait-in-tests', () => {
 		}
 	);
 });
+
+createOxlintRuleHarness('kofra/no-real-time-wait-in-tests', {
+	cwd: 'e2e/repo',
+	filename: 'e2e/repo/apps/site/src/client.ts'
+}).valid('ignores e2e directories above the project', 'await client.waitForTimeout(2500);');
 
 const productionRule = createOxlintRuleHarness('kofra/no-real-time-wait-in-tests');
 
