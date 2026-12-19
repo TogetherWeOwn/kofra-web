@@ -63,3 +63,23 @@ describe('Overview for a self-serve workspace that has not stored a file', () =>
 		expect(overview(extra)).not.toContain('No files stored yet');
 	});
 });
+
+describe('Recent activity on the overview', () => {
+	const ws = { kind: 'live', features: { traffic: false, events: true } };
+	const event = {
+		id: 'evt_1',
+		type: 'bucket.created',
+		created_at: '2026-12-05T09:00:00Z',
+		data: { bucket: 'photos' }
+	};
+
+	it.each([
+		['the newest events', [event], 'Bucket photos created'],
+		['that nothing has happened in a quiet workspace', [], 'Nothing has happened'],
+		['that it cannot tell which events are the latest', null, 'too much activity']
+	])('shows %s', (_, recent, shown) => {
+		const html = overview({ ws, recent });
+		expect(html).toContain(shown);
+		expect(html.includes('<time')).toBe(recent !== null && recent.length > 0);
+	});
+});

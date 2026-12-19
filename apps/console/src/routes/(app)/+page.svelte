@@ -173,7 +173,9 @@
 		{:else}
 			<section class="card pad" aria-labelledby="recent-h">
 				<h2 id="recent-h">Recent activity</h2>
-				{#if data.recent.length}
+				{#if data.recent === null}
+					<p class="muted">This workspace has too much activity to list the latest here.</p>
+				{:else if data.recent.length}
 					<ul class="events">
 						{#each data.recent as e (e.id)}
 							<li>
