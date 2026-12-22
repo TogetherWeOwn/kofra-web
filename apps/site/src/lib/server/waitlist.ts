@@ -5,6 +5,7 @@ import {
 	supportEmail
 } from '../../../../../packages/billing-policy/seller.js';
 import { hasSellerPlaceholder } from '../../../../../packages/billing-policy/seller-validation.mjs';
+import type { LogEvent } from '../../../../../packages/worker-observability/log-event.js';
 
 export const RESEND_AFTER_S = 60 * 60;
 export const MAX_SENDS = 3;
@@ -225,7 +226,7 @@ export async function join(
 	});
 	if (!claimed) {
 		if ((await deps.store.sentSince(now - TOKEN_TTL_S)) >= deps.dailySendCap)
-			console.warn({ event: 'waitlist_daily_send_cap', requestId });
+			console.warn({ event: 'waitlist_daily_send_cap', requestId } satisfies LogEvent);
 		return 'sent';
 	}
 	const url = new URL(confirmBase);

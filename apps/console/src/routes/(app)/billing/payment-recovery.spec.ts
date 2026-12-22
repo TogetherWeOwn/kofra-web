@@ -1,5 +1,7 @@
 import { render } from 'svelte/server';
 import { expect, test, vi } from 'vitest';
+import type { LogEvent } from '../../../../../../packages/worker-observability/log-event.js';
+import { actions } from './+page.server.js';
 import Page from './+page.svelte';
 import type { PageProps } from './$types';
 
@@ -55,4 +57,36 @@ test('an active subscription uses the regular payment action', () => {
 	expect(body).toContain('Manage payment details');
 	expect(body).not.toContain('Payment overdue');
 	expect(body).not.toContain('payment-help');
+});
+
+test('logs a refused payment without the message from the provider', async () => {
+	const { message, ...logged } = {
+		event: 'payment_provider_refused',
+		requestId: 'req_synthetic',
+		status: 400,
+		// @ts-expect-error A provider message can carry customer data, so the type must refuse it.
+		message: 'No such customer: person@example.invalid'
+	} satisfies LogEvent;
+	vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+		Response.json({ error: { message } }, { status: logged.status })
+	);
+	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+	try {
+		await actions.portal!({
+			locals: {
+				mode: 'demo',
+				requestId: logged.requestId,
+				workspace: { features: { billing: true } },
+				billing: {
+					enabled: true,
+					secretKey: 'sk_test_' + 'a1B2c3D4e5F6g7H8',
+					portalCustomer: 'cus_synthetic'
+				}
+			},
+			url: new URL('https://console.example/billing')
+		} as never);
+		expect(log).toHaveBeenCalledExactlyOnceWith(logged);
+	} finally {
+		vi.restoreAllMocks();
+	}
 });

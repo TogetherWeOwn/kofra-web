@@ -1,3 +1,4 @@
+import type { LogEvent } from '../../../../../../packages/worker-observability/log-event.js';
 import { requestId } from '../../../../../../packages/worker-observability/request.js';
 // SvelteKit rejects cross-origin form posts before this runs (CSRF origin check).
 import { error, redirect } from '@sveltejs/kit';
@@ -34,8 +35,7 @@ export async function POST({ request, url }) {
 	waitUntil(
 		join(email, `${url.origin}/early-access/confirm`, rt.deps, id).then(
 			() => undefined,
-			// No error detail: a provider message could contain the address.
-			() => console.error({ event: 'waitlist_signup_failed', requestId: id })
+			() => console.error({ event: 'waitlist_signup_failed', requestId: id } satisfies LogEvent)
 		)
 	);
 	redirect(303, '/early-access/sent');

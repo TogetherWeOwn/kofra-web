@@ -154,6 +154,7 @@ export default defineConfig({
 			'kofra/no-test-in-loop': 'error',
 			'kofra/no-test-timeout-or-unreasoned-skip': 'error',
 			'kofra/no-wall-clock-in-tests': 'error',
+			'kofra/require-log-event': 'error',
 			'kofra/require-suppression-reason': 'error',
 			'typescript/no-explicit-any': 'error'
 		},

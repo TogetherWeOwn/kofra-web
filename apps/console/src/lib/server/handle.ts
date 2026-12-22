@@ -13,6 +13,7 @@ import { LOCAL_TOKEN, Tenant0Api } from './tenant0/api.js';
 import { Tenant0Files } from './tenant0/files.js';
 import { tokenKey } from './tokens.js';
 import { DEMO_WORKSPACE, tenant0Workspace } from './workspace.js';
+import type { LogEvent } from '../../../../../packages/worker-observability/log-event.js';
 
 function unavailable(): Response {
 	return applyHeaders(
@@ -72,7 +73,7 @@ export function makeHandle(getConfig: () => ConsoleConfig, options: HandleOption
 					event: 'console-unconfigured',
 					requestId: event.locals.requestId,
 					setting: cfg.problem
-				})
+				} satisfies LogEvent)
 			);
 			return unavailable();
 		}
@@ -84,7 +85,7 @@ export function makeHandle(getConfig: () => ConsoleConfig, options: HandleOption
 					event: 'access-denied',
 					requestId: event.locals.requestId,
 					reason: gate.reason
-				})
+				} satisfies LogEvent)
 			);
 			return applyHeaders(forbidden());
 		}

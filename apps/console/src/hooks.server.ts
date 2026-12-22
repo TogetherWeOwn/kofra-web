@@ -2,6 +2,7 @@ import { isHttpError, isRedirect } from '@sveltejs/kit';
 import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
 import { copyright } from '../../../packages/billing-policy/seller.js';
 import { withWebAnalytics } from '../../../packages/web-analytics/beacon.js';
+import type { LogEvent } from '../../../packages/worker-observability/log-event.js';
 import { recordRequest, requestId } from '../../../packages/worker-observability/request.js';
 import { config, webAnalyticsToken, workerErrors } from '#lib/server/env.js';
 import { makeHandle } from '#lib/server/handle.js';
@@ -49,5 +50,5 @@ export const handleError: HandleServerError = ({ kind, event }) => {
 			requestId: requestId(event.request),
 			route: event.route?.id,
 			status: 500
-		});
+		} satisfies LogEvent);
 };
