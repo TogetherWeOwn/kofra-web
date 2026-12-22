@@ -2,6 +2,7 @@ import catalogue from '@kofra/api/errors.json';
 import type { components } from '@kofra/api';
 import type { Tenant0Config } from '../config.js';
 import { StorageError, type KeySummary, type Perm, type StorageClient } from '../storage/client.js';
+import type { LogEvent } from '../../../../../../packages/worker-observability/log-event.js';
 
 type S = components['schemas'];
 type Problem = S['Problem'];
@@ -281,7 +282,7 @@ export class Tenant0Api {
 						requestId: this.#requestId ?? requestId,
 						problemId: requestId,
 						status: err instanceof StorageError ? err.status : undefined
-					})
+					} satisfies LogEvent)
 				);
 			return problemResponse(p, requestId);
 		}

@@ -1,4 +1,5 @@
 import { error, fail, redirect } from '@sveltejs/kit';
+import type { LogEvent } from '../../../../../../packages/worker-observability/log-event.js';
 import { BillingError, getBilling, requestBillingAction } from '#lib/server/billing.js';
 import {
 	checkoutRetry,
@@ -90,7 +91,11 @@ function unavailable(message: string) {
 
 function stripeFailed(err: unknown, requestId: string | undefined) {
 	if (!(err instanceof StripeError)) throw err;
-	console.error({ event: 'payment_provider_refused', requestId, status: err.status });
+	console.error({
+		event: 'payment_provider_refused',
+		requestId,
+		status: err.status
+	} satisfies LogEvent);
 	return fail(502, {
 		problem: { message: 'The payment page could not be opened.', hint: 'Try again in a minute.' }
 	});
