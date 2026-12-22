@@ -67,6 +67,13 @@ for (const path of PAGES) {
 			const plain = text.replace(/[*`\s|\\]/g, '');
 			expect.soft(flat.replace(/[\s|\\]/g, ''), `${path}: "${text}"`).toContain(plain);
 		}
+		const hrefs = await page
+			.locator('main a[href]:not([data-twin-skip], [data-twin-skip] *)')
+			.evaluateAll((els) => els.map((e) => e.getAttribute('href')!));
+		for (const href of new Set(hrefs)) {
+			const target = URL.canParse(href) ? href : new URL(href, `${ORIGIN}${path}`).href;
+			expect.soft(md, `${path}: the twin has no link to ${target}`).toContain(`](${target})`);
+		}
 		expect(twin.headers()['link']).toBe(`<${ORIGIN}${path}>; rel="canonical"`);
 		expect(twin.headers()['x-robots-tag']).toBe('noindex');
 
