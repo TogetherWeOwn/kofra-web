@@ -117,11 +117,17 @@ test('authenticator sign-in refuses a wrong code and accepts the fake code', asy
 	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
 });
 
-test('keeps an account name typed before the page is interactive', async ({ page }) => {
+test('keeps an account name typed before the page is interactive, then shows it as saved', async ({
+	page
+}) => {
 	await login(page, owner);
 	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
-	await typeEarly(page, '/account', 'Name', 'Typed early');
-	await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Typed early');
+	const name = page.getByLabel('Name', { exact: true });
+	await typeEarly(page, '/account', 'Name', '  Typed early  ');
+	await expect(name).toHaveValue('  Typed early  ');
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(page.getByText('Profile saved.')).toBeVisible();
+	await expect(name).toHaveValue('Typed early');
 });
 
 test('account requires CSRF and tokens can be created, rolled, and revoked', async ({
