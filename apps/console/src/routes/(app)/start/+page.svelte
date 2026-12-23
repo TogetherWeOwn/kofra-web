@@ -26,7 +26,7 @@
 
 <svelte:head>
 	<title>Get started: Kofra console</title>
-	{#if refresh}<meta http-equiv="refresh" content={refresh} />{/if}
+	{#if refresh}<meta http-equiv={refresh.equiv} content={refresh.content} />{/if}
 </svelte:head>
 
 {#snippet stalled(title: string, what: string, billing: boolean)}
