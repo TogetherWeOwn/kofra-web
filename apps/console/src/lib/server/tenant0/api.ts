@@ -225,6 +225,7 @@ export class Tenant0Api {
 	readonly #now: () => number;
 	readonly #requestId?: string;
 	#keys: ReturnType<StorageClient['listKeys']> | null = null;
+	#ownKey: ReturnType<StorageClient['findKey']> | null = null;
 	#usage: ReturnType<StorageClient['usage']> | null = null;
 	#own: Promise<{ name: string; created: string }[]> | null = null;
 
@@ -259,16 +260,15 @@ export class Tenant0Api {
 
 	forget() {
 		this.#keys = null;
+		this.#ownKey = null;
 		this.#usage = null;
 		this.#own = null;
 	}
 
 	async consoleAccess(): Promise<Map<string, Perm>> {
 		const { keys, capped } = await this.#readKeys();
-		const own = keys.find((k) => k.access_key_id === this.consoleKeyId);
-		// Cut before the console's own key: storage still lists the buckets that key opens, and
-		// refuses a write the key may not make.
-		if (!own && capped) return new Map((await this.connected()).map((b) => [b.name, 'rw']));
+		let own = keys.find((k) => k.access_key_id === this.consoleKeyId);
+		if (!own && capped) own = await (this.#ownKey ??= this.#storage.findKey(this.consoleKeyId));
 		return new Map((own?.grants ?? []).map((g) => [g.bucket, g.perm] as const));
 	}
 

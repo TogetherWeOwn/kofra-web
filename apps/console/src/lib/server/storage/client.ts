@@ -419,6 +419,15 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 			return { keys, capped: true };
 		},
 
+		/** One key, wherever it is in the list, which is in id order and starts after `after`. */
+		async findKey(id: string): Promise<KeySummary | undefined> {
+			// At most 36 ids of this length sort between this start and the key: well within a page.
+			const page = await admin<{ keys: KeySummary[] }>('GET', '/keys', undefined, [
+				['after', id.slice(0, -1)]
+			]);
+			return page?.keys.find((k) => k.access_key_id === id);
+		},
+
 		async createKey(buckets: string[], perm: Perm) {
 			const r = await admin<{ access_key_id: string; secret: string; perm: Perm }>(
 				'POST',

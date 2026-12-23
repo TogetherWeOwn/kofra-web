@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { rcloneFirstUpload } from '../src/lib/snippets.js';
+import { FAKE as STORAGE } from './fake-storage.js';
 import { THEMES, VIEWPORTS } from './pages';
 
 const FAKE = 'http://127.0.0.1:4178';
@@ -534,6 +535,93 @@ test('past the key list cap, the console still opens its buckets when its own ke
 	await page.goto('/keys/new');
 	await expect(page.getByRole('button', { name: 'Create access key' })).toBeVisible();
 });
+
+for (const [when, kind] of [
+	['under the key list cap', null],
+	['with the console key past the key list cap', 'first-keys']
+] as const) {
+	test(`${when}, read-only and writable buckets each show and get their own access`, async ({
+		page,
+		request
+	}) => {
+		const m = main(page);
+		const picker = page.locator('input[type="file"]');
+		const readOnly = page.getByText('Browse and download only');
+		const file = { mimeType: 'text/plain', buffer: Buffer.from('new') };
+		const grants = async () => {
+			const own = await request.get(
+				`${FAKE}/_admin/keys?after=${STORAGE.consoleKeyId.slice(0, -1)}`,
+				{ headers: { authorization: `Bearer ${STORAGE.adminToken}` } }
+			);
+			const { keys } = (await own.json()) as {
+				keys: { access_key_id: string; grants: { bucket: string; perm: string }[] }[];
+			};
+			expect(keys[0]!.access_key_id).toBe(STORAGE.consoleKeyId);
+			return Object.fromEntries(keys[0]!.grants.map((g) => [g.bucket, g.perm]));
+		};
+		const writes = async () => {
+			const calls = (await (await request.get(`${FAKE}/__test/calls`)).json()) as string[];
+			return calls.filter((c) => !/^(GET|HEAD) /.test(c));
+		};
+		const startUpload = (bucket: string) =>
+			request.post(`/buckets/${bucket}/upload`, {
+				data: { key: 'crafted.txt', size: 3 },
+				headers: { origin: 'http://127.0.0.1:4177' }
+			});
+
+		await page.goto('/buckets/nntune/connect');
+		await ready(page);
+		await page.getByRole('button', { name: 'Open bucket' }).click();
+		await expect(readOnly).toBeVisible();
+		if (kind) await crowd(request, kind);
+		const before = await writes();
+
+		await page.goto('/buckets/nntune?prefix=library/');
+		await expect(readOnly).toBeVisible();
+		await expect(picker).toHaveCount(0);
+		await expect(page.getByRole('checkbox')).toHaveCount(0);
+		const link = m.getByRole('link', { name: 'Download track.flac' });
+		const download = await request.get((await link.getAttribute('href'))!);
+		expect(await download.text()).toBe('fake audio');
+		expect((await startUpload('nntune')).status()).toBe(403);
+
+		await page.goto('/buckets/files?prefix=docs/');
+		await ready(page);
+		await expect(readOnly).toHaveCount(0);
+		expect(await writes()).toEqual(before);
+		await picker.setInputFiles({ name: 'new.txt', ...file });
+		await expect(page.getByText('Uploaded, 3 B')).toBeVisible();
+		await page.goto('/buckets/files?prefix=docs/');
+		await ready(page);
+		await page.getByRole('checkbox', { name: 'Select new.txt' }).check();
+		await page.getByRole('button', { name: 'Delete selected' }).click();
+		await page.getByLabel('I understand that these 1 file are deleted for good.').check();
+		await page.getByRole('button', { name: 'Delete 1 file' }).click();
+		await expect(page.getByText('1 file deleted.')).toBeVisible();
+		await expect(m.getByRole('rowheader', { name: 'new.txt' })).toHaveCount(0);
+		expect(await grants()).toEqual({ files: 'rw', scratch: 'rw', nntune: 'ro' });
+
+		await page.goto('/buckets/nntune');
+		await page.getByRole('link', { name: 'Allow uploads and deletes' }).click();
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Allow changes in nntune');
+		await ready(page);
+		expect(await grants()).toEqual({ files: 'rw', scratch: 'rw', nntune: 'ro' });
+		await page.getByRole('button', { name: 'Allow changes' }).click();
+		await expect(page).toHaveURL(/\/buckets\/nntune$/);
+		await expect(readOnly).toHaveCount(0);
+		await ready(page);
+		await picker.setInputFiles({ name: 'new.txt', ...file });
+		await expect(page.getByText('Uploaded, 3 B')).toBeVisible();
+		expect(await grants()).toEqual({ files: 'rw', scratch: 'rw', nntune: 'rw' });
+		expect(await writes()).toEqual([
+			...before,
+			'PUT /files/docs/new.txt',
+			'DELETE /files/docs/new.txt',
+			`POST /_admin/keys/${STORAGE.consoleKeyId}/grants`,
+			'PUT /nntune/new.txt'
+		]);
+	});
+}
 
 test('past the usage cap, pages say which figures are incomplete and why', async ({
 	page,

@@ -417,15 +417,34 @@ describe('tenant0 transport: the contract over the storage service', () => {
 		expect(problems).toEqual([]);
 	});
 
-	it('past the key list cap, asks storage what the console opens when its own key was not read', async () => {
+	it('past the key list cap, still knows its exact access when its own key was not read', async () => {
 		const { files, fake } = setup();
+		const { grants } = fake.keys.get(FAKE.consoleKeyId)!;
+		grants.set('scratch', 'ro');
 		fake.crowd('first-keys');
+		const neighbour = 'AKVLCONSOLE0000000000';
+		fake.keys.set(neighbour, {
+			id: neighbour,
+			secret: 'neighbour',
+			created: 0,
+			grants: new Map([['nntune', 'rw']])
+		});
 		expect(await files.access('files')).toBe('read_write');
+		expect(await files.access('scratch')).toBe('read');
 		expect(await files.access('nntune')).toBe(null);
 		expect((await files.otherBuckets()).map((b) => b.name)).toEqual(['nntune']);
-		await expect(
-			files.startUpload('nntune', 'x.txt', 1, 'text/plain', 'https://console.example')
-		).rejects.toMatchObject({ status: 404 });
+		const upload = (bucket: string) =>
+			code(files.startUpload(bucket, 'x.txt', 1, 'text/plain', 'https://console.example'));
+		expect([await upload('scratch'), await upload('nntune')]).toEqual(['file:403', 'file:404']);
+		expect(fake.calls.filter((c) => !c.startsWith('GET'))).toEqual([]);
+
+		await files.connect('files', 'read');
+		await files.connect('scratch', 'read_write');
+		expect(await files.access('scratch')).toBe('read_write');
+		expect(Object.fromEntries(grants)).toEqual({ files: 'rw', scratch: 'rw' });
+		expect(fake.calls.filter((c) => !c.startsWith('GET'))).toEqual([
+			`POST /_admin/keys/${FAKE.consoleKeyId}/grants`
+		]);
 	});
 
 	it('past the usage cap, knows which bucket it did not count', async () => {
