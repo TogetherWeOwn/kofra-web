@@ -7,8 +7,9 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ locals, params }) => {
 	try {
 		const plan = (await locals.api.keys.revoke({ key_id: params.id, dry_run: true })) as Plan;
-		const keys = await locals.api.keys.list({ limit: 200 });
-		const key = keys.data.find((k) => k.id === params.id) ?? null;
+		// Only for the name: a list that cannot be read must not stop a revoke.
+		const keys = await locals.api.keys.list({ limit: 200 }).catch(() => null);
+		const key = keys?.data.find((k) => k.id === params.id) ?? null;
 		return {
 			id: params.id,
 			name: key?.name ?? null,

@@ -93,7 +93,12 @@ describe('kofra/no-silent-page-cap', () => {
           if (!page.next_cursor) break;
           cursor = page.next_cursor;
         }
-        for (let i = 0; i < 3; i++) {
+        for (let i = 0; i < users.length; i++) {
+          let cursor = null;
+          do {
+            const page = await call(users[i], cursor);
+            cursor = page.next_cursor;
+          } while (cursor);
           if (await ready(i)) break;
         }
       }

@@ -52,8 +52,9 @@ export default defineRule({
 		return {
 			ForStatement(node) {
 				if (!node.test || !node.update) return;
-				if (!descendants(node.body, new Set()).some(takesNextCursor)) return;
-				for (const child of descendants(node.body, BREAK_OWNERS))
+				const own = descendants(node.body, BREAK_OWNERS);
+				if (!own.some(takesNextCursor)) return;
+				for (const child of own)
 					if (child.type === 'BreakStatement') context.report({ node: child, message: MESSAGE });
 			}
 		};

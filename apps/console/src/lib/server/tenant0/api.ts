@@ -221,7 +221,7 @@ export class Tenant0Api {
 	readonly #storage: StorageClient;
 	readonly #now: () => number;
 	readonly #requestId?: string;
-	#keys: Promise<KeySummary[]> | null = null;
+	#keys: ReturnType<StorageClient['listKeys']> | null = null;
 	#usage: Promise<{
 		seeded: boolean;
 		buckets: { name: string; live_objects: number; live_bytes: number }[];
@@ -239,8 +239,21 @@ export class Tenant0Api {
 		return this.#cfg.storage.keyId;
 	}
 
-	keys(): Promise<KeySummary[]> {
+	#readKeys() {
 		return (this.#keys ??= this.#storage.listKeys());
+	}
+
+	async #everyKey(): Promise<KeySummary[]> {
+		const { keys, capped } = await this.#readKeys();
+		if (capped) throw new StorageError(500, 'KeyListTooLong');
+		return keys;
+	}
+
+	async #key(id: string): Promise<KeySummary | undefined> {
+		const { keys, capped } = await this.#readKeys();
+		const key = keys.find((k) => k.access_key_id === id);
+		if (!key && capped) throw new StorageError(500, 'KeyListTooLong');
+		return key;
 	}
 
 	usage() {
@@ -258,7 +271,7 @@ export class Tenant0Api {
 	}
 
 	async consoleAccess(): Promise<Map<string, Perm>> {
-		const own = (await this.keys()).find((k) => k.access_key_id === this.consoleKeyId);
+		const own = await this.#key(this.consoleKeyId);
 		return new Map((own?.grants ?? []).map((g) => [g.bucket, g.perm] as const));
 	}
 
@@ -495,7 +508,7 @@ export class Tenant0Api {
 		} catch (err) {
 			throw mapStorage(err, { bucket: name });
 		}
-		const keys = (await this.keys()).filter(
+		const keys = (await this.#everyKey()).filter(
 			(k) => k.access_key_id !== this.consoleKeyId && k.grants.some((g) => g.bucket === name)
 		).length;
 		return { keys };
@@ -537,7 +550,7 @@ export class Tenant0Api {
 	}
 
 	async #keyList(): Promise<S['AccessKey'][]> {
-		return (await this.keys())
+		return (await this.#everyKey())
 			.filter((k) => k.status === 'active' && KEY_ID.test(k.access_key_id))
 			.map((k) => this.#toKey(k))
 			.sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id));
@@ -590,7 +603,7 @@ export class Tenant0Api {
 	}
 
 	async #findKey(id: string): Promise<KeySummary> {
-		const k = KEY_ID.test(id) ? (await this.keys()).find((x) => x.access_key_id === id) : undefined;
+		const k = KEY_ID.test(id) ? await this.#key(id) : undefined;
 		if (!k) throw new HttpProblem('key_not_found', `There is no access key "${id}".`);
 		return k;
 	}

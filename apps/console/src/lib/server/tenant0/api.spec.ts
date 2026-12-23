@@ -395,7 +395,19 @@ describe('tenant0 transport: the contract over the storage service', () => {
 		});
 		expect((await storage.usage()).seeded).toBe(false);
 		expect((await storage.openUploads('files', 5)).capped).toBe(true);
-		await expect(storage.listKeys()).rejects.toBeInstanceOf(StorageError);
+		expect((await storage.listKeys()).capped).toBe(true);
+	});
+
+	it('past the key list cap, still opens files and revokes a key it read, but lists none', async () => {
+		const { api, files, storage } = setup();
+		const { keys } = await storage.listKeys();
+		vi.spyOn(storage, 'listKeys').mockResolvedValue({ keys, capped: true });
+		expect(await files.access('files')).toBe('read_write');
+		expect(await api.keys.revoke({ key_id: FAKE.ownerKeyId, dry_run: true })).toMatchObject({
+			dry_run: true
+		});
+		expect(await code(api.keys.revoke({ key_id: 'AKVLUNREAD0000000001' }))).toBe('internal_error');
+		expect(await code(api.keys.list())).toBe('internal_error');
 	});
 });
 

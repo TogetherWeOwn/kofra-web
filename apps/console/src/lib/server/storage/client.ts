@@ -402,8 +402,8 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 			return checkedUrl(publicBase, path, q);
 		},
 
-		async listKeys(): Promise<KeySummary[]> {
-			const out: KeySummary[] = [];
+		async listKeys(): Promise<{ keys: KeySummary[]; capped: boolean }> {
+			const keys: KeySummary[] = [];
 			let after = '';
 			for (let i = 0; i < MAX_PAGES; i++) {
 				const page = await admin<{ keys: KeySummary[]; next: string | null }>(
@@ -412,11 +412,11 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 					undefined,
 					after ? [['after', after]] : []
 				);
-				out.push(...(page?.keys ?? []));
-				if (!page?.next || page.next === after) return out;
+				keys.push(...(page?.keys ?? []));
+				if (!page?.next || page.next === after) return { keys, capped: false };
 				after = page.next;
 			}
-			throw new StorageError(500, 'KeyListTooLong');
+			return { keys, capped: true };
 		},
 
 		async createKey(buckets: string[], perm: Perm) {
