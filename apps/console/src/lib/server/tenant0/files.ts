@@ -422,7 +422,7 @@ export class Tenant0Files implements FileStore {
 		} catch (err) {
 			storageFailure(err);
 		}
-		const uploads = await this.#open(bucket);
+		const { uploads, capped } = await this.#open(bucket);
 		const old = this.#stale(uploads);
 		const stale = old.filter((u) => Tenant0Files.#addressable(u.key));
 		const token = await seal(await this.#key, 'stop-uploads', this.#nowS() + CONFIRM_TTL_S, {
@@ -432,6 +432,7 @@ export class Tenant0Files implements FileStore {
 			stale: stale.length,
 			unreachable: old.length - stale.length,
 			recent: uploads.length - old.length,
+			capped,
 			empty: first.files.length === 0 && first.folders.length === 0,
 			token
 		};
@@ -443,7 +444,7 @@ export class Tenant0Files implements FileStore {
 	): Promise<{ stopped: number; failed: number; unreachable: number; left: number }> {
 		await this.#need(bucket, true);
 		const signed = await open<{ h: string }>(await this.#key, 'stop-uploads', token, this.#nowS());
-		const stale = this.#stale(await this.#open(bucket)).filter((u) =>
+		const stale = this.#stale((await this.#open(bucket)).uploads).filter((u) =>
 			Tenant0Files.#addressable(u.key)
 		);
 		if (!signed || signed.h !== (await Tenant0Files.#uploadsDigest(bucket, stale)))

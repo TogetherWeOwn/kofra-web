@@ -373,6 +373,30 @@ describe('tenant0 transport: the contract over the storage service', () => {
 		fake.seeded = false;
 		expect((await tenant.usage()).seeded).toBe(false);
 	});
+
+	it('never shows a list cut at the page cap as complete', async () => {
+		const { cfg } = setup();
+		let page = 0;
+		const fetch = async (request: Request) =>
+			new URL(request.url).searchParams.has('uploads')
+				? new Response(
+						`<R><IsTruncated>true</IsTruncated><NextKeyMarker>u_${++page}</NextKeyMarker></R>`
+					)
+				: Response.json({
+						seeded: true,
+						buckets: [],
+						next_after: `b_${++page}`,
+						keys: [],
+						next: `k_${page}`
+					});
+		const storage = createStorageClient({
+			...cfg.storage,
+			upstream: { fetch, fetchWithTimeout: fetch }
+		});
+		expect((await storage.usage()).seeded).toBe(false);
+		expect((await storage.openUploads('files', 5)).capped).toBe(true);
+		await expect(storage.listKeys()).rejects.toBeInstanceOf(StorageError);
+	});
 });
 
 describe('tenant0 files', () => {
@@ -542,7 +566,12 @@ describe('tenant0 files', () => {
 			'application/octet-stream',
 			'https://c'
 		);
-		expect(await files.openUploads('left')).toMatchObject({ stale: 0, recent: 1, empty: true });
+		expect(await files.openUploads('left')).toMatchObject({
+			stale: 0,
+			recent: 1,
+			capped: false,
+			empty: true
+		});
 		const almost = new Tenant0Files(
 			tenant,
 			storage,

@@ -46,6 +46,9 @@
 					: 'them'} with an S3 tool (for example: aws s3api abort-multipart-upload).
 			</p>
 		{/if}
+		{#if data.uncountedUploads}
+			<p>This bucket has more unfinished uploads than are counted here.</p>
+		{/if}
 	</Notice>
 	{#if data.uploads}
 		<form class="card pad form" method="POST" action={stopUploadsAction(name)}>

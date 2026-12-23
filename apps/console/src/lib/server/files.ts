@@ -99,6 +99,8 @@ export interface OpenUploads {
 	stale: number;
 	unreachable: number;
 	recent: number;
+	/** The bucket has more unfinished uploads than were read and counted. */
+	capped: boolean;
 	empty: boolean;
 	token: string;
 }

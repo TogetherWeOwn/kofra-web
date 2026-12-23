@@ -151,6 +151,7 @@ export default defineConfig({
 			'kofra/no-low-value-comments': 'error',
 			'kofra/no-polling-loop-in-tests': 'error',
 			'kofra/no-real-time-wait-in-tests': 'error',
+			'kofra/no-silent-page-cap': 'error',
 			'kofra/no-test-in-loop': 'error',
 			'kofra/no-test-timeout-or-unreasoned-skip': 'error',
 			'kofra/no-wall-clock-in-tests': 'error',

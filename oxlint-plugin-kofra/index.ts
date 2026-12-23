@@ -3,6 +3,7 @@ import { definePlugin } from '@oxlint/plugins';
 import noLowValueComments from './rules/no-low-value-comments.ts';
 import noPollingLoopInTests from './rules/no-polling-loop-in-tests.ts';
 import noRealTimeWaitInTests from './rules/no-real-time-wait-in-tests.ts';
+import noSilentPageCap from './rules/no-silent-page-cap.ts';
 import noTestInLoop from './rules/no-test-in-loop.ts';
 import noTestTimeoutOrUnreasonedSkip from './rules/no-test-timeout-or-unreasoned-skip.ts';
 import noWallClockInTests from './rules/no-wall-clock-in-tests.ts';
@@ -17,6 +18,7 @@ export default definePlugin({
 		'no-low-value-comments': noLowValueComments,
 		'no-polling-loop-in-tests': noPollingLoopInTests,
 		'no-real-time-wait-in-tests': noRealTimeWaitInTests,
+		'no-silent-page-cap': noSilentPageCap,
 		'no-test-in-loop': noTestInLoop,
 		'no-test-timeout-or-unreasoned-skip': noTestTimeoutOrUnreasonedSkip,
 		'no-wall-clock-in-tests': noWallClockInTests,
