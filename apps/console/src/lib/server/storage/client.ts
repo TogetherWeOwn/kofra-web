@@ -457,7 +457,7 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 			if (!res.ok) throw await failure(res);
 		},
 
-		async usage(): Promise<{ seeded: boolean; buckets: BucketCount[] }> {
+		async usage(): Promise<{ seeded: boolean; capped: boolean; buckets: BucketCount[] }> {
 			const buckets: BucketCount[] = [];
 			let seeded = true;
 			let after = '';
@@ -467,13 +467,14 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 					buckets: BucketCount[];
 					next_after: string | null;
 				}>('GET', '/usage/buckets', undefined, after ? [['after', after]] : []);
-				if (!page) return { seeded, buckets };
+				if (!page) return { seeded, capped: false, buckets };
 				seeded = seeded && page.seeded === true;
 				buckets.push(...page.buckets);
-				if (!page.next_after || page.next_after === after) return { seeded, buckets };
+				if (!page.next_after || page.next_after === after)
+					return { seeded, capped: false, buckets };
 				after = page.next_after;
 			}
-			return { seeded: false, buckets };
+			return { seeded, capped: true, buckets };
 		}
 	};
 }

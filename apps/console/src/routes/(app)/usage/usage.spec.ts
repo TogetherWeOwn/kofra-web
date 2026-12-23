@@ -83,6 +83,7 @@ describe('Billing link on Usage', () => {
 			mode: ws.kind === 'live' ? 'live' : 'demo',
 			csrf: undefined,
 			countsComplete: true,
+			countsCapped: false,
 			buckets: [],
 			days: null,
 			notice: 'Daily history is temporarily unavailable.',

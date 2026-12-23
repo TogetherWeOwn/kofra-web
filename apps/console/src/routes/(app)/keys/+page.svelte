@@ -46,6 +46,14 @@
 		<p>Requests signed with {data.revoked} are refused from now on.</p>
 	</Notice>
 {/if}
+{#if data.more}
+	<Notice tone="info" title="Not every key is shown">
+		<p>
+			This workspace has more access keys than this page can list. A key that is missing here still
+			works unless you revoked it.
+		</p>
+	</Notice>
+{/if}
 {#if full}
 	<Notice tone="warning" title="Key limit reached">
 		<p>A workspace can have {data.limit} active keys. Revoke one to create another.</p>
@@ -71,7 +79,9 @@
 	<div class="card-bar">
 		<h2 id="keys-h" class="h3">Active keys</h2>
 		<p class="muted">
-			{count(data.keys.length)}{#if f.keyLimit}&nbsp;of {count(data.limit)}{/if}
+			{count(data.keys.length)}{data.more ? '+' : ''}{#if f.keyLimit}&nbsp;of {count(
+					data.limit
+				)}{/if}
 		</p>
 	</div>
 	{#if data.keys.length}
@@ -123,7 +133,7 @@
 				</tbody>
 			</table>
 		</div>
-	{:else}
+	{:else if !data.more}
 		<div class="empty">
 			<p>No access keys yet.</p>
 			<Button href={resolve('/(app)/keys/new')}>

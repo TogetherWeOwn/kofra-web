@@ -11,6 +11,7 @@ import { handleLive } from './live.js';
 import { createStorageClient } from './storage/client.js';
 import { LOCAL_TOKEN, Tenant0Api } from './tenant0/api.js';
 import { Tenant0Files } from './tenant0/files.js';
+import { revokeProof } from './tenant0/revoke-proof.js';
 import { tokenKey } from './tokens.js';
 import { DEMO_WORKSPACE, tenant0Workspace } from './workspace.js';
 import type { LogEvent } from '../../../../../packages/worker-observability/log-event.js';
@@ -99,8 +100,11 @@ export function makeHandle(getConfig: () => ConsoleConfig, options: HandleOption
 			fetch: tenant.fetch,
 			maxRetries: 0
 		});
-		event.locals.files = new Tenant0Files(tenant, storage, tokenKey(t.storage.secret), now);
+		const key = tokenKey(t.storage.secret);
+		event.locals.files = new Tenant0Files(tenant, storage, key, now);
+		event.locals.revokeProof = revokeProof(key, now);
 		event.locals.workspace = tenant0Workspace(t.workspaceName, t.storage.keyId, t.protectedBuckets);
+		event.locals.countsCapped = (bucket) => tenant.countsCapped(bucket).catch(() => false);
 		event.locals.countsComplete = () =>
 			tenant.usage().then(
 				(u) => u.seeded,

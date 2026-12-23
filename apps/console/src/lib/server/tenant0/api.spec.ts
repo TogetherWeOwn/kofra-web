@@ -393,21 +393,49 @@ describe('tenant0 transport: the contract over the storage service', () => {
 			...cfg.storage,
 			upstream: { fetch, fetchWithTimeout: fetch }
 		});
-		expect((await storage.usage()).seeded).toBe(false);
+		expect(await storage.usage()).toMatchObject({ seeded: true, capped: true });
 		expect((await storage.openUploads('files', 5)).capped).toBe(true);
 		expect((await storage.listKeys()).capped).toBe(true);
 	});
 
-	it('past the key list cap, still opens files and revokes a key it read, but lists none', async () => {
-		const { api, files, storage } = setup();
-		const { keys } = await storage.listKeys();
-		vi.spyOn(storage, 'listKeys').mockResolvedValue({ keys, capped: true });
+	it('past the key list cap, does what it can and never passes for complete', async () => {
+		const { api, files, fake, problems } = setup();
+		fake.crowd('keys');
 		expect(await files.access('files')).toBe('read_write');
 		expect(await api.keys.revoke({ key_id: FAKE.ownerKeyId, dry_run: true })).toMatchObject({
 			dry_run: true
 		});
-		expect(await code(api.keys.revoke({ key_id: 'AKVLUNREAD0000000001' }))).toBe('internal_error');
-		expect(await code(api.keys.list())).toBe('internal_error');
+		expect(await code(api.keys.revoke({ key_id: 'AKVLZZZZZZZZZZZZ0080' }))).toBe('internal_error');
+		const first = await api.keys.list({ limit: 50 });
+		const second = await api.keys.list({ limit: 50, cursor: first.next_cursor! });
+		expect([first.data.length, second.data.length]).toEqual([50, 10]);
+		expect(await code(api.keys.list({ cursor: second.next_cursor! }))).toBe('internal_error');
+		expect(await api.buckets.delete({ bucket: 'scratch', dry_run: true })).toMatchObject({
+			summary: expect.stringContaining('there are too many to count'),
+			totals: { keys: 0 }
+		});
+		expect(problems).toEqual([]);
+	});
+
+	it('past the key list cap, asks storage what the console opens when its own key was not read', async () => {
+		const { files, fake } = setup();
+		fake.crowd('first-keys');
+		expect(await files.access('files')).toBe('read_write');
+		expect(await files.access('nntune')).toBe(null);
+		expect((await files.otherBuckets()).map((b) => b.name)).toEqual(['nntune']);
+		await expect(
+			files.startUpload('nntune', 'x.txt', 1, 'text/plain', 'https://console.example')
+		).rejects.toMatchObject({ status: 404 });
+	});
+
+	it('past the usage cap, knows which bucket it did not count', async () => {
+		const { tenant, fake } = setup();
+		expect(await tenant.countsCapped('scratch')).toBe(false);
+		tenant.forget();
+		fake.crowd('buckets');
+		expect(await tenant.countsCapped()).toBe(true);
+		expect(await tenant.countsCapped('files')).toBe(false);
+		expect(await tenant.countsCapped('scratch')).toBe(true);
 	});
 });
 

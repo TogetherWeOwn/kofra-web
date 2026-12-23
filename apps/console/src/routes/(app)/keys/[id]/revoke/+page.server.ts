@@ -28,11 +28,15 @@ export const actions: Actions = {
 	default: async ({ locals, params, request }) => {
 		const form = await request.formData();
 		if (form.get('confirm') !== 'yes') return fail(400, { unconfirmed: true });
+		let proof = '';
 		try {
+			// Read before the revoke, which needs the same list and reuses it.
+			const more = locals.revokeProof && (await locals.api.keys.list({ limit: 200 })).next_cursor;
 			await locals.api.keys.revoke({ key_id: params.id });
+			if (more) proof = `&proof=${await locals.revokeProof!.seal(params.id)}`;
 		} catch (err) {
 			return actionFailed(err);
 		}
-		redirect(303, `/keys?revoked=${encodeURIComponent(params.id)}`);
+		redirect(303, `/keys?revoked=${encodeURIComponent(params.id)}${proof}`);
 	}
 };

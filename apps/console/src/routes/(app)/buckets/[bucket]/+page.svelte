@@ -38,9 +38,14 @@
 	<div>
 		<h1>{b.name}</h1>
 		<p>
-			{bytes(b.stored_bytes)} in {plural(b.object_count, 'file')}{data.countsComplete
-				? ''
-				: ' so far (still being counted)'}. Created {date(b.created_at)}.
+			{#if data.countsCapped}
+				Size unavailable: this workspace has more buckets than the console can add up.
+			{:else}
+				{bytes(b.stored_bytes)} in {plural(b.object_count, 'file')}{data.countsComplete
+					? ''
+					: ' so far (still being counted)'}.
+			{/if}
+			Created {date(b.created_at)}.
 		</p>
 	</div>
 	{#if data.canDeleteBucket}

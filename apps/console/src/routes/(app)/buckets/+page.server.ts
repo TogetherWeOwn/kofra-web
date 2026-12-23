@@ -8,12 +8,14 @@ const goneName = (name: string | null, present: string[]) =>
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const cursor = url.searchParams.get('cursor') ?? undefined;
 	try {
-		const [page, others] = await Promise.all([
+		const [page, others, countsCapped] = await Promise.all([
 			locals.api.buckets.list({ limit: 100, cursor }),
-			cursor === undefined && locals.files.otherBuckets ? locals.files.otherBuckets() : []
+			cursor === undefined && locals.files.otherBuckets ? locals.files.otherBuckets() : [],
+			locals.countsCapped?.() ?? false
 		]);
 		return {
 			others,
+			countsCapped,
 			protectedBuckets: locals.workspace.protectedBuckets,
 			buckets: page.data,
 			next: page.next_cursor,
