@@ -56,7 +56,7 @@
 				autocomplete="off"
 				autocapitalize="none"
 				spellcheck="false"
-				value={form?.name ?? ''}
+				defaultValue={form?.name ?? ''}
 				aria-describedby="name-help{fieldProblem ? ' name-err' : ''}"
 				aria-invalid={fieldProblem ? 'true' : undefined}
 			/>

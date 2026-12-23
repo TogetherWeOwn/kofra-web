@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { emptyDemoBuckets } from './empty-demo';
+import { typeEarly } from './type-early';
 
 async function main(page: Page) {
 	return page.locator('main');
@@ -65,10 +66,13 @@ test.describe('first bucket on Overview', () => {
 	});
 });
 
+test('keeps a bucket name typed before the page is interactive', async ({ page }) => {
+	await typeEarly(page, '/buckets?create', 'Bucket name', 'my-photos');
+	await expect(page.getByLabel('Bucket name')).toHaveValue('my-photos');
+});
+
 test('create a bucket, refuse a wrong confirmation, then delete it', async ({ page }) => {
 	await page.goto('/buckets');
-	// Typing before the page is interactive could be undone by hydration on a slow link.
-	await ready(page);
 	await page.getByRole('link', { name: 'Create bucket' }).first().click();
 	await expect(page).toHaveURL(/\/buckets\?create$/);
 	await page.getByLabel('Bucket name').fill('Bad_Name');

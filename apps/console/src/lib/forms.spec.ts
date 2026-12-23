@@ -1,3 +1,7 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parse, type AST } from 'svelte/compiler';
 import { describe, expect, it } from 'vitest';
 import { submitOnce } from './forms.js';
 
@@ -54,5 +58,45 @@ describe('submitOnce', () => {
 		const stop = submitOnce(t.form as unknown as HTMLFormElement, t.window as unknown as Window);
 		stop();
 		expect(t.listeners.size + t.win.size).toBe(0);
+	});
+});
+
+const UNTYPED = new Set(['hidden', 'checkbox', 'radio']);
+
+const resetInputs = (node: unknown): number[] => {
+	if (Array.isArray(node)) return node.flatMap(resetInputs);
+	if (typeof node !== 'object' || node === null) return [];
+	const element = node as Partial<AST.RegularElement>;
+	if (element.type === 'RegularElement' && element.name === 'input') {
+		const attribute = (name: string) =>
+			element.attributes!.find((a): a is AST.Attribute => a.type === 'Attribute' && a.name === name)
+				?.value;
+		const [type] = [attribute('type')].flat();
+		const [value] = [attribute('value')].flat();
+		const typed = !(typeof type === 'object' && type.type === 'Text' && UNTYPED.has(type.data));
+		return typed && typeof value === 'object' && value.type === 'ExpressionTag'
+			? [value.start]
+			: [];
+	}
+	return Object.entries(node).flatMap(([key, value]) =>
+		key === 'metadata' ? [] : resetInputs(value)
+	);
+};
+
+describe('text typed before the page is interactive', () => {
+	it('is not reset by an input that hydrates with value={…}', () => {
+		const src = fileURLToPath(new URL('..', import.meta.url));
+		const reset = readdirSync(src, { recursive: true, encoding: 'utf8' })
+			.filter((file) => file.endsWith('.svelte'))
+			.flatMap((file) => {
+				const text = readFileSync(path.join(src, file), 'utf8');
+				return resetInputs(parse(text, { modern: true }).fragment).map(
+					(start) => `${file}:${text.slice(0, start).split('\n').length}`
+				);
+			});
+		expect(
+			reset,
+			'Hydration writes value={…} over what the customer has typed. Use defaultValue={…}.'
+		).toEqual([]);
 	});
 });

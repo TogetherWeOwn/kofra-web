@@ -10,6 +10,8 @@
 		hint,
 		result,
 		required = true,
+		value,
+		defaultValue = value,
 		...attrs
 	}: HTMLInputAttributes & {
 		name: string;
@@ -30,6 +32,7 @@
 		{id}
 		{name}
 		{required}
+		{defaultValue}
 		{...attrs}
 		aria-invalid={problem ? 'true' : undefined}
 		aria-describedby={described || undefined}

@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import smokePages from '../release-smoke-pages.json' with { type: 'json' };
 import { emptyDemoBuckets } from './empty-demo';
+import { typeEarly } from './type-early';
 
 const existingPassword = 'correct horse battery staple';
 const owner = 'owner@example.com';
@@ -114,6 +115,13 @@ test('authenticator sign-in refuses a wrong code and accepts the fake code', asy
 	await page.getByLabel('Code', { exact: true }).fill('123456');
 	await page.getByRole('button', { name: 'Continue' }).click();
 	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+});
+
+test('keeps an account name typed before the page is interactive', async ({ page }) => {
+	await login(page, owner);
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	await typeEarly(page, '/account', 'Name', 'Typed early');
+	await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Typed early');
 });
 
 test('account requires CSRF and tokens can be created, rolled, and revoked', async ({

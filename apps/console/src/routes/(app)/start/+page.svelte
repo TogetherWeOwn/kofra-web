@@ -140,7 +140,7 @@
 						autocomplete="off"
 						autocapitalize="none"
 						spellcheck="false"
-						value={form && 'bucket' in form ? form.bucket : data.bucket}
+						defaultValue={form && 'bucket' in form ? form.bucket : data.bucket}
 						aria-describedby="bucket-help{invalid === 'bucket' ? ' bucket-err' : ''}"
 						aria-invalid={invalid === 'bucket' ? 'true' : undefined}
 					/>
