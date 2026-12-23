@@ -5,59 +5,81 @@ import { parse, type AST } from 'svelte/compiler';
 import { describe, expect, it } from 'vitest';
 import { submitOnce } from './forms.js';
 
-function fakes() {
-	const listeners = new Map<string, (event: Event) => void>();
-	const target = () => ({
-		addEventListener: (type: string, fn: (event: Event) => void) => void listeners.set(type, fn),
-		removeEventListener: (type: string, fn: (event: Event) => void) =>
+type Listener = (event: Event) => void;
+
+const target = () => {
+	const listeners = new Map<string, Listener>();
+	return {
+		listeners,
+		addEventListener: (type: string, fn: Listener) => void listeners.set(type, fn),
+		removeEventListener: (type: string, fn: Listener) =>
 			void (listeners.get(type) === fn && listeners.delete(type))
-	});
+	};
+};
+
+const fakeForm = (method = 'post') => {
 	const attrs = new Map<string, string>();
 	const button = {
 		setAttribute: (name: string, value: string) => void attrs.set(name, value),
 		removeAttribute: (name: string) => void attrs.delete(name)
 	};
-	const form = { ...target(), querySelectorAll: () => [button] };
-	const win = new Map<string, (event: Event) => void>();
-	const window = {
-		addEventListener: (type: string, fn: (event: Event) => void) => void win.set(type, fn),
-		removeEventListener: (type: string, fn: (event: Event) => void) =>
-			void (win.get(type) === fn && win.delete(type))
-	};
-	const submit = () => {
+	return { method, attrs, querySelectorAll: () => [button] };
+};
+
+function fakes() {
+	const document = target();
+	const window = target();
+	const stop = submitOnce(document as unknown as Document, window as unknown as Window);
+	const submit = (from: ReturnType<typeof fakeForm>, defaultPrevented = false) => {
 		let prevented = false;
-		listeners.get('submit')?.({ preventDefault: () => (prevented = true) } as unknown as Event);
+		document.listeners.get('submit')?.({
+			target: from,
+			defaultPrevented,
+			preventDefault: () => (prevented = true)
+		} as unknown as Event);
 		return prevented;
 	};
-	return { form, window, attrs, listeners, win, submit };
+	const show = (persisted: boolean) =>
+		window.listeners.get('pageshow')?.({ persisted } as unknown as Event);
+	return { document, window, stop, submit, show };
 }
 
 describe('submitOnce', () => {
-	it('lets the first submission through and stops the repeats', () => {
+	it('lets the first submission of each form through and stops the repeats', () => {
 		const t = fakes();
-		submitOnce(t.form as unknown as HTMLFormElement, t.window as unknown as Window);
-		expect(t.submit()).toBe(false);
-		expect(t.attrs.get('aria-disabled')).toBe('true');
-		expect(t.submit()).toBe(true);
-		expect(t.submit()).toBe(true);
+		const [form, other] = [fakeForm(), fakeForm()];
+		expect(t.submit(form)).toBe(false);
+		expect(form.attrs.get('aria-disabled')).toBe('true');
+		expect(t.submit(form)).toBe(true);
+		expect(t.submit(form)).toBe(true);
+		expect(t.submit(other)).toBe(false);
+	});
+
+	it('leaves a submission that a handler stopped, and GET forms, alone', () => {
+		const t = fakes();
+		const [form, search] = [fakeForm(), fakeForm('get')];
+		t.submit(form, true);
+		expect(form.attrs.size).toBe(0);
+		expect(t.submit(form)).toBe(false);
+		t.submit(search);
+		expect(t.submit(search)).toBe(false);
 	});
 
 	it('works again for a page restored from the back/forward cache', () => {
 		const t = fakes();
-		submitOnce(t.form as unknown as HTMLFormElement, t.window as unknown as Window);
-		t.submit();
-		t.win.get('pageshow')?.({ persisted: false } as unknown as Event);
-		expect(t.submit()).toBe(true);
-		t.win.get('pageshow')?.({ persisted: true } as unknown as Event);
-		expect(t.attrs.has('aria-disabled')).toBe(false);
-		expect(t.submit()).toBe(false);
+		const form = fakeForm();
+		t.submit(form);
+		t.show(false);
+		expect(t.submit(form)).toBe(true);
+		t.show(true);
+		expect(form.attrs.has('aria-disabled')).toBe(false);
+		expect(t.submit(form)).toBe(false);
 	});
 
 	it('removes its listeners', () => {
 		const t = fakes();
-		const stop = submitOnce(t.form as unknown as HTMLFormElement, t.window as unknown as Window);
-		stop();
-		expect(t.listeners.size + t.win.size).toBe(0);
+		t.stop();
+		expect(t.document.listeners.size + t.window.listeners.size).toBe(0);
 	});
 });
 

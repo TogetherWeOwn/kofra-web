@@ -8,8 +8,10 @@
 
 	import { onMount } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
+	import { submitOnce } from '#lib/forms.js';
 
 	let { children } = $props();
+	onMount(() => submitOnce());
 	onMount(() => document.documentElement.setAttribute('data-ready', ''));
 	afterNavigate(() => {
 		const dark = document.documentElement.getAttribute('data-theme') === 'dark';

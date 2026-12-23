@@ -151,7 +151,7 @@ test('account requires CSRF and tokens can be created, rolled, and revoked', asy
 	await page.getByRole('link', { name: 'Done' }).click();
 	await expect(page.getByText('buckets:read', { exact: true })).toBeVisible();
 	await page.getByRole('link', { name: 'Roll Build scripts' }).click();
-	await page.getByRole('button', { name: 'Roll token' }).click();
+	await page.getByRole('button', { name: 'Roll token' }).dblclick();
 	await expect(page.getByRole('heading', { name: 'Token Build scripts created' })).toBeVisible();
 	const replacement = await page.locator('#api-token').textContent();
 	expect(Boolean(first && replacement && first !== replacement)).toBe(true);

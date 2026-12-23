@@ -5,7 +5,6 @@
 	import Csrf from '#lib/components/account/Csrf.svelte';
 	import CheckoutForm from '#lib/components/CheckoutForm.svelte';
 	import CheckoutReturn from '#lib/components/CheckoutReturn.svelte';
-	import { submitOnce } from '#lib/forms.js';
 	import CopyField from '#lib/components/CopyField.svelte';
 	import FirstUpload from '#lib/components/FirstUpload.svelte';
 	import Notice from '#lib/components/Notice.svelte';
@@ -64,7 +63,7 @@
 			{#if !upload}
 				<CopyField id="replay-key-id" label="Access key ID" value={replay.id} />
 			{/if}
-			<form method="POST" action="?/replace" aria-labelledby="replay-h" {@attach submitOnce}>
+			<form method="POST" action="?/replace" aria-labelledby="replay-h">
 				<Csrf />
 				<input type="hidden" name="key_id" value={replay.id} />
 				<input type="hidden" name="bucket" value={replay.bucket} />
@@ -126,7 +125,7 @@
 					You started with <strong>{data.bucket}</strong>. Continue to see its key and upload
 					commands.
 				</p>{/if}
-			<form method="POST" action="?/provision" aria-labelledby="bucket-h" {@attach submitOnce}>
+			<form method="POST" action="?/provision" aria-labelledby="bucket-h">
 				<Csrf />
 				<div class="field">
 					<label for="bucket">Bucket name</label>

@@ -99,9 +99,23 @@ test('create a bucket, refuse a wrong confirmation, then delete it', async ({ pa
 	).toBeVisible();
 
 	await page.goto('/buckets/e2e-bucket/delete');
+	await ready(page);
 	await page.getByLabel('Type e2e-bucket to confirm').fill('e2e-bucket');
-	await page.getByRole('button', { name: 'Delete bucket' }).click();
+	const posts: string[] = [];
+	const clickedTwice = Promise.withResolvers<void>();
+	await page.route('**/buckets/e2e-bucket/delete', async (route) => {
+		posts.push(route.request().method());
+		await clickedTwice.promise;
+		await route.continue();
+	});
+	const confirm = page.getByRole('button', { name: 'Delete bucket' });
+	await confirm.click({ noWaitAfter: true });
+	await expect.poll(() => posts.length).toBe(1);
+	await page.mouse.down();
+	await page.mouse.up();
+	clickedTwice.resolve();
 	await expect(page).toHaveURL(/\/buckets\?deleted=e2e-bucket$/);
+	expect(posts).toEqual(['POST']);
 	await expect(page.getByText('The bucket e2e-bucket is gone.')).toBeVisible();
 	await expect(
 		(await main(page)).getByRole('link', { name: 'e2e-bucket', exact: true })
