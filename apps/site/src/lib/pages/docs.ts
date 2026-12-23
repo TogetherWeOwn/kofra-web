@@ -24,11 +24,25 @@ export const KEY_ENV: Block[] = [
 		type: 'code',
 		title: 'Set the key for this terminal session',
 		lang: 'sh',
-		code: `export AWS_ACCESS_KEY_ID="your-key-id"\nprintf 'Secret access key: '; IFS= read -rs AWS_SECRET_ACCESS_KEY; echo; export AWS_SECRET_ACCESS_KEY`
+		code: `set +x
+unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+if kofra_secret=$(
+  saved=$(stty -g) || exit
+  trap 'stty "$saved"; echo >&2' EXIT
+  trap 'exit 1' HUP INT QUIT TERM
+  stty -echo || exit
+  printf 'Secret access key: ' >&2
+  IFS= read -r line && [ -n "$line" ] && printf %s "$line"
+); then
+  export AWS_ACCESS_KEY_ID="your-key-id" AWS_SECRET_ACCESS_KEY="$kofra_secret"
+  unset kofra_secret
+else
+  ! echo 'The key is not set. Try again.' >&2
+fi`
 	},
 	{
 		type: 'p',
-		text: 'Type the secret key at the prompt; it is not shown and stays out of your shell history. Set the key again in each new terminal.'
+		text: 'Replace `your-key-id` with your access key ID, then run the whole block. Enter the secret key at the prompt; it is not shown and stays out of your shell history. If you cancel, no key is set. In fish, start `bash` first. Set the key again in each new terminal.'
 	}
 ];
 
