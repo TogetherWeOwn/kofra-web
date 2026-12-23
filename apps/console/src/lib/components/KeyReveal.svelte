@@ -79,6 +79,11 @@
 				</div>
 				{#if b.id === 'first-upload'}
 					<p class="muted">Run in Bash and enter the secret access key when prompted.</p>
+				{:else if b.id === 'aws'}
+					<p class="muted">
+						Enter the secret access key when prompted and press Enter at the other prompts. To check
+						the profile, run <code>aws s3 ls --profile kofra</code>.
+					</p>
 				{/if}
 				<pre class="code-block wrap" aria-labelledby="snip-{b.id}">{b.text}</pre>
 			</div>

@@ -19,7 +19,18 @@ export const DOCS = {
 	lead: 'Kofra speaks the S3 API. Point any S3 tool at the Kofra endpoint, use path-style requests and sign in with a Kofra access key.'
 };
 
-export const KEY_ENV = `export AWS_ACCESS_KEY_ID="your-key-id"\nexport AWS_SECRET_ACCESS_KEY="your-secret-key"`;
+export const KEY_ENV: Block[] = [
+	{
+		type: 'code',
+		title: 'Set the key for this terminal session',
+		lang: 'sh',
+		code: `export AWS_ACCESS_KEY_ID="your-key-id"\nprintf 'Secret access key: '; IFS= read -rs AWS_SECRET_ACCESS_KEY; echo; export AWS_SECRET_ACCESS_KEY`
+	},
+	{
+		type: 'p',
+		text: 'Type the secret key at the prompt; it is not shown and stays out of your shell history. Set the key again in each new terminal.'
+	}
+];
 
 export const EARLY_NOTE: Block[] = SIGNUP_OPEN
 	? []
@@ -128,11 +139,12 @@ export const DOCS_BLOCKS: Block[] = [
 		type: 'p',
 		text: 'restic makes encrypted, deduplicated backups. It encrypts on your computer before upload, so keep the repository password safe: Kofra cannot recover it.'
 	},
+	...KEY_ENV,
 	{
 		type: 'code',
 		title: 'Create a repository and back up',
 		lang: 'sh',
-		code: `${KEY_ENV}\nexport AWS_DEFAULT_REGION=${REGION}\nexport RESTIC_REPOSITORY=s3:${ENDPOINT}/my-backups\nrestic init\nrestic backup ~/Documents\nrestic snapshots`
+		code: `export AWS_DEFAULT_REGION=${REGION}\nexport RESTIC_REPOSITORY=s3:${ENDPOINT}/my-backups\nrestic init\nrestic backup ~/Documents\nrestic snapshots`
 	},
 	{
 		type: 'code',
