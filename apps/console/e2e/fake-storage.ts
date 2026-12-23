@@ -99,6 +99,7 @@ export class FakeStorage {
 	keys = new Map<string, Key>();
 	calls: string[] = [];
 	seeded = true;
+	pageSize = 1000;
 	now: () => number = () => Date.now();
 	#ids = 0;
 
@@ -111,6 +112,7 @@ export class FakeStorage {
 		this.keys.clear();
 		this.calls = [];
 		this.seeded = true;
+		this.pageSize = 1000;
 		const t = Date.UTC(2026, 10, 13, 12);
 		const add = (name: string, created: number) => {
 			const b: Bucket = {
@@ -162,6 +164,38 @@ export class FakeStorage {
 		});
 	}
 
+	/** 30 pages of keys or counted buckets, more than the 20 the console reads. The first keys sort before the console's own. */
+	crowd(kind: 'keys' | 'first-keys' | 'buckets') {
+		this.pageSize = 3;
+		for (let i = 0; i < 90; i++) {
+			const n = String(i).padStart(4, '0');
+			const id = `AKVL${kind === 'keys' ? 'ZZZZZZZZZZZZ' : '000000000000'}${n}`;
+			if (kind !== 'buckets')
+				this.keys.set(id, {
+					id,
+					secret: `crowd-${n}`,
+					created: Date.UTC(2026, 10, 1),
+					grants: new Map([['files', 'ro']])
+				});
+			else
+				this.buckets.set(`zz-${n}`, {
+					name: `zz-${n}`,
+					id: `b_zz-${n}`,
+					created: Date.UTC(2026, 10, 1),
+					objects: new Map(),
+					uploads: new Map(),
+					held: true
+				});
+		}
+	}
+
+	#page<T>(all: T[], id: (item: T) => string, url: URL): [T[], string | null] {
+		const after = url.searchParams.get('after') ?? '';
+		const rest = all.filter((item) => id(item) > after);
+		const page = rest.slice(0, this.pageSize);
+		return [page, rest.length > page.length ? id(page.at(-1)!) : null];
+	}
+
 	fetch = async (request: Request): Promise<Response> => {
 		const url = new URL(request.url);
 		const rawQuery = url.search.slice(1);
@@ -188,15 +222,18 @@ export class FakeStorage {
 		if (path === '/status')
 			return adminError(500, 'NeverCallStatus', 'The console must not call this route.');
 		if (path === '/keys' && m === 'GET') {
-			const keys = [...this.keys.values()]
-				.sort((a, b) => a.id.localeCompare(b.id))
-				.map((k) => ({
-					access_key_id: k.id,
-					status: 'active',
-					created_at: k.created,
-					grants: [...k.grants].map(([bucket, perm]) => ({ bucket, perm }))
-				}));
-			return Response.json({ keys, next: null });
+			const [page, next] = this.#page(
+				[...this.keys.values()].sort((a, b) => a.id.localeCompare(b.id)),
+				(k) => k.id,
+				url
+			);
+			const keys = page.map((k) => ({
+				access_key_id: k.id,
+				status: 'active',
+				created_at: k.created,
+				grants: [...k.grants].map(([bucket, perm]) => ({ bucket, perm }))
+			}));
+			return Response.json({ keys, next });
 		}
 		if (path === '/keys' && m === 'POST') {
 			const b = await body();
@@ -254,16 +291,18 @@ export class FakeStorage {
 		}
 		if (path === '/usage/buckets' && m === 'GET') {
 			// Buckets that never held a file have no counter row yet, as in the service.
-			const buckets = [...this.buckets.values()]
-				.filter((b) => b.held)
-				.sort((a, b) => a.id.localeCompare(b.id))
-				.map((b) => ({
-					bucket_id: b.id,
-					name: b.name,
-					live_objects: b.objects.size,
-					live_bytes: [...b.objects.values()].reduce((n, o) => n + o.body.length, 0)
-				}));
-			return Response.json({ seeded: this.seeded, buckets, next_after: null });
+			const [page, next_after] = this.#page(
+				[...this.buckets.values()].filter((b) => b.held).sort((a, b) => a.id.localeCompare(b.id)),
+				(b) => b.id,
+				url
+			);
+			const buckets = page.map((b) => ({
+				bucket_id: b.id,
+				name: b.name,
+				live_objects: b.objects.size,
+				live_bytes: [...b.objects.values()].reduce((n, o) => n + o.body.length, 0)
+			}));
+			return Response.json({ seeded: this.seeded, buckets, next_after });
 		}
 		return adminError(404, 'NotFound');
 	}
@@ -533,6 +572,16 @@ export function serve(port: number) {
 		const url = `http://${req.headers.host ?? `127.0.0.1:${port}`}${req.url ?? '/'}`;
 		if (req.url === '/__test/reset' && req.method === 'POST') {
 			fake.reset();
+			res.writeHead(204).end();
+			return;
+		}
+		if (req.url?.startsWith('/__test/crowd/') && req.method === 'POST') {
+			fake.crowd(req.url.split('/').at(-1) as Parameters<FakeStorage['crowd']>[0]);
+			res.writeHead(204).end();
+			return;
+		}
+		if (req.url === '/__test/recount' && req.method === 'POST') {
+			fake.seeded = false;
 			res.writeHead(204).end();
 			return;
 		}

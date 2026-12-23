@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import smokePages from '../release-smoke-pages.json' with { type: 'json' };
 import { emptyDemoBuckets } from './empty-demo';
+import { typeEarly } from './type-early';
 
 const existingPassword = 'correct horse battery staple';
 const owner = 'owner@example.com';
@@ -116,6 +117,19 @@ test('authenticator sign-in refuses a wrong code and accepts the fake code', asy
 	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
 });
 
+test('keeps an account name typed before the page is interactive, then shows it as saved', async ({
+	page
+}) => {
+	await login(page, owner);
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	const name = page.getByLabel('Name', { exact: true });
+	await typeEarly(page, '/account', 'Name', '  Typed early  ');
+	await expect(name).toHaveValue('  Typed early  ');
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(page.getByText('Profile saved.')).toBeVisible();
+	await expect(name).toHaveValue('Typed early');
+});
+
 test('account requires CSRF and tokens can be created, rolled, and revoked', async ({
 	page,
 	baseURL
@@ -143,7 +157,7 @@ test('account requires CSRF and tokens can be created, rolled, and revoked', asy
 	await page.getByRole('link', { name: 'Done' }).click();
 	await expect(page.getByText('buckets:read', { exact: true })).toBeVisible();
 	await page.getByRole('link', { name: 'Roll Build scripts' }).click();
-	await page.getByRole('button', { name: 'Roll token' }).click();
+	await page.getByRole('button', { name: 'Roll token' }).dblclick();
 	await expect(page.getByRole('heading', { name: 'Token Build scripts created' })).toBeVisible();
 	const replacement = await page.locator('#api-token').textContent();
 	expect(Boolean(first && replacement && first !== replacement)).toBe(true);

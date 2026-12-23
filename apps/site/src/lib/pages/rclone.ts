@@ -39,12 +39,7 @@ export const RCLONE_BLOCKS: Block[] = [
 		lang: 'sh',
 		code: `rclone config create kofra s3 provider=Other env_auth=true \\\n  endpoint=${ENDPOINT} region=${REGION} force_path_style=true \\\n  upload_cutoff=${M} chunk_size=${M} upload_concurrency=1 \\\n  disable_http2=true no_check_bucket=true`
 	},
-	{
-		type: 'code',
-		title: 'Set the key for this terminal session',
-		lang: 'sh',
-		code: KEY_ENV
-	},
+	...KEY_ENV,
 	{
 		type: 'p',
 		text: 'The remote in `rclone.conf` (`rclone config file` shows where it is) then looks like this:'

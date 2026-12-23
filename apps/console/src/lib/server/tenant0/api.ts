@@ -143,7 +143,8 @@ function limitOf(q: URLSearchParams, fallback = 100): number {
 	return n;
 }
 
-function page<T>(all: T[], q: URLSearchParams) {
+/** `cut`: `all` stops at the page cap, so the list has more and the page after it fails. */
+function page<T>(all: T[], q: URLSearchParams, cut = false) {
 	const limit = limitOf(q);
 	const cursor = q.get('cursor');
 	let start = 0;
@@ -151,10 +152,12 @@ function page<T>(all: T[], q: URLSearchParams) {
 		const m = /^c([0-9]{1,9})$/.exec(cursor);
 		if (!m) throw new HttpProblem('invalid_cursor', 'The cursor is not one this list issued.');
 		start = Number(m[1]);
+		if (cut && start >= all.length)
+			throw new HttpProblem('internal_error', 'The rest of this list could not be read.');
 	}
 	const data = all.slice(start, start + limit);
-	const next = start + limit < all.length ? `c${start + limit}` : null;
-	return { data, next_cursor: next };
+	const end = Math.min(start + limit, all.length);
+	return { data, next_cursor: cut || end < all.length ? `c${end}` : null };
 }
 
 const dryRun = (q: URLSearchParams) => {
@@ -221,11 +224,9 @@ export class Tenant0Api {
 	readonly #storage: StorageClient;
 	readonly #now: () => number;
 	readonly #requestId?: string;
-	#keys: Promise<KeySummary[]> | null = null;
-	#usage: Promise<{
-		seeded: boolean;
-		buckets: { name: string; live_objects: number; live_bytes: number }[];
-	}> | null = null;
+	#keys: ReturnType<StorageClient['listKeys']> | null = null;
+	#ownKey: ReturnType<StorageClient['findKey']> | null = null;
+	#usage: ReturnType<StorageClient['usage']> | null = null;
 	#own: Promise<{ name: string; created: string }[]> | null = null;
 
 	constructor(cfg: Tenant0Config, storage: StorageClient, options: Tenant0Options = {}) {
@@ -239,12 +240,18 @@ export class Tenant0Api {
 		return this.#cfg.storage.keyId;
 	}
 
-	keys(): Promise<KeySummary[]> {
+	#readKeys() {
 		return (this.#keys ??= this.#storage.listKeys());
 	}
 
 	usage() {
 		return (this.#usage ??= this.#storage.usage());
+	}
+
+	/** Whether the page cap left out the counts of some buckets, or of the one named. */
+	async countsCapped(bucket?: string): Promise<boolean> {
+		const { capped, buckets } = await this.usage();
+		return capped && !buckets.some((b) => b.name === bucket);
 	}
 
 	connected() {
@@ -253,12 +260,15 @@ export class Tenant0Api {
 
 	forget() {
 		this.#keys = null;
+		this.#ownKey = null;
 		this.#usage = null;
 		this.#own = null;
 	}
 
 	async consoleAccess(): Promise<Map<string, Perm>> {
-		const own = (await this.keys()).find((k) => k.access_key_id === this.consoleKeyId);
+		const { keys, capped } = await this.#readKeys();
+		let own = keys.find((k) => k.access_key_id === this.consoleKeyId);
+		if (!own && capped) own = await (this.#ownKey ??= this.#storage.findKey(this.consoleKeyId));
 		return new Map((own?.grants ?? []).map((g) => [g.bucket, g.perm] as const));
 	}
 
@@ -334,7 +344,8 @@ export class Tenant0Api {
 		if (path === '/v1/keys') {
 			if (m === 'GET') {
 				only(q, ['limit', 'cursor']);
-				return { status: 200, body: page(await this.#keyList(), q) };
+				const { keys, capped } = await this.#keyList();
+				return { status: 200, body: page(keys, q, capped) };
 			}
 			if (m === 'POST')
 				return { status: 201, body: await this.#createKey(await jsonBody(request)) };
@@ -475,7 +486,7 @@ export class Tenant0Api {
 		return { name, created_at: iso(this.#now()), stored_bytes: 0, object_count: 0 };
 	}
 
-	async #deletable(name: string): Promise<{ keys: number }> {
+	async #deletable(name: string): Promise<{ keys: number; capped: boolean }> {
 		if (!BUCKET_NAME.test(name))
 			throw new HttpProblem('bucket_not_found', `There is no bucket "${name}".`);
 		if (this.#cfg.protectedBuckets.includes(name))
@@ -495,24 +506,30 @@ export class Tenant0Api {
 		} catch (err) {
 			throw mapStorage(err, { bucket: name });
 		}
-		const keys = (await this.keys()).filter(
+		const { keys, capped } = await this.#readKeys();
+		const using = keys.filter(
 			(k) => k.access_key_id !== this.consoleKeyId && k.grants.some((g) => g.bucket === name)
 		).length;
-		return { keys };
+		return { keys: using, capped };
 	}
 
 	async #deleteBucket(name: string, dry: boolean): Promise<{ status: number; body?: unknown }> {
-		const { keys } = await this.#deletable(name);
+		const { keys, capped } = await this.#deletable(name);
+		const losing = capped
+			? ' Access keys may lose access to it: there are too many to count.'
+			: keys
+				? ` ${keys} access key${keys === 1 ? '' : 's'} lose access to it.`
+				: '';
 		if (dry)
 			return {
 				status: 200,
 				body: {
 					dry_run: true,
 					operation: 'buckets.delete',
-					summary: `Delete the empty bucket ${name}.${keys ? ` ${keys} access key${keys === 1 ? '' : 's'} lose access to it.` : ''}`,
+					summary: `Delete the empty bucket ${name}.${losing}`,
 					reversible: false,
 					effects: [{ resource: 'bucket', id: name, change: 'delete' }],
-					totals: { buckets: 1, objects: 0, stored_bytes: 0, keys }
+					totals: { buckets: 1, objects: 0, stored_bytes: 0, keys: capped ? 0 : keys }
 				} satisfies S['Plan']
 			};
 		try {
@@ -536,11 +553,15 @@ export class Tenant0Api {
 		};
 	}
 
-	async #keyList(): Promise<S['AccessKey'][]> {
-		return (await this.keys())
-			.filter((k) => k.status === 'active' && KEY_ID.test(k.access_key_id))
-			.map((k) => this.#toKey(k))
-			.sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id));
+	async #keyList(): Promise<{ keys: S['AccessKey'][]; capped: boolean }> {
+		const { keys, capped } = await this.#readKeys();
+		return {
+			keys: keys
+				.filter((k) => k.status === 'active' && KEY_ID.test(k.access_key_id))
+				.map((k) => this.#toKey(k))
+				.sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id)),
+			capped
+		};
 	}
 
 	async #createKey(body: Record<string, unknown>): Promise<S['AccessKeyCreated']> {
@@ -590,8 +611,16 @@ export class Tenant0Api {
 	}
 
 	async #findKey(id: string): Promise<KeySummary> {
-		const k = KEY_ID.test(id) ? (await this.keys()).find((x) => x.access_key_id === id) : undefined;
-		if (!k) throw new HttpProblem('key_not_found', `There is no access key "${id}".`);
+		const missing = new HttpProblem('key_not_found', `There is no access key "${id}".`);
+		if (!KEY_ID.test(id)) throw missing;
+		const { keys, capped } = await this.#readKeys();
+		const k = keys.find((x) => x.access_key_id === id);
+		if (!k && capped)
+			throw new HttpProblem(
+				'internal_error',
+				`This workspace has more access keys than the console can read, and it did not find the access key "${id}". It may already be revoked.`
+			);
+		if (!k) throw missing;
 		return k;
 	}
 

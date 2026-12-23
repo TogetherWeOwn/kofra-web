@@ -340,8 +340,11 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 		async openUploads(
 			bucket: string,
 			maxPages = MAX_PAGES
-		): Promise<{ key: string; uploadId: string; initiated: number }[]> {
-			const out: { key: string; uploadId: string; initiated: number }[] = [];
+		): Promise<{
+			uploads: { key: string; uploadId: string; initiated: number }[];
+			capped: boolean;
+		}> {
+			const uploads: { key: string; uploadId: string; initiated: number }[] = [];
 			let marker: [string, string] | null = null;
 			for (let i = 0; i < maxPages; i++) {
 				const query: Query = [
@@ -357,14 +360,14 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 						uploadId: text(b, 'UploadId') ?? '',
 						initiated: Number.isFinite(t) ? t : Date.now()
 					};
-					if (u.key && u.uploadId) out.push(u);
+					if (u.key && u.uploadId) uploads.push(u);
 				}
 				const top = strip(xml, 'Upload');
 				const nextKey = text(top, 'NextKeyMarker');
-				if (text(top, 'IsTruncated') !== 'true' || !nextKey) break;
+				if (text(top, 'IsTruncated') !== 'true' || !nextKey) return { uploads, capped: false };
 				marker = [nextKey, text(top, 'NextUploadIdMarker') ?? ''];
 			}
-			return out;
+			return { uploads, capped: true };
 		},
 
 		async hasOpenUploads(bucket: string): Promise<boolean> {
@@ -399,8 +402,8 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 			return checkedUrl(publicBase, path, q);
 		},
 
-		async listKeys(): Promise<KeySummary[]> {
-			const out: KeySummary[] = [];
+		async listKeys(): Promise<{ keys: KeySummary[]; capped: boolean }> {
+			const keys: KeySummary[] = [];
 			let after = '';
 			for (let i = 0; i < MAX_PAGES; i++) {
 				const page = await admin<{ keys: KeySummary[]; next: string | null }>(
@@ -409,11 +412,20 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 					undefined,
 					after ? [['after', after]] : []
 				);
-				out.push(...(page?.keys ?? []));
-				if (!page?.next || page.next === after) break;
+				keys.push(...(page?.keys ?? []));
+				if (!page?.next || page.next === after) return { keys, capped: false };
 				after = page.next;
 			}
-			return out;
+			return { keys, capped: true };
+		},
+
+		/** One key, wherever it is in the list, which is in id order and starts after `after`. */
+		async findKey(id: string): Promise<KeySummary | undefined> {
+			// At most 36 ids of this length sort between this start and the key: well within a page.
+			const page = await admin<{ keys: KeySummary[] }>('GET', '/keys', undefined, [
+				['after', id.slice(0, -1)]
+			]);
+			return page?.keys.find((k) => k.access_key_id === id);
 		},
 
 		async createKey(buckets: string[], perm: Perm) {
@@ -454,7 +466,7 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 			if (!res.ok) throw await failure(res);
 		},
 
-		async usage(): Promise<{ seeded: boolean; buckets: BucketCount[] }> {
+		async usage(): Promise<{ seeded: boolean; capped: boolean; buckets: BucketCount[] }> {
 			const buckets: BucketCount[] = [];
 			let seeded = true;
 			let after = '';
@@ -464,13 +476,14 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 					buckets: BucketCount[];
 					next_after: string | null;
 				}>('GET', '/usage/buckets', undefined, after ? [['after', after]] : []);
-				if (!page) break;
+				if (!page) return { seeded, capped: false, buckets };
 				seeded = seeded && page.seeded === true;
 				buckets.push(...page.buckets);
-				if (!page.next_after || page.next_after === after) break;
+				if (!page.next_after || page.next_after === after)
+					return { seeded, capped: false, buckets };
 				after = page.next_after;
 			}
-			return { seeded, buckets };
+			return { seeded, capped: true, buckets };
 		}
 	};
 }

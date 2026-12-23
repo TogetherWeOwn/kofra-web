@@ -64,6 +64,14 @@
 	{/if}
 </div>
 
+{#if data.countsCapped}
+	<Notice tone="warning" title="Incomplete figures">
+		<p>
+			This workspace has more buckets than the console can add up. The stored amounts, file counts
+			and shares below leave some buckets out.
+		</p>
+	</Notice>
+{/if}
 {#if !data.countsComplete}
 	<Notice tone="info" title="Still counting">
 		<p>
@@ -120,7 +128,10 @@
 			<p class="tile-l">Files</p>
 			<p class="tile-v">{count(u.object_count)}</p>
 			<p class="tile-s">
-				In {count(data.buckets.length)} bucket{data.buckets.length === 1 ? '' : 's'}
+				In {count(data.buckets.length)}{data.countsCapped ? '+' : ''} bucket{data.buckets.length ===
+				1
+					? ''
+					: 's'}
 			</p>
 		</li>
 	{/if}
@@ -158,7 +169,8 @@
 	<div class="card-bar">
 		<h2 id="pb-h" class="h3">By bucket</h2>
 		<p class="muted">
-			{bytes(totalStored)} in {count(data.buckets.length)} bucket{data.buckets.length === 1
+			{bytes(totalStored)} in {count(data.buckets.length)}{data.countsCapped ? '+' : ''} bucket{data
+				.buckets.length === 1
 				? ''
 				: 's'}
 		</p>

@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { emptyDemoBuckets } from './empty-demo';
+import { typeEarly } from './type-early';
 
 async function main(page: Page) {
 	return page.locator('main');
@@ -65,10 +66,13 @@ test.describe('first bucket on Overview', () => {
 	});
 });
 
+test('keeps a bucket name typed before the page is interactive', async ({ page }) => {
+	await typeEarly(page, '/buckets?create', 'Bucket name', 'my-photos');
+	await expect(page.getByLabel('Bucket name')).toHaveValue('my-photos');
+});
+
 test('create a bucket, refuse a wrong confirmation, then delete it', async ({ page }) => {
 	await page.goto('/buckets');
-	// Typing before the page is interactive could be undone by hydration on a slow link.
-	await ready(page);
 	await page.getByRole('link', { name: 'Create bucket' }).first().click();
 	await expect(page).toHaveURL(/\/buckets\?create$/);
 	await page.getByLabel('Bucket name').fill('Bad_Name');
@@ -95,9 +99,23 @@ test('create a bucket, refuse a wrong confirmation, then delete it', async ({ pa
 	).toBeVisible();
 
 	await page.goto('/buckets/e2e-bucket/delete');
+	await ready(page);
 	await page.getByLabel('Type e2e-bucket to confirm').fill('e2e-bucket');
-	await page.getByRole('button', { name: 'Delete bucket' }).click();
+	const posts: string[] = [];
+	const clickedTwice = Promise.withResolvers<void>();
+	await page.route('**/buckets/e2e-bucket/delete', async (route) => {
+		posts.push(route.request().method());
+		await clickedTwice.promise;
+		await route.continue();
+	});
+	const confirm = page.getByRole('button', { name: 'Delete bucket' });
+	await confirm.click({ noWaitAfter: true });
+	await expect.poll(() => posts.length).toBe(1);
+	await page.mouse.down();
+	await page.mouse.up();
+	clickedTwice.resolve();
 	await expect(page).toHaveURL(/\/buckets\?deleted=e2e-bucket$/);
+	expect(posts).toEqual(['POST']);
 	await expect(page.getByText('The bucket e2e-bucket is gone.')).toBeVisible();
 	await expect(
 		(await main(page)).getByRole('link', { name: 'e2e-bucket', exact: true })

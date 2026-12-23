@@ -40,13 +40,22 @@
 	</Notice>
 {/if}
 
+{#if data.countsCapped}
+	<Notice tone="warning" title="Incomplete figures">
+		<p>
+			This workspace has more buckets than the console can add up. Some sizes and file counts below
+			show 0, and some buckets that are not open in the console are missing.
+		</p>
+	</Notice>
+{/if}
+
 <section class="card" aria-labelledby="list-h">
 	<div class="card-bar">
 		<h2 id="list-h" class="h3">All buckets</h2>
 		<p class="muted">
 			{count(data.buckets.length)}{data.next ? '+' : ''} bucket{data.buckets.length === 1
 				? ''
-				: 's'}{#if !data.paged && !data.next}, {bytes(total)} stored{/if}
+				: 's'}{#if !data.paged && !data.next && !data.countsCapped}, {bytes(total)} stored{/if}
 		</p>
 	</div>
 	{#if data.buckets.length}

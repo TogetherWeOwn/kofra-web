@@ -165,7 +165,7 @@ describe('waiting stages', () => {
 			}
 		} as unknown as Parameters<typeof load>[0]) as Promise<{
 			stage: string;
-			refresh: string | null;
+			refresh: { equiv: string; content: string } | null;
 			stalled: boolean;
 		}>;
 	const nothingYet = { capacity_status: 'none', options: [], pricing: { extra_per_gb: 0.01 } };
@@ -173,7 +173,7 @@ describe('waiting stages', () => {
 	it('reloads a new workspace every 3 s with the wait carried in the address', async () => {
 		expect(await start('', 'setting_up', nothingYet)).toMatchObject({
 			stage: 'setting_up',
-			refresh: '3;url=/start?waited=3',
+			refresh: { equiv: 'refresh', content: '3;url=/start?waited=3' },
 			stalled: false
 		});
 	});
@@ -189,12 +189,12 @@ describe('waiting stages', () => {
 	it('reloads while billing has no plan to offer every 5 s, then stops after a minute', async () => {
 		expect(await start('?plan=pro', 'active', nothingYet)).toMatchObject({
 			stage: 'waiting',
-			refresh: '5;url=/start?plan=pro&waited=5',
+			refresh: { equiv: 'refresh', content: '5;url=/start?plan=pro&waited=5' },
 			stalled: false
 		});
 		expect(await start('?waited=55', 'active', nothingYet)).toMatchObject({
 			stage: 'waiting',
-			refresh: '5;url=/start?waited=60',
+			refresh: { equiv: 'refresh', content: '5;url=/start?waited=60' },
 			stalled: false
 		});
 		expect(await start('?waited=60', 'active', nothingYet)).toMatchObject({

@@ -18,7 +18,9 @@
 	const u = $derived(data.usage);
 	const dl = $derived(u?.downloads);
 	const firstBucket = $derived(data.bucketCount === 0 && !data.moreBuckets);
-	const finishSetup = $derived(data.canResumeSetup && data.countsComplete && u?.object_count === 0);
+	const finishSetup = $derived(
+		data.canResumeSetup && data.countsComplete && !data.countsCapped && u?.object_count === 0
+	);
 	let wasSettingUp = $state(false);
 
 	$effect(() => {
@@ -77,7 +79,12 @@
 		<div>
 			<h1>Overview</h1>
 			<p>
-				Updated {dateTime(u.as_of)}.{#if !data.countsComplete}
+				Updated {dateTime(u.as_of)}.
+				{#if data.countsCapped}
+					Stored amounts and file counts leave some buckets out: this workspace has more buckets
+					than the console can add up.
+				{/if}
+				{#if !data.countsComplete}
 					Stored amounts are still being recounted and may be low for a while.{/if}
 			</p>
 		</div>
@@ -135,10 +142,11 @@
 			<p class="tile-l">Files</p>
 			<p class="tile-v">{count(u.object_count)}</p>
 			<p class="tile-s">
-				In {count(data.bucketCount)}{data.moreBuckets ? '+' : ''} bucket{data.bucketCount === 1
+				In {count(data.bucketCount)}{data.moreBuckets || data.countsCapped ? '+' : ''} bucket{data.bucketCount ===
+				1
 					? ''
 					: 's'}, with
-				{count(data.keyCount)} access key{data.keyCount === 1 ? '' : 's'}
+				{count(data.keyCount)}{data.moreKeys ? '+' : ''} access key{data.keyCount === 1 ? '' : 's'}
 			</p>
 		</li>
 	</ul>

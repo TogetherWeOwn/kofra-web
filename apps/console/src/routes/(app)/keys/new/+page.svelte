@@ -76,7 +76,7 @@
 					name="name"
 					maxlength="64"
 					autocomplete="off"
-					value={form && 'name' in form ? form.name : ''}
+					defaultValue={form && 'name' in form ? form.name : ''}
 					aria-describedby="name-help{invalid === 'name' ? ' name-err' : ''}"
 					aria-invalid={invalid === 'name' ? 'true' : undefined}
 				/>

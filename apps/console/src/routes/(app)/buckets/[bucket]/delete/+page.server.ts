@@ -27,6 +27,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			uploads: 0,
 			recentUploads: 0,
 			unreachableUploads: 0,
+			uncountedUploads: false,
 			uploadsToken: null,
 			crumbs
 		};
@@ -53,6 +54,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 				uploads: canStop ? open.stale : 0,
 				recentUploads: onlyUploads ? open.recent : 0,
 				unreachableUploads: onlyUploads ? open.unreachable : 0,
+				uncountedUploads: onlyUploads && open.capped,
 				uploadsToken: canStop ? open.token : null,
 				crumbs
 			};
@@ -68,6 +70,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 				uploads: 0,
 				recentUploads: 0,
 				unreachableUploads: 0,
+				uncountedUploads: false,
 				uploadsToken: null,
 				crumbs
 			};

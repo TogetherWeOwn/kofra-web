@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { rcloneFirstUpload } from '../src/lib/snippets.js';
+import { FAKE as STORAGE } from './fake-storage.js';
 import { THEMES, VIEWPORTS } from './pages';
 
 const FAKE = 'http://127.0.0.1:4178';
@@ -467,6 +468,211 @@ test("the console's own key cannot be revoked, not even by a crafted request", a
 	expect(post.status()).toBe(403);
 	await page.goto('/keys');
 	await expect(main(page).getByRole('row', { name: /AKVLCONSOLE0000000001/ })).toBeVisible();
+});
+
+const crowd = async (request: APIRequestContext, kind: 'keys' | 'first-keys' | 'buckets') =>
+	expect((await request.post(`${FAKE}/__test/crowd/${kind}`)).status()).toBe(204);
+const UNREAD_KEY = 'AKVLZZZZZZZZZZZZ0080';
+
+test('past the key list cap, a revoke is confirmed and the list says it is incomplete', async ({
+	page,
+	request
+}) => {
+	const id = 'AKVLOWNERKEY00000002';
+	const revoked = page.getByRole('status').filter({ hasText: 'Key revoked' });
+	await crowd(request, 'keys');
+	await page.goto(`/keys/${id}/revoke`);
+	await ready(page);
+	await page.getByRole('checkbox').check();
+	await page.getByRole('button', { name: /Revoke/ }).click();
+	await page.waitForURL(/\/keys\?/);
+	const calls = (await (await request.get(`${FAKE}/__test/calls`)).json()) as string[];
+	expect(calls.filter((c) => c.startsWith('DELETE'))).toEqual([`DELETE /_admin/keys/${id}`]);
+	await expect(revoked).toContainText(`Requests signed with ${id} are refused from now on.`);
+	await expect(page.getByText('Not every key is shown')).toBeVisible();
+	await expect(main(page).getByRole('row', { name: new RegExp(id) })).toHaveCount(0);
+	await page.reload();
+	await expect(revoked).toBeVisible();
+
+	// The proof covers the key it was made for and no other.
+	await page.goto(page.url().replace(id, UNREAD_KEY));
+	await expect(page.getByText('Not every key is shown')).toBeVisible();
+	await expect(revoked).toHaveCount(0);
+});
+
+test('past the key list cap, no count passes for complete and no address proves a revoke', async ({
+	page,
+	request
+}) => {
+	const m = main(page);
+	await crowd(request, 'keys');
+	await page.goto('/');
+	await expect(m.getByText('60+ access keys')).toBeVisible();
+	await page.goto(`/keys?revoked=${UNREAD_KEY}`);
+	await expect(m.getByText('60+', { exact: true })).toBeVisible();
+	await expect(m.getByText('Not every key is shown')).toBeVisible();
+	await expect(m.getByText('Key revoked')).toHaveCount(0);
+	const refused = await page.goto(`/keys/${UNREAD_KEY}/revoke`);
+	expect(refused?.status()).toBe(500);
+	await expect(page.getByText(`did not find the access key "${UNREAD_KEY}"`)).toBeVisible();
+	await page.goto('/buckets/scratch/delete');
+	await expect(m.getByText('there are too many to count')).toBeVisible();
+});
+
+test('past the key list cap, the console still opens its buckets when its own key was not read', async ({
+	page,
+	request
+}) => {
+	const m = main(page);
+	await crowd(request, 'first-keys');
+	expect((await page.goto('/'))?.status()).toBe(200);
+	await expect(m.getByText('In 3 buckets, with 60+ access keys')).toBeVisible();
+	await page.goto('/buckets');
+	await expect(m.getByRole('link', { name: 'Open nntune in the console' })).toBeVisible();
+	await expect(m.getByRole('link', { name: 'Open files in the console' })).toHaveCount(0);
+	await page.goto('/buckets/files');
+	await expect(m.getByText('notes.txt', { exact: true })).toBeVisible();
+	await page.goto('/keys/new');
+	await expect(page.getByRole('button', { name: 'Create access key' })).toBeVisible();
+});
+
+for (const [when, kind] of [
+	['under the key list cap', null],
+	['with the console key past the key list cap', 'first-keys']
+] as const) {
+	test(`${when}, read-only and writable buckets each show and get their own access`, async ({
+		page,
+		request
+	}) => {
+		const m = main(page);
+		const picker = page.locator('input[type="file"]');
+		const readOnly = page.getByText('Browse and download only');
+		const file = { mimeType: 'text/plain', buffer: Buffer.from('new') };
+		const grants = async () => {
+			const own = await request.get(
+				`${FAKE}/_admin/keys?after=${STORAGE.consoleKeyId.slice(0, -1)}`,
+				{ headers: { authorization: `Bearer ${STORAGE.adminToken}` } }
+			);
+			const { keys } = (await own.json()) as {
+				keys: { access_key_id: string; grants: { bucket: string; perm: string }[] }[];
+			};
+			expect(keys[0]!.access_key_id).toBe(STORAGE.consoleKeyId);
+			return Object.fromEntries(keys[0]!.grants.map((g) => [g.bucket, g.perm]));
+		};
+		const writes = async () => {
+			const calls = (await (await request.get(`${FAKE}/__test/calls`)).json()) as string[];
+			return calls.filter((c) => !/^(GET|HEAD) /.test(c));
+		};
+		const startUpload = (bucket: string) =>
+			request.post(`/buckets/${bucket}/upload`, {
+				data: { key: 'crafted.txt', size: 3 },
+				headers: { origin: 'http://127.0.0.1:4177' }
+			});
+
+		await page.goto('/buckets/nntune/connect');
+		await ready(page);
+		await page.getByRole('button', { name: 'Open bucket' }).click();
+		await expect(readOnly).toBeVisible();
+		if (kind) await crowd(request, kind);
+		const before = await writes();
+
+		await page.goto('/buckets/nntune?prefix=library/');
+		await expect(readOnly).toBeVisible();
+		await expect(picker).toHaveCount(0);
+		await expect(page.getByRole('checkbox')).toHaveCount(0);
+		const link = m.getByRole('link', { name: 'Download track.flac' });
+		const download = await request.get((await link.getAttribute('href'))!);
+		expect(await download.text()).toBe('fake audio');
+		expect((await startUpload('nntune')).status()).toBe(403);
+
+		await page.goto('/buckets/files?prefix=docs/');
+		await ready(page);
+		await expect(readOnly).toHaveCount(0);
+		expect(await writes()).toEqual(before);
+		await picker.setInputFiles({ name: 'new.txt', ...file });
+		await expect(page.getByText('Uploaded, 3 B')).toBeVisible();
+		await page.goto('/buckets/files?prefix=docs/');
+		await ready(page);
+		await page.getByRole('checkbox', { name: 'Select new.txt' }).check();
+		await page.getByRole('button', { name: 'Delete selected' }).click();
+		await page.getByLabel('I understand that these 1 file are deleted for good.').check();
+		await page.getByRole('button', { name: 'Delete 1 file' }).click();
+		await expect(page.getByText('1 file deleted.')).toBeVisible();
+		await expect(m.getByRole('rowheader', { name: 'new.txt' })).toHaveCount(0);
+		expect(await grants()).toEqual({ files: 'rw', scratch: 'rw', nntune: 'ro' });
+
+		await page.goto('/buckets/nntune');
+		await page.getByRole('link', { name: 'Allow uploads and deletes' }).click();
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Allow changes in nntune');
+		await ready(page);
+		expect(await grants()).toEqual({ files: 'rw', scratch: 'rw', nntune: 'ro' });
+		await page.getByRole('button', { name: 'Allow changes' }).click();
+		await expect(page).toHaveURL(/\/buckets\/nntune$/);
+		await expect(readOnly).toHaveCount(0);
+		await ready(page);
+		await picker.setInputFiles({ name: 'new.txt', ...file });
+		await expect(page.getByText('Uploaded, 3 B')).toBeVisible();
+		expect(await grants()).toEqual({ files: 'rw', scratch: 'rw', nntune: 'rw' });
+		expect(await writes()).toEqual([
+			...before,
+			'PUT /files/docs/new.txt',
+			'DELETE /files/docs/new.txt',
+			`POST /_admin/keys/${STORAGE.consoleKeyId}/grants`,
+			'PUT /nntune/new.txt'
+		]);
+	});
+}
+
+test('past the usage cap, pages say which figures are incomplete and why', async ({
+	page,
+	request
+}) => {
+	const m = main(page);
+	await crowd(request, 'buckets');
+	for (const path of ['/usage', '/', '/buckets', '/buckets/scratch']) {
+		await page.goto(path);
+		await expect(m.getByText(/recount|being counted/), path).toHaveCount(0);
+		await expect(m.getByText('more buckets than the console can add up'), path).toBeVisible();
+	}
+	await page.goto('/buckets');
+	await expect(m.getByText('2 buckets', { exact: true })).toBeVisible();
+	await page.goto('/usage');
+	await expect(m.getByText('In 60+ buckets', { exact: true })).toBeVisible();
+	await page.goto('/');
+	await expect(m.getByText('In 61+ buckets')).toBeVisible();
+	await expect(m.getByText('UTC. Stored amounts and file counts leave')).toBeVisible();
+	// This bucket was counted before the cut, so its figure is whole.
+	await page.goto('/buckets/files');
+	await expect(m.getByText(/ in 234 files\. Created/)).toBeVisible();
+});
+
+test('a recount is still reported as one, and whole figures carry no warning', async ({
+	page,
+	request
+}) => {
+	const m = main(page);
+	const texts = {
+		'/usage': 'Stored amounts are being recounted after an update',
+		'/': 'Stored amounts are still being recounted',
+		'/buckets/files': 'so far (still being counted)'
+	};
+	for (const path of Object.keys(texts)) {
+		await page.goto(path);
+		await expect(m.locator('h1'), path).toBeVisible();
+		await expect(m.getByText(/recount|being counted|can add up/), path).toHaveCount(0);
+	}
+	expect((await request.post(`${FAKE}/__test/recount`)).status()).toBe(204);
+	for (const [path, text] of Object.entries(texts)) {
+		await page.goto(path);
+		await expect(m.getByText(text), path).toBeVisible();
+		await expect(m.getByText('can add up'), path).toHaveCount(0);
+	}
+	await crowd(request, 'buckets');
+	for (const path of ['/usage', '/']) {
+		await page.goto(path);
+		await expect(m.getByText(texts[path as '/']), path).toBeVisible();
+		await expect(m.getByText('can add up'), path).toBeVisible();
+	}
 });
 
 test('usage shows stored amounts only, and the workspace cannot be deleted', async ({

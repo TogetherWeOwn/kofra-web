@@ -28,14 +28,17 @@ export function rcloneConfig(k: KeyMaterial, remote = 'kofra'): string {
 	].join('\n');
 }
 
-export function awsCliCommands(k: KeyMaterial, profile = 'kofra'): string {
+/**
+ * Commands get no secret, so none can land in shell history: `aws configure` asks for it. That
+ * line stays last, because a pasted line after it would be taken as an answer.
+ */
+export function awsCliCommands(k: Omit<KeyMaterial, 'secret'>, profile = 'kofra'): string {
 	return [
 		`aws configure set aws_access_key_id ${k.id} --profile ${profile}`,
-		`aws configure set aws_secret_access_key ${k.secret} --profile ${profile}`,
 		`aws configure set region ${REGION} --profile ${profile}`,
 		`aws configure set endpoint_url ${k.endpoint} --profile ${profile}`,
 		`aws configure set s3.addressing_style path --profile ${profile}`,
-		`aws s3 ls --profile ${profile}`
+		`aws configure --profile ${profile}`
 	].join('\n');
 }
 

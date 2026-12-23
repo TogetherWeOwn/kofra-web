@@ -22,12 +22,16 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	}
 	const features = locals.workspace.features;
 	const live = locals.mode === 'live';
-	let listing: FileListing, access: ConsoleAccess | null, countsComplete: boolean;
+	let listing: FileListing,
+		access: ConsoleAccess | null,
+		countsComplete: boolean,
+		countsCapped: boolean;
 	try {
-		[listing, access, countsComplete] = await Promise.all([
+		[listing, access, countsComplete, countsCapped] = await Promise.all([
 			locals.files.list(bucket.name, prefix, cursor),
 			locals.files.access(bucket.name),
-			locals.countsComplete()
+			locals.countsComplete(),
+			locals.countsCapped?.(bucket.name) ?? false
 		]);
 	} catch (err) {
 		if (err instanceof FileError) error(err.status, { message: err.message, hint: err.hint });
@@ -49,6 +53,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		uploadHint: live ? `and an S3 client to upload files. ${S3_OBJECT_SIZE_LIMIT}` : '',
 		connect: features.connect,
 		countsComplete,
+		countsCapped,
 		folders: folderCrumbs(prefix),
 		created: url.searchParams.get('created') === '1',
 		removed: {

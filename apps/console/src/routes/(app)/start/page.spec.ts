@@ -125,7 +125,10 @@ describe('/start waiting stages', () => {
 		['setting_up', 'Setting up your workspace', '3;url=/start?waited=3'],
 		['waiting', 'Checkout opens in a moment', '5;url=/start?waited=5']
 	])('keeps reloading while the %s stage is within its minute', (stage, title, refresh) => {
-		const { html } = waiting(stage, { refresh, stalled: false });
+		const { html } = waiting(stage, {
+			refresh: { equiv: 'refresh', content: refresh },
+			stalled: false
+		});
 		expect(html).toContain(title);
 		expect(html).toContain(`<meta http-equiv="refresh" content="${refresh}"`);
 		expect(html).not.toContain('stopped reloading');
@@ -154,7 +157,10 @@ describe('/start waiting stages', () => {
 	it('does not reload a started upload even if a wait is pending', () => {
 		const { head } = render(Start, {
 			props: {
-				data: { ...data, refresh: '3;url=/start?waited=3' } as unknown as PageProps['data'],
+				data: {
+					...data,
+					refresh: { equiv: 'refresh', content: '3;url=/start?waited=3' }
+				} as unknown as PageProps['data'],
 				form: { replay }
 			}
 		});
