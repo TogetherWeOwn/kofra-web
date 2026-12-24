@@ -96,7 +96,7 @@ it.each([
 
 it('does not take an answer that was cut off for a result', async () => {
 	answers = [
-		() => new Response('{"moved":tr'),
+		() => new Response('{"move":"mo'),
 		() => Response.json({ message: 'Exists.' }, { status: 409 })
 	];
 	const { t } = make(parts, async () => ({ etag: 'e' }));
@@ -115,11 +115,11 @@ it('drops the stored parts when the page is left', async () => {
 it('asks the server to move the bytes of a copy, with the exact key', async () => {
 	answers = [
 		() => Response.json({ method: 'PUT', url: `${whole.url}?t=tok` }),
-		() => Response.json({ moved: true })
+		() => Response.json({ move: 'moved' })
 	];
 	const c = { bucket: 'b', key: 'a b/é&.txt', etag: '"e"', toBucket: 'c', toKey: 'x' };
 	const move = { token: 'tok', confirm: true };
-	expect(await copy({ ...c, move }, 'csrf').run(() => {})).toEqual({ moved: true });
+	expect(await copy({ ...c, move }, 'csrf').run(() => {})).toEqual({ move: 'moved' });
 	expect(requests[0]).toMatchObject({
 		url: '/buckets/b/copy',
 		body: {

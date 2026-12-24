@@ -65,15 +65,24 @@
 	</Notice>
 {/if}
 
-{#if r.deleted || r.skipped || r.failed}
-	<Notice tone={r.failed ? 'warning' : 'success'} title="Files deleted" live>
+{#if r.deleted || r.skipped || r.unconfirmed}
+	<Notice
+		tone={r.unconfirmed ? 'warning' : 'success'}
+		title={r.deleted ? 'Files deleted' : 'No files deleted'}
+		live
+	>
 		<p>{plural(r.deleted, 'file')} deleted.</p>
 		{#if r.skipped}
 			<p>
 				{plural(r.skipped, 'file')} kept: changed after you confirmed, or already gone.
 			</p>
 		{/if}
-		{#if r.failed}<p>{plural(r.failed, 'file')} could not be deleted. Try again.</p>{/if}
+		{#if r.unconfirmed}
+			<p>
+				Storage did not confirm the delete of {plural(r.unconfirmed, 'file')}. Reload the list in a
+				minute, and delete again what is still there.
+			</p>
+		{/if}
 	</Notice>
 {/if}
 

@@ -60,7 +60,7 @@ export class Tenant0Files extends StoredFiles {
 	}
 
 	protected async remove(bucket: string, items: DeleteItem[]): Promise<DeleteResult> {
-		const result: DeleteResult = { deleted: [], skipped: [], failed: [] };
+		const result: DeleteResult = { deleted: [], skipped: [], unconfirmed: [] };
 		for (const item of items) {
 			try {
 				await this.#storage.deleteObject(bucket, item.key, item.etag);
@@ -69,7 +69,7 @@ export class Tenant0Files extends StoredFiles {
 				// If-Match answers 412 for a file changed since the page was shown, 404 for one gone.
 				if (err instanceof StorageError && (err.status === 412 || err.status === 404))
 					result.skipped.push(item.key);
-				else result.failed.push(item.key);
+				else result.unconfirmed.push(item.key);
 			}
 		}
 		this.#api.forget();

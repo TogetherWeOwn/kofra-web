@@ -3,7 +3,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { bucketHref, bucketPageHref } from '#lib/links.js';
 import { validPrefix } from '#lib/paths.js';
 import { loadFailed } from '#lib/server/api.js';
-import { FileError, MAX_DELETE } from '#lib/server/files.js';
+import { FileError } from '#lib/server/files.js';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Where the files were chosen: the page of the listing to look them up in and to go back to. */
@@ -35,7 +35,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			bucket,
 			prefix,
 			cursor: cursor ?? null,
-			max: MAX_DELETE,
+			max: files.maxDelete,
 			...confirmation,
 			total: confirmation.items.reduce((n, i) => n + i.size, 0),
 			back: backTo(bucket.name, prefix, cursor),
@@ -66,10 +66,7 @@ export const actions: Actions = {
 		const items = keys.map((key, i) => ({ key, etag: etags[i]!, size: 0, modified: '' }));
 		let result;
 		try {
-			result = await files.deleteFiles(params.bucket, items, String(form.get('token') ?? ''), {
-				prefix,
-				cursor
-			});
+			result = await files.deleteFiles(params.bucket, items, String(form.get('token') ?? ''));
 		} catch (err) {
 			if (err instanceof FileError)
 				return fail(err.status, { problem: { message: err.message, hint: err.hint } });
@@ -78,7 +75,7 @@ export const actions: Actions = {
 		const q = new URLSearchParams({
 			deleted: String(result.deleted.length),
 			skipped: String(result.skipped.length),
-			failed: String(result.failed.length)
+			unconfirmed: String(result.unconfirmed.length)
 		});
 		if (prefix) q.set('prefix', prefix);
 		if (cursor !== undefined) q.set('cursor', cursor);

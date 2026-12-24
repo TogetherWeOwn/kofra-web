@@ -575,7 +575,7 @@ describe('tenant0 files', () => {
 		expect(fake.buckets.get('files')!.objects.has('notes.txt')).toBe(true);
 		fake.buckets.get('files')!.objects.get('docs/readme.txt')!.etag = '"changed"';
 		const r = await files.deleteFiles('files', c.items, c.token);
-		expect(r).toEqual({ deleted: ['notes.txt'], skipped: ['docs/readme.txt'], failed: [] });
+		expect(r).toEqual({ deleted: ['notes.txt'], skipped: ['docs/readme.txt'], unconfirmed: [] });
 		expect(fake.buckets.get('files')!.objects.has('docs/readme.txt')).toBe(true);
 		expect(await code(files.confirmDelete('files', []))).toBe('file:400');
 		expect(

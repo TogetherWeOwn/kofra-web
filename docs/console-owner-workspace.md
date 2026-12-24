@@ -28,10 +28,12 @@
   - A move has a confirmation page (`/buckets/[bucket]/move`). It names the stored headers that a
     copy cannot carry. Its sealed token covers the file, its ETag, those headers and the new place;
     `startCopy` starts no move without it.
-  - Storage has no conditional delete for these links. The console compares time and size right
-    before it deletes, and the ETag before it ends a move. A replacement stored between that check
-    and the delete is deleted too. The pages say so. Closing the gap needs a delete that storage
-    itself makes only for the version named.
+  - Every delete, also the one that ends a move, names the ETag of each file, and storage deletes
+    only a file that still has it. This needs a storage release that takes an `ETag` per key in
+    DeleteObjects; an older one answers `501` and nothing is deleted. The console never deletes
+    without an ETag. Where storage does not say what it did, the page says so and asks for a reload.
+  - The API's list has no ETags, so the confirmation reads each file (two calls each). That keeps
+    a delete to 10 files here; ETags in the list would lift it.
 
 ## 2. Authentication (fail closed)
 
