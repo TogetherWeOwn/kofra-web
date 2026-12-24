@@ -98,7 +98,11 @@
 			<button class="btn-danger" type="submit" disabled={run.busy}>
 				{run.failure ? 'Move again' : 'Move file'}
 			</button>
-			<a href={data.back}>Cancel</a>
+			{#if run.busy}
+				<span class="muted">Leaving this page may not stop the move.</span>
+			{:else}
+				<a href={data.back}>Cancel</a>
+			{/if}
 		</div>
 	</form>
 {/if}

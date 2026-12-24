@@ -504,6 +504,21 @@ it.each([true, false])('repeats a small copy whose answer was lost (move: %s)', 
 	expect(world.files.has('one/a.txt')).toBe(!move);
 });
 
+it.each([{ type: 'text/html' }, { headers: { 'content-encoding': 'gzip' } }])(
+	'does not take a file someone else stored for its own copy: %j',
+	async (stored) => {
+		const world = new World();
+		world.put('one/a.txt', 'same');
+		const files = world.as('owner');
+		const asked = await request(files, ['one', 'a.txt'], ['one', 'b.txt'], true);
+		const t = await files.startCopy('one', asked, ORIGIN);
+		const g = await files.uploadGrant('one', tokenOf((t as { url: string }).url), 'put');
+		world.put('one/b.txt', 'same', stored);
+		expect((await refusal(files.copyWhole(g))).status).toBe(409);
+		expect(world.files.has('one/a.txt')).toBe(true);
+	}
+);
+
 it('moves only what its confirmation page showed', async () => {
 	const world = new World();
 	const headers = { 'x-amz-meta-owner': 'x' };
