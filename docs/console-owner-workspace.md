@@ -14,7 +14,12 @@
   - `startUpload`: the storage service sends no CORS headers for the console, so a browser cannot
     PUT to it directly. The console hands out a URL on itself. The service never clears an
     unfinished multipart upload by itself, so the page aborts it when an upload is refused or the
-    page is left. Parts of an upload that lost its connection are kept for Retry.
+    page is left. Parts of an upload that lost its connection are kept for Retry. While a file is
+    left to retry, the page does not refresh its data: a refresh that fails would replace the page,
+    and the files to retry with it.
+  - Leaving the page without a connection cannot abort an upload, so its parts stay in storage.
+    `tenant0` can stop such an upload from the bucket's delete page once it is 13 hours old and the
+    bucket holds no files. `live` can neither list nor stop one.
 - `live` uses `LiveFiles`. The API signs one storage link per request (`objects.presign` and
   `objects.presign_write`) after it has checked the workspace, bucket and role. The console uses
   the link at once and never sends it to the browser.
@@ -32,6 +37,13 @@
     before it deletes, and the ETag before it ends a move. A replacement stored between that check
     and the delete is deleted too. The pages say so. Closing the gap needs a delete that storage
     itself makes only for the version named.
+  - A move compares the original's ETag only. An original stored again with the same bytes counts as
+    unchanged, so it is deleted and its new headers are lost.
+  - The console keeps no result of a finished move. If the answer to a small move is lost and the
+    same bytes are stored at the old name before the retry, the retry deletes them. The copy at the
+    new name stays.
+  - A move does not hold its new copy. If another writer deletes the copy just before the console
+    deletes the original, both are gone and the page says "File moved".
 
 ## 2. Authentication (fail closed)
 
