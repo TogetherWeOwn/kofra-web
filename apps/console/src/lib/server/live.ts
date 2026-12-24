@@ -231,8 +231,8 @@ export async function handleLive(
 		const workspace = locals.member;
 		locals.workspace = liveWorkspace(
 			workspace?.name ?? 'Your workspace',
-			cfg.liveBilling === true && workspace?.state === 'active' && workspace.role === 'owner',
-			workspace?.role === 'owner' || workspace?.role === 'admin'
+			workspace?.role,
+			cfg.liveBilling === true && workspace?.state === 'active' && workspace.role === 'owner'
 		);
 		const transport = async (input: RequestInfo | URL, init?: RequestInit) => {
 			if (!workspace || workspace.state !== 'active' || !me)

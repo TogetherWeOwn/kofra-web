@@ -118,7 +118,10 @@
 				</ul>
 			{:else}
 				<p>
-					There are no buckets yet. <a href={resolve('/(app)/buckets?create')}>Create a bucket</a> first.
+					There are no buckets yet.
+					{#if data.ws.features.createBuckets}
+						<a href={resolve('/(app)/buckets?create')}>Create a bucket</a> first.
+					{/if}
 				</p>
 			{/if}
 			{#if invalid === 'grants'}<p class="err" id="grants-err">

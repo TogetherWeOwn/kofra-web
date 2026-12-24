@@ -9,6 +9,7 @@
 	import { bytes, count, date } from '#lib/format.js';
 
 	let { data, form } = $props();
+	const canCreate = $derived(data.ws.features.createBuckets);
 	const total = $derived(data.buckets.reduce((n, b) => n + b.stored_bytes, 0));
 </script>
 
@@ -25,14 +26,16 @@
 		<h1>Buckets</h1>
 		<p>A bucket holds files. Reach it with any S3 tool, or browse it here.</p>
 	</div>
-	<div class="ph-act">
-		<Button href={resolve('/(app)/buckets?create')}>
-			<Icon icon={Plus} />Create bucket
-		</Button>
-	</div>
+	{#if canCreate}
+		<div class="ph-act">
+			<Button href={resolve('/(app)/buckets?create')}>
+				<Icon icon={Plus} />Create bucket
+			</Button>
+		</div>
+	{/if}
 </div>
 
-{#if data.create || form?.problem}<CreateBucketForm {form} />{/if}
+{#if (data.create && canCreate) || form?.problem}<CreateBucketForm {form} />{/if}
 
 {#if data.deleted}
 	<Notice tone="success" title="Bucket deleted" live>
@@ -107,10 +110,14 @@
 		{/if}
 	{:else}
 		<div class="empty">
-			<p>No buckets yet. Create one to start storing files.</p>
-			<Button href={resolve('/(app)/buckets?create')}>
-				<Icon icon={Plus} />Create bucket
-			</Button>
+			{#if canCreate}
+				<p>No buckets yet. Create one to start storing files.</p>
+				<Button href={resolve('/(app)/buckets?create')}>
+					<Icon icon={Plus} />Create bucket
+				</Button>
+			{:else}
+				<p>No buckets yet. An owner, admin or member of the workspace can create one.</p>
+			{/if}
 		</div>
 	{/if}
 </section>
