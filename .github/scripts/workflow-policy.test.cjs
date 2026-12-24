@@ -263,3 +263,9 @@ test("pr-limits.yml: nothing is labeled, commented on or closed until PR_LIMITS_
     }
   }
 });
+
+test("no workflow pushes to main, where changes land through reviewed pull requests", () => {
+  for (const { file, text } of workflows) {
+    assert.doesNotMatch(text, /git push[^\n]*\bmain\b/, `${file} pushes to main`);
+  }
+});
