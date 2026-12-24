@@ -5,7 +5,6 @@ import { loadFailed } from '#lib/server/api.js';
 import { FileError, MAX_DELETE } from '#lib/server/files.js';
 import type { ConsoleAccess, FileListing } from '#lib/server/files.js';
 import { folderCrumbs, validPrefix } from '#lib/paths.js';
-import { S3_OBJECT_SIZE_LIMIT } from '../../../../../../../packages/storage-policy/upload-limits.js';
 import type { PageServerLoad } from './$types';
 
 const count = (v: string | null) => (v && /^[0-9]{1,4}$/.test(v) ? Number(v) : 0);
@@ -21,7 +20,6 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		loadFailed(err);
 	}
 	const features = locals.workspace.features;
-	const live = locals.mode === 'live';
 	let listing: FileListing,
 		access: ConsoleAccess | null,
 		countsComplete: boolean,
@@ -45,12 +43,13 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		access,
 		canWrite: access === 'read_write',
 		canDeleteBucket:
-			(access === 'read_write' || features.sample || live) &&
+			features.deleteBuckets &&
+			(access === 'read_write' || features.sample) &&
 			!locals.workspace.protectedBuckets.includes(bucket.name),
 		canDelete: features.deleteFiles && access === 'read_write',
 		maxDelete: MAX_DELETE,
 		sample: features.sample,
-		uploadHint: live ? `and an S3 client to upload files. ${S3_OBJECT_SIZE_LIMIT}` : '',
+		canOpen: locals.files.details !== undefined,
 		connect: features.connect,
 		countsComplete,
 		countsCapped,

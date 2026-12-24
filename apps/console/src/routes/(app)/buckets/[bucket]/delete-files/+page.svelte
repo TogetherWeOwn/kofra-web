@@ -71,6 +71,7 @@
 		<Csrf />
 		<input type="hidden" name="token" value={data.token} />
 		<input type="hidden" name="prefix" value={data.prefix} />
+		{#if data.cursor}<input type="hidden" name="cursor" value={data.cursor} />{/if}
 		{#each data.items as item (item.key)}
 			<input type="hidden" name="key" value={item.key} />
 			<input type="hidden" name="etag" value={item.etag} />

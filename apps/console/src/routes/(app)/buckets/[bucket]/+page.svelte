@@ -7,7 +7,8 @@
 		bucketKeyHref,
 		bucketPageHref,
 		deleteFilesAction,
-		downloadHref
+		downloadHref,
+		fileHref
 	} from '#lib/links.js';
 	import { Download, File as FileIcon, Folder, Trash2 } from '#lib/icons.js';
 	import Notice from '#lib/components/Notice.svelte';
@@ -58,9 +59,7 @@
 {#if data.created}
 	<Notice tone="success" title="Bucket created" live>
 		<p>
-			{data.uploadHint
-				? 'Connect a tool with an'
-				: 'Upload files below, or point an S3 tool at it with an'}
+			{data.canWrite ? 'Upload files below, or point' : 'Point'} an S3 tool at it with an
 			<a href={bucketKeyHref(b.name)}>access key for this bucket</a>.
 		</p>
 	</Notice>
@@ -81,8 +80,13 @@
 {#if data.access === 'read'}
 	<Notice tone="info" title="Browse and download only">
 		<p>
-			The console cannot change anything in this bucket.
-			{#if data.connect}<a href={bucketConnectHref(b.name)}>Allow uploads and deletes</a>{/if}
+			{#if data.connect}
+				The console cannot change anything in this bucket.
+				<a href={bucketConnectHref(b.name)}>Allow uploads and deletes</a>
+			{:else}
+				Your role can open and download files, not change them. Ask an owner or admin of the
+				workspace for the member role.
+			{/if}
 		</p>
 	</Notice>
 {/if}
@@ -96,6 +100,7 @@
 	</div>
 	<form method="GET" action={deleteFilesAction(b.name)} id="selection">
 		<input type="hidden" name="prefix" value={data.prefix} />
+		{#if data.cursor}<input type="hidden" name="cursor" value={data.cursor} />{/if}
 	</form>
 	<div class="table-wrap">
 		<table class="tbl">
@@ -139,17 +144,25 @@
 					<tr>
 						{#if data.canDelete}
 							<td class="sel">
-								<input
-									type="checkbox"
-									name="key"
-									value={f.key}
-									form="selection"
-									aria-label="Select {f.name}"
-								/>
+								{#if validKey(f.key)}
+									<input
+										type="checkbox"
+										name="key"
+										value={f.key}
+										form="selection"
+										aria-label="Select {f.name}"
+									/>
+								{/if}
 							</td>
 						{/if}
 						<th scope="row" class="wrap-cell">
-							<span class="fname"><Icon icon={FileIcon} class="icon" />{f.name}</span>
+							{#if data.canOpen && validKey(f.key)}
+								<a class="cell-link" href={fileHref(b.name, f.key, data.cursor)}>
+									<Icon icon={FileIcon} class="icon" />{f.name}
+								</a>
+							{:else}
+								<span class="fname"><Icon icon={FileIcon} class="icon" />{f.name}</span>
+							{/if}
 						</th>
 						<td class="num">{bytes(f.size)}</td>
 						<td class="hs mono">{f.type || '–'}</td>

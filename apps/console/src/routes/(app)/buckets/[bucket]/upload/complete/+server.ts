@@ -1,8 +1,9 @@
-import { answer, readJson, tenantFiles } from '#lib/server/uploads.js';
+import { LiveFiles } from '#lib/server/live-files.js';
+import { answer, readJson, storedFiles } from '#lib/server/uploads.js';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ locals, params, request }) => {
-	const files = tenantFiles(locals);
+	const files = storedFiles(locals);
 	const body = await readJson(request);
 	return answer(async () => {
 		const g = await files.uploadGrant(
@@ -17,6 +18,7 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 				}))
 			: [];
 		await files.complete(g, parts);
-		return { key: g.k, size: g.s };
+		const moved = files instanceof LiveFiles && (await files.finishMove(g));
+		return { key: g.k, size: g.s, moved };
 	});
 };

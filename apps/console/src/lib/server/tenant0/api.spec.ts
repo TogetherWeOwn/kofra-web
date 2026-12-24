@@ -8,7 +8,8 @@ import { StorageError, createStorageClient } from '../storage/client.js';
 import { tokenKey } from '../tokens.js';
 import { declaredLength } from '../uploads.js';
 import { LOCAL_TOKEN, Tenant0Api } from './api.js';
-import { PART_SIZE, Tenant0Files } from './files.js';
+import { PART_SIZE } from '../stored-files.js';
+import { Tenant0Files } from './files.js';
 
 const T0 = Date.UTC(2026, 0, 2, 9);
 const freezeClock = () => vi.useFakeTimers({ now: T0, toFake: ['Date'] });

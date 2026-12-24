@@ -1,8 +1,8 @@
-import { answer, readJson, tenantFiles } from '#lib/server/uploads.js';
+import { answer, readJson, storedFiles } from '#lib/server/uploads.js';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ locals, params, request }) => {
-	const files = tenantFiles(locals);
+	const files = storedFiles(locals);
 	const body = await readJson(request);
 	return answer(async () => {
 		const g = await files.uploadGrant(

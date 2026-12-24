@@ -26,6 +26,27 @@ export default class extends WorkerEntrypoint {
 }
 `;
 
+/**
+ * Requests to storage links the API signed, which are credentials in themselves. A Dynamic
+ * Worker of its own, so the one that holds the service bindings keeps no way out to the network.
+ */
+export const outboundSource = `
+import { WorkerEntrypoint } from 'cloudflare:workers';
+
+export default class extends WorkerEntrypoint {
+	async send(request, timeoutMs) {
+		try {
+			const init = { redirect: 'manual' };
+			if (timeoutMs !== undefined) init.signal = AbortSignal.timeout(timeoutMs);
+			return await fetch(request, init);
+		} catch (e) {
+			if (e?.name === 'TimeoutError') throw new Error(${JSON.stringify(PRIVATE_TIMEOUT)});
+			throw new Error('Storage unavailable');
+		}
+	}
+}
+`;
+
 export const privateServices = ['ACCOUNT', 'API', 'STORAGE'] as const;
 type PrivateService = (typeof privateServices)[number];
 export type ReleaseBindings = Partial<Record<PrivateService, Upstream>> & {
@@ -33,14 +54,26 @@ export type ReleaseBindings = Partial<Record<PrivateService, Upstream>> & {
 	CONSOLE_VERSION?: { id: string };
 };
 
-async function sendPrivately(
+/** Errors stay generic: the original may name a storage or account path. */
+async function generic(send: () => Promise<Response>) {
+	let timedOut: boolean;
+	try {
+		return await send();
+	} catch (e) {
+		timedOut = e instanceof Error && e.message.includes(PRIVATE_TIMEOUT);
+	}
+	if (timedOut)
+		throw Object.assign(new Error('Storage did not answer in time'), { name: 'TimeoutError' });
+	throw new Error('Private console service unavailable');
+}
+
+function sendPrivately(
 	release: ReleaseBindings,
 	service: PrivateService,
 	request: Request,
 	timeoutMs?: number
 ) {
-	let timedOut: boolean;
-	try {
+	return generic(() => {
 		const version = release.CONSOLE_VERSION?.id;
 		if (!release.PRIVATE_SERVICE || !version) throw new Error();
 		const worker = release.PRIVATE_SERVICE.get(`kofra-console-service:${version}`, () => ({
@@ -55,13 +88,24 @@ async function sendPrivately(
 		const entrypoint = worker.getEntrypoint() as unknown as {
 			send(service: PrivateService, request: Request, timeoutMs?: number): Promise<Response>;
 		};
-		return await entrypoint.send(service, request, timeoutMs);
-	} catch (e) {
-		timedOut = e instanceof Error && e.message.includes(PRIVATE_TIMEOUT);
-	}
-	if (timedOut)
-		throw Object.assign(new Error('Storage did not answer in time'), { name: 'TimeoutError' });
-	throw new Error('Private console service unavailable');
+		return entrypoint.send(service, request, timeoutMs);
+	});
+}
+
+function sendOut(release: ReleaseBindings, request: Request, timeoutMs?: number) {
+	return generic(() => {
+		const version = release.CONSOLE_VERSION?.id;
+		if (!release.PRIVATE_SERVICE || !version) throw new Error();
+		const worker = release.PRIVATE_SERVICE.get(`kofra-console-outbound:${version}`, () => ({
+			compatibilityDate: '2026-11-19',
+			mainModule: 'outbound.js',
+			modules: { 'outbound.js': outboundSource }
+		}));
+		const entrypoint = worker.getEntrypoint() as unknown as {
+			send(request: Request, timeoutMs?: number): Promise<Response>;
+		};
+		return entrypoint.send(request, timeoutMs);
+	});
 }
 
 export function privateUpstreams(release: ReleaseBindings): Partial<Record<string, Upstream>> {
@@ -75,5 +119,11 @@ export function privateUpstreams(release: ReleaseBindings): Partial<Record<strin
 			} satisfies Upstream;
 		}
 	}
+	if (release.PRIVATE_SERVICE)
+		upstreams.OUTBOUND = {
+			fetch: (request: Request) => sendOut(release, request),
+			fetchWithTimeout: (request: Request, timeoutMs: number) =>
+				sendOut(release, request, timeoutMs)
+		} satisfies Upstream;
 	return upstreams;
 }

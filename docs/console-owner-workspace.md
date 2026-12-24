@@ -8,12 +8,25 @@
 - `live` requires the `ACCOUNT` and `API` service bindings and an `ASSERTION_KEY`. Both
   bindings name the Kofra API Worker's `Console` entry point, and the key is the same as that
   Worker's `ASSERTION_KEY`.
-- Everything the contract does not cover yet (object listing, uploads, object deletes,
-  connecting a bucket) goes through `locals.files`, a `FileStore` interface. The future API
-  will need the same operations; the interface is the list of what it must offer.
-  - `startUpload`: the storage service sends no CORS headers, so a browser cannot PUT to it
-    directly. The console hands out a URL on itself. The service never clears an unfinished
-    multipart upload by itself, so the page aborts it when a part fails or the page is left.
+- Files go through `locals.files`, a `FileStore` interface. `StoredFiles` holds the rules both
+  real modes share (upload links, parts, confirmed deletes). `Tenant0Files` adds what needs the
+  owner's own key: connecting a bucket and stopping unfinished uploads.
+  - `startUpload`: the storage service sends no CORS headers for the console, so a browser cannot
+    PUT to it directly. The console hands out a URL on itself. The service never clears an
+    unfinished multipart upload by itself, so the page aborts it when an upload is refused or the
+    page is left. Parts of an upload that lost its connection are kept for Retry.
+- `live` uses `LiveFiles`. The API signs one storage link per request (`objects.presign` and
+  `objects.presign_write`) after it has checked the workspace, bucket and role. The console uses
+  the link at once and never sends it to the browser.
+  - Links are fetched by a Dynamic Worker of their own (`outboundSource`), so they stay out of the
+    console's traces, and the Worker that holds the service bindings has no way out to the network.
+  - The key that seals upload links is derived per workspace.
+  - Files are never replaced: uploads and copies are sent with `If-None-Match: *`.
+  - Storage has no server-side copy for these links. A copy, move or rename streams through the
+    console and counts as one download and one upload. A move deletes the original only after the
+    copy is stored and the original's ETag is unchanged.
+  - Storage has no conditional delete for these links. The console compares time and size right
+    before it deletes, which leaves a short window for a concurrent change.
 
 ## 2. Authentication (fail closed)
 

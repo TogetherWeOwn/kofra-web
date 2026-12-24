@@ -8,6 +8,7 @@ export interface WorkspaceInfo {
 		keyNames: boolean;
 		keyLimit: boolean;
 		workspaceDeletion: boolean;
+		deleteBuckets: boolean;
 		deleteFiles: boolean;
 		connect: boolean;
 		billing: boolean;
@@ -27,6 +28,7 @@ export const DEMO_WORKSPACE: WorkspaceInfo = {
 		keyNames: true,
 		keyLimit: true,
 		workspaceDeletion: true,
+		deleteBuckets: true,
 		deleteFiles: false,
 		connect: false,
 		billing: true,
@@ -51,6 +53,7 @@ export function tenant0Workspace(
 			keyNames: false,
 			keyLimit: false,
 			workspaceDeletion: false,
+			deleteBuckets: true,
 			deleteFiles: true,
 			connect: true,
 			billing: false,
@@ -61,7 +64,7 @@ export function tenant0Workspace(
 	};
 }
 
-export function liveWorkspace(name: string, billing = false): WorkspaceInfo {
+export function liveWorkspace(name: string, billing = false, deleteBuckets = false): WorkspaceInfo {
 	return {
 		name,
 		kind: 'live',
@@ -72,7 +75,8 @@ export function liveWorkspace(name: string, billing = false): WorkspaceInfo {
 			keyNames: true,
 			keyLimit: true,
 			workspaceDeletion: true,
-			deleteFiles: false,
+			deleteBuckets,
+			deleteFiles: true,
 			connect: false,
 			billing,
 			apiTokens: true
