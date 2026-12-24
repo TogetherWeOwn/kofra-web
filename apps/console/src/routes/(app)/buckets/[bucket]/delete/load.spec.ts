@@ -122,7 +122,7 @@ async function open(workspace: object, files: object, dryRun: () => unknown) {
 	};
 	const data = await load({ params: { bucket: 'example' }, locals } as never);
 	const show = (form: unknown) =>
-		render(Page, { props: { data, form } as unknown as PageProps }).body.replace(/<!--.*?-->/g, '');
+		render(Page, { props: { data, form } as unknown as PageProps }).body;
 	return { data, show, locals };
 }
 const refuse = () => {
