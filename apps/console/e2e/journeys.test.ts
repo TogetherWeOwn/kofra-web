@@ -185,6 +185,7 @@ test('leaving the bucket page while an upload is starting sends no file', async 
 test('a bucket that holds files cannot be deleted', async ({ page }) => {
 	await page.goto('/buckets/backups/delete');
 	await expect(page.getByText('This bucket still holds files')).toBeVisible();
+	await expect(page.getByText('Delete every file in the bucket first')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Delete bucket' })).toHaveCount(0);
 });
 

@@ -34,16 +34,15 @@
 			<p>
 				{data.recentUploads} upload{data.recentUploads === 1 ? ' was' : 's were'} started in the last
 				13 hours and may still be sending. One left behind by a closed page can be stopped here once it
-				is 13 hours old.
+				is 13 hours old, which only drops the parts sent so far.
 			</p>
 		{/if}
 		{#if data.unreachableUploads}
 			<p>
 				{data.unreachableUploads} unfinished upload{data.unreachableUploads === 1
 					? ' has a name'
-					: 's have names'} the console cannot address. Stop {data.unreachableUploads === 1
-					? 'it'
-					: 'them'} with an S3 tool (for example: aws s3api abort-multipart-upload).
+					: 's have names'} the console cannot address. An S3 tool can drop the parts sent so far (for
+				example: aws s3api abort-multipart-upload).
 			</p>
 		{/if}
 		{#if data.uncountedUploads}
@@ -56,7 +55,8 @@
 			<p>
 				{data.uploads} upload{data.uploads === 1 ? ' was' : 's were'} started in this bucket more than
 				13 hours ago and never finished, for example when a page was closed during an upload. Stopping
-				{data.uploads === 1 ? 'it' : 'them'} drops the parts sent so far; finished files are not touched.
+				{data.uploads === 1 ? 'it' : 'them'} drops the parts sent so far; finished files are not touched,
+				and the bucket is still kept.
 			</p>
 			<input type="hidden" name="token" value={data.uploadsToken} />
 			<label class="check">

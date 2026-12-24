@@ -316,14 +316,19 @@ test('an unfinished upload left behind can be stopped from the delete page', asy
 	expect((await request.post(`${FAKE}/__test/age-uploads`)).status()).toBe(204);
 	await page.goto('/buckets/scratch/delete');
 	await expect(page.getByText('This bucket has unfinished uploads')).toBeVisible();
+	await expect(page.getByText('stopping its uploads does not change that')).toBeVisible();
 	await ready(page);
 	await page.getByLabel('Stop the unfinished uploads in scratch').check();
 	await page.getByRole('button', { name: 'Stop unfinished uploads' }).click();
 	await expect(page).toHaveURL(/\/buckets\/scratch\/delete$/);
+	const plan = page.getByText('unless it has ever held a file or an upload');
+	await expect(plan).toBeVisible();
 	await page.getByLabel('Type scratch to confirm').fill('scratch');
 	await page.getByRole('button', { name: 'Delete bucket' }).click();
 	// The service keeps a bucket that ever opened an upload, and the page says why.
-	await expect(page.getByText('has held files before, so it is kept')).toBeVisible();
+	await expect(page.getByText('The bucket "scratch" was not deleted.')).toBeVisible();
+	await expect(page.getByText('Storage keeps every bucket that has ever held')).toBeVisible();
+	await expect(plan).toBeVisible();
 });
 
 test('an upload address only works for what it was issued for', async ({ request }) => {

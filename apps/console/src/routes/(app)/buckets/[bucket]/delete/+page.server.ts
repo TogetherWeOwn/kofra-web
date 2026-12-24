@@ -5,11 +5,14 @@ import { KofraError, type Plan } from '@kofra/api';
 import { actionFailed, describe, loadFailed } from '#lib/server/api.js';
 import type { Actions, PageServerLoad } from './$types';
 
-/** Whether the console shows nothing in the bucket. */
+// Only the demo deletes a bucket that once held files.
+const DEMO_HINT = 'Delete every file in the bucket first, then delete the bucket.';
+
+/** Whether the console shows nothing in the bucket; null when it could not tell. */
 const looksEmpty = (files: App.Locals['files'], bucket: string) =>
 	files.list(bucket, '').then(
-		(l) => l.folders.length + l.files.length === 0 && l.next === null,
-		() => false
+		(l) => (l.folders.length + l.files.length > 0 ? false : l.next === null ? true : null),
+		() => null
 	);
 
 export const load: PageServerLoad = async ({ locals, params }) => {
@@ -40,6 +43,20 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		};
 	} catch (err) {
 		if (err instanceof KofraError && err.code === 'bucket_not_empty') {
+			const shown = describe(err);
+			if (locals.workspace.features.sample)
+				return {
+					bucket,
+					plan: null,
+					blocked: { ...shown, hint: DEMO_HINT },
+					blockedTitle: 'This bucket still holds files',
+					uploads: 0,
+					recentUploads: 0,
+					unreachableUploads: 0,
+					uncountedUploads: false,
+					uploadsToken: null,
+					crumbs
+				};
 			// Unfinished uploads also keep a bucket.
 			const open = locals.files.openUploads
 				? await locals.files.openUploads(bucket.name).catch(() => null)
@@ -50,22 +67,26 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 				onlyUploads &&
 				open.stale > 0 &&
 				(await locals.files.access(bucket.name).catch(() => null)) === 'read_write';
-			const hidden = !locals.files.openUploads && (await looksEmpty(locals.files, bucket.name));
-			const shown = hidden
-				? {
-						...describe(err),
-						hint: 'A file with a name the console cannot show is still in it. Remove it with an S3 tool, for example aws s3 rm.'
-					}
-				: describe(err);
+			const empty = locals.files.openUploads
+				? (open?.empty ?? null)
+				: await looksEmpty(locals.files, bucket.name);
 			return {
 				bucket,
 				plan: null,
-				blocked: onlyUploads ? { ...shown, hint: undefined } : shown,
+				blocked:
+					empty && !onlyUploads
+						? {
+								...shown,
+								hint: `The console lists no files in it, but it cannot show every file name, and the count may be out of date. ${shown.hint}`
+							}
+						: shown,
 				blockedTitle: onlyUploads
 					? 'This bucket has unfinished uploads'
-					: hidden
-						? 'This bucket looks empty but is not'
-						: 'This bucket still holds files',
+					: empty === null
+						? 'This bucket cannot be deleted'
+						: empty
+							? 'This bucket looks empty in the console'
+							: 'This bucket still holds files',
 				uploads: canStop ? open.stale : 0,
 				recentUploads: onlyUploads ? open.recent : 0,
 				unreachableUploads: onlyUploads ? open.unreachable : 0,
@@ -100,18 +121,13 @@ export const actions: Actions = {
 		try {
 			await locals.api.buckets.delete({ bucket: params.bucket });
 		} catch (err) {
-			// Empty at the dry run but refused now: storage keeps every bucket that held a file or an
-			// upload once.
+			// The dry run passes for an emptied bucket too: only the deletion tells that storage keeps it.
 			if (err instanceof KofraError && err.code === 'bucket_not_empty') {
-				const { message, requestId } = describe(err);
-				const kept = !locals.files.openUploads && (await looksEmpty(locals.files, params.bucket));
+				const { message, hint, requestId } = describe(err);
 				return fail(409, {
-					problem: {
-						message: kept
-							? `The bucket "${params.bucket}" has held files or uploads before. Storage keeps such a bucket, even when it is empty.`
-							: message,
-						requestId
-					}
+					problem: locals.workspace.features.sample
+						? { message, hint: DEMO_HINT, requestId }
+						: { message: `The bucket "${params.bucket}" was not deleted.`, hint, requestId }
 				});
 			}
 			return actionFailed(err);
