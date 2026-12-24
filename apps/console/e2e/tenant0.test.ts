@@ -336,6 +336,61 @@ test('a long outage keeps the failed file and its Retry beside one that was uplo
 	expect(buffer.equals(await got.body())).toBe(true);
 });
 
+/** Both ways a page asks for its data again: as a page, and as the data alone. */
+const again = {
+	page: (url: URL) => url.pathname === '/buckets/scratch',
+	data: (url: URL) => url.pathname === '/buckets/scratch/__data.json'
+};
+const textFile = (name: string) => ({
+	name,
+	mimeType: 'text/plain',
+	buffer: Buffer.from(name)
+});
+
+for (const [name, held] of Object.entries(again))
+	test(`files added while the list still waits for its ${name} are uploaded at once`, async ({
+		page
+	}) => {
+		await page.goto('/buckets/scratch');
+		await ready(page);
+		const answered = Promise.withResolvers<void>();
+		await page.route(held, async (route) => {
+			await answered.promise;
+			await route.continue().catch(() => {});
+		});
+		const asked = page.waitForRequest((req) => held(new URL(req.url())));
+		const input = page.locator('input[type="file"]');
+		const list = page.getByRole('listitem');
+		const row = (file: string) => main(page).getByRole('rowheader', { name: file });
+		await input.setInputFiles(textFile('first.txt'));
+		await asked;
+		await input.setInputFiles([textFile('second.txt'), textFile('third.txt')]);
+		for (const file of ['first.txt', 'second.txt', 'third.txt'])
+			await expect(list.filter({ hasText: file })).toContainText('Uploaded');
+		await expect(row('second.txt')).toHaveCount(0);
+		answered.resolve();
+		for (const file of ['first.txt', 'second.txt', 'third.txt'])
+			await expect(row(file)).toBeVisible();
+	});
+
+test('a list that cannot be refreshed leaves the page and its uploads in place', async ({
+	page
+}) => {
+	await page.goto('/buckets/scratch');
+	await ready(page);
+	for (const url of Object.values(again)) await page.route(url, (route) => route.abort());
+	const input = page.locator('input[type="file"]');
+	const row = (file: string) => main(page).getByRole('rowheader', { name: file });
+	await input.setInputFiles(textFile('first.txt'));
+	await expect(page.getByText('could not be refreshed')).toBeVisible();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('scratch');
+	await expect(row('first.txt')).toHaveCount(0);
+	for (const url of Object.values(again)) await page.unroute(url);
+	await input.setInputFiles(textFile('second.txt'));
+	for (const file of ['first.txt', 'second.txt']) await expect(row(file)).toBeVisible();
+	await expect(page.getByText('could not be refreshed')).toHaveCount(0);
+});
+
 test('a bucket with files and an unfinished upload offers no stop form', async ({
 	page,
 	request

@@ -37,8 +37,12 @@
 	const queue: number[] = [];
 	let running = false;
 	let stopped = false;
+	let check = new AbortController();
+	/** The page could not be loaded again, so its file list misses the new files. */
+	let behind = $state(false);
 	function leave() {
 		stopped = true;
+		check.abort();
 		queue.length = 0;
 		for (const t of transfers.values()) t.discard();
 		transfers.clear();
@@ -69,13 +73,25 @@
 	async function work() {
 		if (running) return;
 		running = true;
-		while (queue.length) {
-			await send();
-			if (stopped) return;
-			// A refresh that fails puts an error page here, and the files to retry would go with it.
-			if (!retryable.length) await invalidateAll().catch(() => undefined);
-		}
+		check.abort();
+		while (queue.length) await send();
 		running = false;
+		if (!stopped && !retryable.length) await refresh();
+	}
+
+	/**
+	 * A refresh that fails puts an error page here, and the files to upload or to retry would go
+	 * with it. So a plain request asks first whether the page loads, and new files end the wait.
+	 */
+	async function refresh() {
+		const { signal } = (check = new AbortController());
+		const loads = await fetch(location.href, { signal, redirect: 'manual' }).then(
+			(res) => res.ok,
+			() => false
+		);
+		if (signal.aborted) return;
+		behind = !loads;
+		if (loads) await invalidateAll().catch(() => undefined);
 	}
 
 	async function send() {
@@ -208,6 +224,10 @@
 			<p class="muted">
 				The file list below does not show the new files while a file is left to retry. Reloading the
 				page shows them, but drops the files to retry.
+			</p>
+		{:else if !active && behind}
+			<p class="muted">
+				The file list below could not be refreshed. Reload the page to see the new files.
 			</p>
 		{/if}
 	{/if}

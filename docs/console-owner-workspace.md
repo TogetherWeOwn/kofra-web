@@ -16,7 +16,8 @@
     unfinished multipart upload by itself, so the page aborts it when an upload is refused or the
     page is left. Parts of an upload that lost its connection are kept for Retry. While a file is
     left to retry, the page does not refresh its data: a refresh that fails would replace the page,
-    and the files to retry with it.
+    and the files to retry with it. Before a refresh the page asks whether it still loads; files
+    added meanwhile are uploaded at once.
   - Leaving the page without a connection cannot abort an upload, so its parts stay in storage.
     `tenant0` can stop such an upload from the bucket's delete page once it is 13 hours old and the
     bucket holds no files. `live` can neither list nor stop one.
