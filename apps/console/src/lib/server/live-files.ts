@@ -268,7 +268,12 @@ export class LiveFiles extends StoredFiles {
 			// The answer to an earlier try can be lost: then the same bytes are there already.
 			if (!(err instanceof FileError && [404, 409].includes(err.status))) throw err;
 			const stored = await this.details(g.b, g.k).catch(() => null);
-			if (!stored || stored.etag !== g.from?.e || stored.size !== g.s) throw err;
+			const same =
+				stored?.etag === g.from?.e &&
+				stored?.size === g.s &&
+				stored.type === g.t &&
+				!stored.encoded;
+			if (!same) throw err;
 		}
 		return this.finishMove(g);
 	}
