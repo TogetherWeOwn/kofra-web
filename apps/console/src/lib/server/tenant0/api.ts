@@ -526,7 +526,7 @@ export class Tenant0Api {
 				body: {
 					dry_run: true,
 					operation: 'buckets.delete',
-					summary: `Deletes the bucket ${name}, unless it has ever held a file or an upload, finished or not. Storage keeps such a bucket, and this preview cannot tell if this is one.${losing}`,
+					summary: `Deletes the bucket ${name}, unless storage keeps it.${losing}`,
 					reversible: false,
 					effects: [{ resource: 'bucket', id: name, change: 'delete' }],
 					totals: { buckets: 1, objects: 0, stored_bytes: 0, keys: capped ? 0 : keys }
