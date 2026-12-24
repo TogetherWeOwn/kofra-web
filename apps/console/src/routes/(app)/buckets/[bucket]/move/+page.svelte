@@ -81,8 +81,8 @@
 			</label>
 		</div>
 		<p class="muted">
-			An original that changes during the move is kept. The bytes pass through the console, so this
-			counts as one download and one upload.
+			Do not write to the original during the move: a change made while it is being deleted can be
+			lost. The bytes pass through the console, so this counts as one download and one upload.
 		</p>
 		<CopyProgress {run} size={f.size} doing="Moving" failed="Not moved" />
 		<div class="actions">

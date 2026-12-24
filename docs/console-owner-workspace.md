@@ -29,7 +29,9 @@
     copy cannot carry. Its sealed token covers the file, its ETag, those headers and the new place;
     `startCopy` starts no move without it.
   - Storage has no conditional delete for these links. The console compares time and size right
-    before it deletes, which leaves a short window for a concurrent change.
+    before it deletes, and the ETag before it ends a move. A replacement stored between that check
+    and the delete is deleted too. The pages say so. Closing the gap needs a delete that storage
+    itself makes only for the version named.
 
 ## 2. Authentication (fail closed)
 
