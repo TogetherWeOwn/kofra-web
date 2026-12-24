@@ -90,8 +90,9 @@
 			</label>
 		</div>
 		<p class="muted">
-			An original that changes during the move is kept. The bytes pass through the console, so this
-			counts as one download and one upload.
+			If the content of the original changes during the move, the original is kept. If it is only
+			stored again with the same content, it can still be deleted, and its new headers are lost. The
+			bytes pass through the console, so this counts as one download and one upload.
 		</p>
 		<CopyProgress {run} size={f.size} doing="Moving" failed="Not moved" />
 		<div class="actions">

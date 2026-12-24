@@ -581,6 +581,21 @@ it('keeps the original of a move when it changed after the copy was stored', asy
 	expect(world.files.has('one/a.txt')).toBe(true);
 });
 
+it('protects changed content only: the same bytes with new headers are deleted, as the pages say', async () => {
+	const world = new World();
+	world.put('one/a.txt', 'same');
+	world.put('one/deleted.txt', 'same');
+	const files = world.as('owner');
+	const g = await movable(world, files);
+	const { items, token } = await files.confirmDelete('one', ['deleted.txt']);
+	const again = { headers: { 'cache-control': 'max-age=60' } };
+	world.put('one/a.txt', 'same', again);
+	world.put('one/deleted.txt', 'same', again);
+	expect(await files.finishMove(g)).toBe('moved');
+	expect(await files.deleteFiles('one', items, token)).toMatchObject({ deleted: ['deleted.txt'] });
+	expect([...world.files.keys()]).toEqual(['two/moved.txt']);
+});
+
 it('names what a copy would lose, and refuses one that would change the content', async () => {
 	const world = new World();
 	const files = world.as('owner');
