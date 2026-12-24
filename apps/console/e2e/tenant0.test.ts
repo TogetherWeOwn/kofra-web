@@ -254,6 +254,8 @@ test('a multipart upload whose part is refused is stopped on storage', async ({
 test('an upload that lost its connection goes on from the stored parts on Retry', async ({
 	page
 }) => {
+	// The automatic retries alone wait 12 seconds.
+	test.setTimeout(60_000);
 	await page.goto('/buckets/scratch');
 	await ready(page);
 	const stored: string[] = [];
