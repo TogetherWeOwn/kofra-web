@@ -90,3 +90,25 @@ it('says when there are more unfinished uploads than it counted', async () => {
 	const { body } = render(Page, { props: { data, form: null } as unknown as PageProps });
 	expect(body).toContain('This bucket has more unfinished uploads than are counted here.');
 });
+
+it.each([
+	['empty', { folders: [], files: [], next: null }, 'This bucket looks empty but is not'],
+	['in use', { folders: [], files: [{}], next: null }, 'This bucket still holds files']
+])('says why a bucket that lists as %s is kept', async (_, listing, title) => {
+	const result = await load({
+		params: { bucket: 'example' },
+		locals: {
+			workspace: { protectedBuckets: [] },
+			files: { list: async () => listing },
+			api: {
+				buckets: {
+					get: async () => ({ name: 'example' }),
+					delete: async () => {
+						throw refusal('bucket_not_empty', 409);
+					}
+				}
+			}
+		}
+	} as unknown as Parameters<typeof load>[0]);
+	expect(result).toMatchObject({ blockedTitle: title, plan: null });
+});

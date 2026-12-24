@@ -84,7 +84,7 @@
 							<td class="act">
 								{#if data.protectedBuckets.includes(b.name)}
 									<span class="muted">Protected</span>
-								{:else}
+								{:else if data.ws.features.deleteBuckets}
 									<a
 										class="link-danger"
 										href={bucketDeleteHref(b.name)}

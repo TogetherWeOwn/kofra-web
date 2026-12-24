@@ -43,14 +43,28 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 				onlyUploads &&
 				open.stale > 0 &&
 				(await locals.files.access(bucket.name).catch(() => null)) === 'read_write';
-			const shown = describe(err);
+			// Without a way to list unfinished uploads, a bucket can look empty and still be kept.
+			const looksEmpty =
+				!locals.files.openUploads &&
+				(await locals.files.list(bucket.name, '').then(
+					(l) => l.folders.length + l.files.length === 0 && l.next === null,
+					() => false
+				));
+			const shown = looksEmpty
+				? {
+						...describe(err),
+						hint: 'An unfinished upload, or a file with a name the console cannot show, is still in it. List and remove both with an S3 tool, for example aws s3api list-multipart-uploads.'
+					}
+				: describe(err);
 			return {
 				bucket,
 				plan: null,
 				blocked: onlyUploads ? { ...shown, hint: undefined } : shown,
 				blockedTitle: onlyUploads
 					? 'This bucket has unfinished uploads'
-					: 'This bucket still holds files',
+					: looksEmpty
+						? 'This bucket looks empty but is not'
+						: 'This bucket still holds files',
 				uploads: canStop ? open.stale : 0,
 				recentUploads: onlyUploads ? open.recent : 0,
 				unreachableUploads: onlyUploads ? open.unreachable : 0,
