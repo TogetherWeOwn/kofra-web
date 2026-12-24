@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Csrf from '#lib/components/account/Csrf.svelte';
 	import { bucketHref, stopUploadsAction } from '#lib/links.js';
@@ -11,6 +12,19 @@
 	let { data, form } = $props();
 	const name = $derived(data.bucket.name);
 	const back = $derived(bucketHref(name));
+
+	// Typing the name is the owner's express intent, so it cannot be pasted. The field stays
+	// locked, and so out of the form, until this script can refuse a paste.
+	let locked = $state(true);
+	let pasted = $state(false);
+	onMount(() => {
+		locked = false;
+	});
+	const mismatch = $derived(!pasted && !!form && 'mismatch' in form);
+	function refusePaste(event: InputEvent) {
+		pasted = /^insertFrom(Paste|Drop|Yank)/.test(event.inputType);
+		if (pasted) event.preventDefault();
+	}
 </script>
 
 <svelte:head>
@@ -90,15 +104,20 @@
 				id="confirm"
 				name="confirm"
 				required
+				disabled={locked}
+				onbeforeinput={refusePaste}
 				autocomplete="off"
 				autocapitalize="none"
 				spellcheck="false"
-				aria-describedby={form && 'mismatch' in form ? 'confirm-err' : undefined}
-				aria-invalid={form && 'mismatch' in form ? 'true' : undefined}
+				aria-describedby={mismatch || pasted ? 'confirm-err' : undefined}
+				aria-invalid={mismatch || pasted ? 'true' : undefined}
 			/>
-			{#if form && 'mismatch' in form}
-				<p class="err" id="confirm-err">
-					<Icon icon={CircleAlert} class="icon" />The name you typed does not match.
+			<noscript><p class="help">Enable JavaScript to delete a bucket.</p></noscript>
+			{#if mismatch || pasted}
+				<p class="err" id="confirm-err" role="alert">
+					<Icon icon={CircleAlert} class="icon" />{pasted
+						? 'Type the name by hand. It cannot be pasted here.'
+						: 'The name you typed does not match.'}
 				</p>
 			{/if}
 		</div>
