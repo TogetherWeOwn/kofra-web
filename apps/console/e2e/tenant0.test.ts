@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { randomBytes } from 'node:crypto';
 import { rcloneFirstUpload } from '../src/lib/snippets.js';
 import { FAKE as STORAGE } from './fake-storage.js';
 import { THEMES, VIEWPORTS } from './pages';
@@ -273,6 +274,66 @@ test('an upload that lost its connection goes on from the stored parts on Retry'
 	await page.getByRole('button', { name: 'Retry resumed.bin' }).click();
 	await expect(main(page).getByRole('rowheader', { name: 'resumed.bin' })).toBeVisible();
 	expect(stored).toEqual(['1', '2', '3']);
+});
+
+test('a long outage keeps the failed file and its Retry beside one that was uploaded', async ({
+	page,
+	context,
+	request
+}) => {
+	// The automatic retries alone wait 12 seconds.
+	test.setTimeout(60_000);
+	await page.goto('/buckets/scratch');
+	await ready(page);
+	const sent: string[] = [];
+	page.on('response', (res) => {
+		const url = new URL(res.url());
+		if (url.pathname.endsWith('/upload/part') && res.ok()) sent.push(url.searchParams.get('n')!);
+	});
+	// Part 2 waits until the whole connection is gone.
+	const offline = Promise.withResolvers<void>();
+	await page.route(secondPart, async (route) => {
+		await offline.promise;
+		await route.abort();
+	});
+	const reached = page.waitForRequest((req) => secondPart(new URL(req.url())));
+	const buffer = randomBytes(40 * 1024 * 1024);
+	await page.locator('input[type="file"]').setInputFiles([
+		{ name: 'before.txt', mimeType: 'text/plain', buffer: Buffer.from('before') },
+		{ name: 'outage.bin', mimeType: 'application/octet-stream', buffer }
+	]);
+	await reached;
+	await context.setOffline(true);
+	offline.resolve();
+	await expect(page.getByText('Failed: The connection dropped.')).toBeVisible({ timeout: 30_000 });
+	const row = (name: string) => main(page).getByRole('rowheader', { name });
+	const list = page.getByRole('listitem');
+	await expect(page.getByText('does not show the new files')).toBeVisible();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('scratch');
+	await expect(list.filter({ hasText: 'before.txt' })).toContainText('Uploaded, 6 B');
+	await expect(row('before.txt')).toHaveCount(0);
+
+	await context.setOffline(false);
+	await page.unroute(secondPart);
+	// With the connection back, the page's own data can still be unavailable.
+	const data = (url: URL) => url.pathname.endsWith('/__data.json');
+	await page.route(data, (route) => route.abort());
+	await page.locator('input[type="file"]').setInputFiles({
+		name: 'after.txt',
+		mimeType: 'text/plain',
+		buffer: Buffer.from('after')
+	});
+	await expect(list.filter({ hasText: 'after.txt' })).toContainText('Uploaded, 5 B');
+	await expect(page.getByRole('button', { name: 'Retry outage.bin' })).toBeVisible();
+	await page.unroute(data);
+
+	await page.getByRole('button', { name: 'Retry outage.bin' }).click();
+	for (const name of ['before.txt', 'outage.bin', 'after.txt'])
+		await expect(row(name)).toBeVisible();
+	await expect(page.getByText('does not show the new files')).toHaveCount(0);
+	expect(sent).toEqual(['1', '2', '3']);
+	const got = await request.get('/buckets/scratch/download?key=outage.bin');
+	expect(buffer.equals(await got.body())).toBe(true);
 });
 
 test('a bucket with files and an unfinished upload offers no stop form', async ({

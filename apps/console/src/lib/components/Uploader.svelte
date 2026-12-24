@@ -69,6 +69,16 @@
 	async function work() {
 		if (running) return;
 		running = true;
+		while (queue.length) {
+			await send();
+			if (stopped) return;
+			// A refresh that fails puts an error page here, and the files to retry would go with it.
+			if (!retryable.length) await invalidateAll().catch(() => undefined);
+		}
+		running = false;
+	}
+
+	async function send() {
 		let ok = 0;
 		let failed = 0;
 		announce = 'Uploading.';
@@ -91,16 +101,13 @@
 				it.sent = it.size;
 				ok++;
 			} catch (err) {
-				if (stopped) break;
+				if (stopped) return;
 				it.state = 'failed';
 				it.message = err instanceof Error ? err.message : 'The upload failed.';
 				failed++;
 			}
 		}
-		running = false;
-		if (stopped) return;
 		announce = `${ok} uploaded${failed ? `, ${failed} failed` : ''}.`;
-		await invalidateAll();
 	}
 
 	function picked(e: Event) {
@@ -196,6 +203,12 @@
 			>
 				Retry all {retryable.length} failed files
 			</button>
+		{/if}
+		{#if !active && retryable.length && items.some((i) => i.state === 'done')}
+			<p class="muted">
+				The file list below does not show the new files while a file is left to retry. Reloading the
+				page shows them, but drops the files to retry.
+			</p>
 		{/if}
 	{/if}
 	<noscript>
