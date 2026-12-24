@@ -5,6 +5,13 @@ import { KofraError, type Plan } from '@kofra/api';
 import { actionFailed, describe, loadFailed } from '#lib/server/api.js';
 import type { Actions, PageServerLoad } from './$types';
 
+/** Whether the console shows nothing in the bucket. */
+const looksEmpty = (files: App.Locals['files'], bucket: string) =>
+	files.list(bucket, '').then(
+		(l) => l.folders.length + l.files.length === 0 && l.next === null,
+		() => false
+	);
+
 export const load: PageServerLoad = async ({ locals, params }) => {
 	let bucket;
 	try {
@@ -43,17 +50,11 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 				onlyUploads &&
 				open.stale > 0 &&
 				(await locals.files.access(bucket.name).catch(() => null)) === 'read_write';
-			// Without a way to list unfinished uploads, a bucket can look empty and still be kept.
-			const looksEmpty =
-				!locals.files.openUploads &&
-				(await locals.files.list(bucket.name, '').then(
-					(l) => l.folders.length + l.files.length === 0 && l.next === null,
-					() => false
-				));
-			const shown = looksEmpty
+			const hidden = !locals.files.openUploads && (await looksEmpty(locals.files, bucket.name));
+			const shown = hidden
 				? {
 						...describe(err),
-						hint: 'An unfinished upload, or a file with a name the console cannot show, is still in it. List and remove both with an S3 tool, for example aws s3api list-multipart-uploads.'
+						hint: 'A file with a name the console cannot show is still in it. Remove it with an S3 tool, for example aws s3 rm.'
 					}
 				: describe(err);
 			return {
@@ -62,7 +63,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 				blocked: onlyUploads ? { ...shown, hint: undefined } : shown,
 				blockedTitle: onlyUploads
 					? 'This bucket has unfinished uploads'
-					: looksEmpty
+					: hidden
 						? 'This bucket looks empty but is not'
 						: 'This bucket still holds files',
 				uploads: canStop ? open.stale : 0,
@@ -99,10 +100,19 @@ export const actions: Actions = {
 		try {
 			await locals.api.buckets.delete({ bucket: params.bucket });
 		} catch (err) {
-			// Empty at the dry run but refused now: the bucket held files once and is kept.
+			// Empty at the dry run but refused now: storage keeps every bucket that held a file or an
+			// upload once.
 			if (err instanceof KofraError && err.code === 'bucket_not_empty') {
 				const { message, requestId } = describe(err);
-				return fail(409, { problem: { message, requestId } });
+				const kept = !locals.files.openUploads && (await looksEmpty(locals.files, params.bucket));
+				return fail(409, {
+					problem: {
+						message: kept
+							? `The bucket "${params.bucket}" has held files or uploads before. Storage keeps such a bucket, even when it is empty.`
+							: message,
+						requestId
+					}
+				});
 			}
 			return actionFailed(err);
 		}

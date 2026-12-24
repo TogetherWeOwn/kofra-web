@@ -112,3 +112,29 @@ it.each([
 	} as unknown as Parameters<typeof load>[0]);
 	expect(result).toMatchObject({ blockedTitle: title, plan: null });
 });
+
+it.each([
+	['empty', { folders: [], files: [], next: null }, 'has held files or uploads before'],
+	['in use', { folders: [], files: [{}], next: null }, 'This bucket cannot be deleted.']
+])('says why storage refused to delete a bucket that lists as %s', async (_, listing, message) => {
+	const form = new FormData();
+	form.set('confirm', 'example');
+	const answer = await actions.default!({
+		params: { bucket: 'example' },
+		request: new Request('https://console.example/', { method: 'POST', body: form }),
+		locals: {
+			files: { list: async () => listing },
+			api: {
+				buckets: {
+					delete: async () => {
+						throw refusal('bucket_not_empty', 409);
+					}
+				}
+			}
+		}
+	} as never);
+	expect(answer).toMatchObject({
+		status: 409,
+		data: { problem: { message: expect.stringContaining(message) } }
+	});
+});
