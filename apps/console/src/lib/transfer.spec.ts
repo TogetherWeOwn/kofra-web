@@ -83,12 +83,24 @@ it('does not repeat a refusal, and drops the stored parts', async () => {
 	expect(requests.map((r) => r.url)).toEqual([parts.abort_url]);
 });
 
-it('says the first try may have worked when the name is taken after a lost answer', async () => {
-	const errors = [dropped(), new TransferError('Exists.', 409)];
+it.each([
+	[409, 'Exists.'],
+	[404, 'There is no such file.']
+])('says the first try may have worked when the next one gets %i', async (status, message) => {
+	const errors = [dropped(), new TransferError(message, status)];
 	const { t } = make(whole, async () => {
 		throw errors.shift()!;
 	});
-	await expect(t.run(() => {})).rejects.toThrow('The first try may have stored it');
+	await expect(t.run(() => {})).rejects.toThrow(`${message} The first try may have finished`);
+});
+
+it('does not take an answer that was cut off for a result', async () => {
+	answers = [
+		() => new Response('{"moved":tr'),
+		() => Response.json({ message: 'Exists.' }, { status: 409 })
+	];
+	const { t } = make(parts, async () => ({ etag: 'e' }));
+	await expect(t.run(() => {})).rejects.toThrow('The first try may have finished');
 });
 
 it('drops the stored parts when the page is left', async () => {

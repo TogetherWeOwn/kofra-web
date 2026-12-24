@@ -381,6 +381,24 @@ it.each([
 	}
 });
 
+it.each([true, false])('repeats a small copy whose answer was lost (move: %s)', async (move) => {
+	const world = new World();
+	world.put('one/a.txt', 'same', { type: 'text/plain; charset=utf-8' });
+	const files = world.as('owner');
+	const { etag } = await files.details('one', 'a.txt');
+	const request = { key: 'a.txt', etag, toBucket: 'one', toKey: 'b.txt', move };
+	const t = await files.startCopy('one', request, ORIGIN);
+	const g = await files.uploadGrant('one', tokenOf((t as { url: string }).url), 'put');
+	expect(await files.copyWhole(g)).toBe(move);
+	expect(await files.copyWhole(g)).toBe(move);
+	expect(world.files.has('one/a.txt')).toBe(!move);
+	expect(world.files.get('one/b.txt')!.type).toBe('text/plain; charset=utf-8');
+	// Someone else's file at the destination is no result of this copy.
+	world.put('one/b.txt', 'else');
+	expect((await refusal(files.copyWhole(g))).status).toBe(move ? 404 : 409);
+	expect(world.files.has('one/a.txt')).toBe(!move);
+});
+
 it('does not mix versions when the source changes during a copy', async () => {
 	const world = new World();
 	world.put('one/a.txt', 'before');

@@ -21,6 +21,9 @@ import {
 import { StorageError, type StorageClient } from './storage/client.js';
 import { open, seal, type TokenKey } from './tokens.js';
 
+/** A media type, with parameters such as `; charset=utf-8`. */
+const MEDIA_TYPE =
+	/^[\w.+-]{1,64}\/[\w.+-]{1,128}(?: ?; ?[\w-]{1,64}=(?:[\w.+-]{1,128}|"[\w.+:/ -]{1,128}")){0,4}$/;
 export const PART_SIZE = MULTIPART_PART_BYTES;
 export const MAX_UPLOAD = MAX_MULTIPART_BYTES;
 const PUT_TTL_S = 15 * 60;
@@ -183,9 +186,7 @@ export abstract class StoredFiles implements FileStore {
 				`The console uploads files up to ${MAX_UPLOAD / GiB} GiB using ${PART_SIZE / MiB} MiB parts.`,
 				'Split larger files and upload the pieces separately.'
 			);
-		const contentType = /^[\w.+-]{1,64}\/[\w.+-]{1,128}$/.test(type)
-			? type
-			: 'application/octet-stream';
+		const contentType = MEDIA_TYPE.test(type) ? type : 'application/octet-stream';
 		await this.need(bucket, true);
 		const [existing] = await this.versions(bucket, [key]);
 		if (existing)

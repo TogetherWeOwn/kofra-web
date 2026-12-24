@@ -57,7 +57,11 @@ export async function post(url: string, csrf: string | undefined, body?: unknown
 	}).catch(() => {
 		throw new TransferError('The connection dropped.');
 	});
-	const answer = (await res.json().catch(() => ({}))) as Answer;
+	const answer = (await res.json().catch(() => {
+		// The server did its work, but what it did is not known.
+		if (res.ok) throw new TransferError('The connection dropped.');
+		return {};
+	})) as Answer;
 	return checked(res.status, answer, `The request failed (${res.status}).`);
 }
 
@@ -154,26 +158,27 @@ export class Transfer {
 			if (this.#stop.signal.aborted) throw stopped();
 			const answer =
 				target.method === 'PUT'
-					? await this.#whole(target, progress)
+					? await this.#store(() => this.#steps.send(target, null, progress, this.#stop.signal))
 					: await this.#inParts(target, progress);
 			this.#target = null;
 			return answer;
 		} catch (err) {
 			if (!(err instanceof TransferError && err.passing) || this.#target?.method === 'PUT')
 				this.#drop();
-			if (this.#unsure && err instanceof TransferError && err.status === 409)
+			if (this.#unsure && err instanceof TransferError && [404, 409].includes(err.status))
 				throw new TransferError(
-					'A file with this name is in the bucket now. The first try may have stored it: check the file list.',
-					409
+					`${err.message} The first try may have finished: check the file list.`,
+					err.status
 				);
 			throw err;
 		}
 	}
 
-	#whole(target: Target, progress: (sent: number) => void) {
+	/** The request that puts the file in the bucket. */
+	#store(step: () => Promise<Answer>) {
 		return this.#again(async () => {
 			try {
-				return await this.#steps.send(target, null, progress, this.#stop.signal);
+				return await step();
 			} catch (err) {
 				if (err instanceof TransferError && err.passing) this.#unsure = true;
 				throw err;
@@ -191,7 +196,7 @@ export class Transfer {
 			if (this.#stop.signal.aborted) throw stopped();
 			this.#parts.push({ part: n, etag: String(r.etag ?? '') });
 		}
-		return this.#again(() =>
+		return this.#store(() =>
 			post(target.complete_url, this.#csrf, { token: target.token, parts: this.#parts })
 		);
 	}

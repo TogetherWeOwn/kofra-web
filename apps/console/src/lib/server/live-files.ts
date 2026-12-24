@@ -220,6 +220,19 @@ export class LiveFiles extends StoredFiles {
 		return part === null ? this.putObject(g, body, length) : this.putPart(g, part, body, length);
 	}
 
+	/** Copies a file that fits in one request, and finishes a move. Safe to send again. */
+	async copyWhole(g: UploadGrant): Promise<boolean> {
+		try {
+			await this.copyPart(g, null);
+		} catch (err) {
+			// The answer to an earlier try can be lost: then the same bytes are there already.
+			if (!(err instanceof FileError && [404, 409].includes(err.status))) throw err;
+			const stored = await this.details(g.b, g.k).catch(() => null);
+			if (!stored || stored.etag !== g.from?.e || stored.size !== g.s) throw err;
+		}
+		return this.finishMove(g);
+	}
+
 	/**
 	 * After the copy is stored: a move deletes the file it came from, unless that has changed
 	 * since. Returns whether the original is gone.
