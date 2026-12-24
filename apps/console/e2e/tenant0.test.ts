@@ -384,7 +384,7 @@ test('delete files only through the confirmation that lists them', async ({ page
 		maxRedirects: 0
 	});
 	expect(await tampered.text()).toContain('not valid');
-	await page.getByLabel('I understand that these 1 file are deleted for good.').check();
+	await page.getByLabel('I understand that this file is deleted for good.').check();
 	await page.getByRole('button', { name: 'Delete 1 file' }).click();
 	await expect(page).toHaveURL(/\/buckets\/files\?.*deleted=1/);
 	await expect(page.getByText('1 file deleted.')).toBeVisible();
@@ -621,7 +621,7 @@ for (const [when, kind] of [
 		await ready(page);
 		await page.getByRole('checkbox', { name: 'Select new.txt' }).check();
 		await page.getByRole('button', { name: 'Delete selected' }).click();
-		await page.getByLabel('I understand that these 1 file are deleted for good.').check();
+		await page.getByLabel('I understand that this file is deleted for good.').check();
 		await page.getByRole('button', { name: 'Delete 1 file' }).click();
 		await expect(page.getByText('1 file deleted.')).toBeVisible();
 		await expect(m.getByRole('rowheader', { name: 'new.txt' })).toHaveCount(0);

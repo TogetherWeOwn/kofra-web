@@ -86,7 +86,9 @@
 				aria-describedby={form && 'unconfirmed' in form ? 'confirm-err' : undefined}
 				aria-invalid={form && 'unconfirmed' in form ? 'true' : undefined}
 			/>
-			<label for="confirm">I understand that these {files} are deleted for good.</label>
+			<label for="confirm"
+				>I understand that {n === 1 ? 'this file is' : `these ${files} are`} deleted for good.</label
+			>
 		</div>
 		{#if form && 'unconfirmed' in form}
 			<p class="err" id="confirm-err">
