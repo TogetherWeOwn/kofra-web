@@ -74,6 +74,12 @@
 	<section class="card pad" aria-labelledby="plan-h">
 		<h2 id="plan-h">What happens</h2>
 		<PlanSummary plan={data.plan} />
+		{#if data.mayBeKept}
+			<p>
+				Storage refuses this if the bucket has ever held a file or an upload, even if it is empty
+				now. The bucket and its access keys then stay as they are.
+			</p>
+		{/if}
 	</section>
 	<form class="card pad form" method="POST">
 		<Csrf />

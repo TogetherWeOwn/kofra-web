@@ -32,6 +32,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		return {
 			bucket,
 			plan,
+			// The dry run passes for an emptied bucket too, whatever its summary says.
+			mayBeKept: !locals.workspace.features.sample,
 			blocked: null,
 			blockedTitle: null,
 			uploads: 0,
@@ -48,6 +50,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 				return {
 					bucket,
 					plan: null,
+					mayBeKept: false,
 					blocked: { ...shown, hint: DEMO_HINT },
 					blockedTitle: 'This bucket still holds files',
 					uploads: 0,
@@ -73,6 +76,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			return {
 				bucket,
 				plan: null,
+				mayBeKept: false,
 				blocked:
 					empty && !onlyUploads
 						? {
@@ -99,6 +103,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			return {
 				bucket,
 				plan: null,
+				mayBeKept: false,
 				blocked: describe(err),
 				blockedTitle: locals.workspace.protectedBuckets.includes(bucket.name)
 					? 'This bucket is protected'

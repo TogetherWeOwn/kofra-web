@@ -176,6 +176,7 @@ it.each([
 	['has no unfinished uploads', openUploads({})]
 ])('says why storage kept a bucket that %s after its preview passed', async (_, files) => {
 	const { show, locals } = await open(LIVE, files, () => plan);
+	expect(show(null)).toContain('Storage refuses this if the bucket has ever held a file');
 	const answer = await actions.default!({
 		params: { bucket: 'example' },
 		request: confirmed(),
@@ -199,6 +200,9 @@ it('says in the demo that a bucket can be deleted once its files are', async () 
 		blocked: { hint: advice }
 	});
 	expect(show(null)).not.toContain(KEPT);
+	const empty = await open(DEMO, listing({}), () => plan);
+	expect(empty.show(null)).toContain('Delete bucket</button>');
+	expect(empty.show(null)).not.toContain('Storage refuses');
 	const answer = await actions.default!({
 		params: { bucket: 'example' },
 		request: confirmed(),
