@@ -156,7 +156,11 @@ export class LiveFiles extends StoredFiles {
 			type: h.get('content-type') ?? '',
 			modified: isoOrEmpty(h.get('last-modified') ?? ''),
 			etag: h.get('etag') ?? '',
-			unkept: [...h.keys()].filter((name) => UNKEPT.test(name)).sort(),
+			unkept: [...h]
+				// Storage answers every file with no-transform; alone it was not stored with the file.
+				.filter(([name, value]) => UNKEPT.test(name) && value !== 'no-transform')
+				.map(([name]) => name)
+				.sort(),
 			encoded: !['', 'identity'].includes(h.get('content-encoding') ?? '')
 		};
 	}

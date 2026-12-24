@@ -409,12 +409,18 @@ it('names what a copy would lose, and refuses one that would change the content'
 	const world = new World();
 	const files = world.as('owner');
 	world.put('one/a.txt', 'a', {
-		headers: { 'x-amz-meta-owner': 'x', 'cache-control': 'max-age=60', server: 'storage' }
+		headers: {
+			'x-amz-meta-owner': 'x',
+			'cache-control': 'max-age=60, no-transform',
+			server: 'storage'
+		}
 	});
 	expect((await files.details('one', 'a.txt')).unkept).toEqual([
 		'cache-control',
 		'x-amz-meta-owner'
 	]);
+	world.put('one/plain.txt', 'p', { headers: { 'cache-control': 'no-transform' } });
+	expect((await files.details('one', 'plain.txt')).unkept).toEqual([]);
 	world.put('one/z.txt', 'z', { headers: { 'content-encoding': 'br' } });
 	const err = await refusal(copy(files, ['one', 'z.txt'], ['one', 'y.txt'], true));
 	expect(err.status).toBe(422);
