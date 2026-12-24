@@ -218,7 +218,7 @@ describe('tenant0 transport: the contract over the storage service', () => {
 		const err = await api.buckets.delete({ bucket: 'full' }).catch((e: unknown) => e);
 		expect(err).toBeInstanceOf(KofraError);
 		expect((err as KofraError).code).toBe('bucket_not_empty');
-		expect((err as KofraError).problem.detail).toContain('has held files before');
+		expect((err as KofraError).problem.detail).toContain('has held files or uploads before');
 		expect(await code(api.buckets.delete({ bucket: 'nntune-x' }))).toBe('bucket_not_found');
 		expect(problems).toEqual([]);
 	});
