@@ -32,14 +32,21 @@ nightlies. Manual runs still work.
 
 ## One-time setup
 
-1. Create a GitHub App with contents write on this repository. Store `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY` as secrets.
+1. Keep **Allow GitHub Actions to create and approve pull requests** on under Settings > Actions > General. `finalize` opens the version pull request with the workflow's own token, so it needs no app or key.
 2. Create an environment named `production` whose only protection is a deployment branch policy for `main`. It holds the production Cloudflare credentials and site settings ([04_site_release.md](./04_site_release.md)).
 3. Create an environment named `staging` with no protection rules; PR previews use its Cloudflare credentials.
 4. Optional: add `DISCORD_RELEASE_WEBHOOK_URL` for announcements.
+
+## Merging the version pull request
+
+After a stable release, open the pull request that `finalize` prints.
+
+1. Select **Approve workflows to run**. GitHub holds CI because a workflow opened the pull request, and drops the held runs after 30 days.
+2. Review and merge it like any other change. If `main` already records a later version, close it instead.
 
 ## Recovering
 
 - A failed deploy never leaves the site on the failed version; re-run `Deploy production` once the cause is fixed, or merge the fix.
 - A failed publisher is never cancelled by a newer run. Fix the cause and re-run the failed jobs.
 - A release stuck as a draft holds no tag. Delete it and start again.
-- If the finalize push fails five times, make the version bump by hand with `node .github/scripts/set-release-version.cjs X.Y.Z`.
+- If `finalize` fails, re-run the failed jobs. It picks up the branch and pull request it already made. If it reports that the branch holds other changes, delete or rename that branch first.
