@@ -25,6 +25,9 @@
   - Storage has no server-side copy for these links. A copy, move or rename streams through the
     console and counts as one download and one upload. A move deletes the original only after the
     copy is stored and the original's ETag is unchanged.
+  - A move has a confirmation page (`/buckets/[bucket]/move`). It names the stored headers that a
+    copy cannot carry. Its sealed token covers the file, its ETag, those headers and the new place;
+    `startCopy` starts no move without it.
   - Storage has no conditional delete for these links. The console compares time and size right
     before it deletes, which leaves a short window for a concurrent change.
 

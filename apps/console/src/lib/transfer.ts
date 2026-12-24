@@ -249,7 +249,8 @@ export interface Copy {
 	etag: string;
 	toBucket: string;
 	toKey: string;
-	move: boolean;
+	/** What the confirmation page of a move gave, and whether its box is ticked; null for a copy. */
+	move: { token: string; confirm: boolean } | null;
 }
 
 /** The server moves the bytes, so progress goes up a part at a time. */
@@ -262,7 +263,7 @@ export function copy(c: Copy, csrf: string | undefined) {
 					etag: c.etag,
 					to_bucket: c.toBucket,
 					to_key: c.toKey,
-					move: c.move
+					...(c.move && { move: true, token: c.move.token, confirm: c.move.confirm ? 'yes' : '' })
 				}),
 			send: (target, n) => post(copyUrl(target, n), csrf)
 		},

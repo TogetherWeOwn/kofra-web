@@ -228,6 +228,23 @@ async function upload(files: LiveFiles, bucket: string, key: string, bytes: Uint
 	}
 	return files.complete(g, parts);
 }
+/** A copy as its page asks for it; a move is confirmed first. */
+async function request(
+	files: LiveFiles,
+	[bucket, key]: [string, string],
+	[toBucket, toKey]: [string, string],
+	move: boolean
+) {
+	const at = { key, toBucket, toKey };
+	if (!move)
+		return {
+			...at,
+			etag: (await files.details(bucket, key)).etag,
+			moveToken: null as string | null
+		};
+	const { file, token } = await files.confirmMove(bucket, at);
+	return { ...at, etag: file.etag, moveToken: token as string | null };
+}
 async function copy(
 	files: LiveFiles,
 	from: [bucket: string, key: string],
@@ -235,12 +252,7 @@ async function copy(
 	move: boolean,
 	between?: () => void
 ) {
-	const { etag } = await files.details(...from);
-	const t = await files.startCopy(
-		from[0],
-		{ key: from[1], etag, toBucket: to[0], toKey: to[1], move },
-		ORIGIN
-	);
+	const t = await files.startCopy(from[0], await request(files, from, to, move), ORIGIN);
 	between?.();
 	if (t.method === 'PUT') {
 		const g = await files.uploadGrant(to[0], tokenOf(t.url), 'put');
@@ -303,10 +315,11 @@ it.each(['viewer', 'billing'] as const)(
 		world.put('one/a.txt', 'kept');
 		const files = world.as(role);
 		expect(await files.access()).toBe('read');
-		const change = { key: 'a.txt', etag: '"x"', toBucket: 'one', toKey: 'b.txt', move: true };
+		const change = { key: 'a.txt', etag: '"x"', toBucket: 'one', toKey: 'b.txt', moveToken: 't' };
 		for (const step of [
 			() => files.startUpload('one', 'b.txt', 1, '', ORIGIN),
 			() => files.startCopy('one', change, ORIGIN),
+			() => files.confirmMove('one', change),
 			() => files.confirmDelete('one', ['a.txt'])
 		])
 			expect((await refusal(step())).status).toBe(403);
@@ -385,9 +398,8 @@ it.each([true, false])('repeats a small copy whose answer was lost (move: %s)', 
 	const world = new World();
 	world.put('one/a.txt', 'same', { type: 'text/plain; charset=utf-8' });
 	const files = world.as('owner');
-	const { etag } = await files.details('one', 'a.txt');
-	const request = { key: 'a.txt', etag, toBucket: 'one', toKey: 'b.txt', move };
-	const t = await files.startCopy('one', request, ORIGIN);
+	const asked = await request(files, ['one', 'a.txt'], ['one', 'b.txt'], move);
+	const t = await files.startCopy('one', asked, ORIGIN);
 	const g = await files.uploadGrant('one', tokenOf((t as { url: string }).url), 'put');
 	expect(await files.copyWhole(g)).toBe(move);
 	expect(await files.copyWhole(g)).toBe(move);
@@ -397,6 +409,48 @@ it.each([true, false])('repeats a small copy whose answer was lost (move: %s)', 
 	world.put('one/b.txt', 'else');
 	expect((await refusal(files.copyWhole(g))).status).toBe(move ? 404 : 409);
 	expect(world.files.has('one/a.txt')).toBe(!move);
+});
+
+it('moves only what its confirmation page showed', async () => {
+	const world = new World();
+	const headers = { 'x-amz-meta-owner': 'x' };
+	world.put('one/a.txt', 'a', { headers });
+	world.put('one/other.txt', 'a', { headers });
+	const files = world.as('owner');
+	const asked = await request(files, ['one', 'a.txt'], ['two', 'b.txt'], true);
+	const start = (bucket: string, change: object, as = files) =>
+		refusal(as.startCopy(bucket, { ...asked, ...change }, ORIGIN));
+	const del = await files.confirmDelete('one', ['a.txt']);
+	for (const change of [
+		{ moveToken: '' },
+		{ moveToken: del.token },
+		{ toKey: 'c.txt' },
+		{ toBucket: 'three' },
+		{ key: 'other.txt' }
+	])
+		expect((await start('one', change)).status).toBe(403);
+	expect((await start('one', {}, world.as('owner', 'ws_b'))).status).toBe(403);
+	expect((await start('one', {}, world.as('viewer'))).status).toBe(403);
+	// The same bytes, stored again with a header the page did not name.
+	world.put('one/a.txt', 'a', { headers: { ...headers, 'cache-control': 'max-age=60' } });
+	expect((await start('one', {})).status).toBe(403);
+	expect(world.storageCalls.filter((op) => op !== 'get')).toEqual([]);
+	expect([...world.files.keys()]).toEqual(['one/a.txt', 'one/other.txt']);
+});
+
+it.each([
+	['a taken name', 'two', 'taken.txt', 409],
+	['the same place', 'one', 'a.txt', 400],
+	['a name that is not allowed', 'two', '../b', 400],
+	['no bucket name', 'Two', 'b.txt', 404]
+])('confirms no move to %s', async (_, toBucket, toKey, status) => {
+	const world = new World();
+	world.put('one/a.txt', 'a');
+	world.put('two/taken.txt', 'b');
+	const err = await refusal(
+		world.as('owner').confirmMove('one', { key: 'a.txt', toBucket, toKey })
+	);
+	expect(err.status).toBe(status);
 });
 
 it('does not mix versions when the source changes during a copy', async () => {
@@ -413,9 +467,8 @@ it('keeps the original of a move when it changed after the copy was stored', asy
 	const world = new World();
 	world.put('one/a.txt', 'before');
 	const files = world.as('owner');
-	const { etag } = await files.details('one', 'a.txt');
-	const request = { key: 'a.txt', etag, toBucket: 'one', toKey: 'b.txt', move: true };
-	const t = await files.startCopy('one', request, ORIGIN);
+	const asked = await request(files, ['one', 'a.txt'], ['one', 'b.txt'], true);
+	const t = await files.startCopy('one', asked, ORIGIN);
 	const g = await files.uploadGrant('one', tokenOf((t as { url: string }).url), 'put');
 	await files.copyPart(g, null);
 	world.put('one/a.txt', 'after!');

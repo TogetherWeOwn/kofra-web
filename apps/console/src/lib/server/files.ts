@@ -94,7 +94,13 @@ export interface CopyRequest {
 	etag: string;
 	toBucket: string;
 	toKey: string;
-	move: boolean;
+	/** A move carries the token of its confirmation page; null for a copy. */
+	moveToken: string | null;
+}
+
+export interface MoveConfirmation {
+	file: FileDetails;
+	token: string;
 }
 
 export interface FileStore {
@@ -123,6 +129,11 @@ export interface FileStore {
 		copy: CopyRequest,
 		origin: string
 	): Promise<PutTarget | MultipartTarget>;
+	/** What a move would do, and the token `startCopy` asks for before it starts one. */
+	confirmMove?(
+		bucket: string,
+		move: Pick<CopyRequest, 'key' | 'toBucket' | 'toKey'>
+	): Promise<MoveConfirmation>;
 	/** Unfinished multipart uploads (they keep a bucket from being deleted), and stopping them. */
 	openUploads?(bucket: string): Promise<OpenUploads>;
 	stopOpenUploads?(

@@ -5,9 +5,9 @@ import { fileURLToPath } from 'node:url';
 
 const APP = fileURLToPath(new URL('..', import.meta.url));
 
-// 2026-12-24: total 128 -> 132 KB for file details, copy and move, and uploads that resume
-// (4.9 KB together); the largest route is 63.1 KB.
-export const BUDGET = { routeJs: 80 * 1024, totalJs: 132 * 1024, routeCss: 12 * 1024 };
+// 2026-12-24: total 128 -> 136 KB for file details, copy, the confirmation page of a move, and
+// uploads that resume (7.8 KB together); the largest route is 63.1 KB.
+export const BUDGET = { routeJs: 80 * 1024, totalJs: 136 * 1024, routeCss: 12 * 1024 };
 
 const dir = process.argv[2]
 	? path.resolve(process.argv[2])

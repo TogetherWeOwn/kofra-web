@@ -30,6 +30,9 @@ export const fileDeleteHref = (bucket: string, key: string, cursor: string | nul
 		`/(app)/buckets/[bucket]/delete-files?prefix=${q(folderOf(key))}&key=${q(key)}${cursor === null ? '' : `&cursor=${q(cursor)}`}`,
 		{ bucket }
 	);
+/** The confirmation page of a move; the form adds the file and where it goes. */
+export const fileMoveAction = (bucket: string) =>
+	resolve('/(app)/buckets/[bucket]/move', { bucket });
 export const bucketsPageHref = (cursor: string) => resolve(`/(app)/buckets?cursor=${q(cursor)}`);
 export const keyRevokeHref = (id: string) => resolve('/(app)/keys/[id]/revoke', { id });
 export const bucketKeyHref = (bucket: string) => resolve(`/(app)/keys/new?bucket=${q(bucket)}`);

@@ -9,11 +9,14 @@ import {
 	type DeleteItem,
 	type DeleteResult,
 	type FileDetails,
-	type ListPage
+	type ListPage,
+	type MoveConfirmation
 } from './files.js';
 import { failure } from './storage/client.js';
 import { createPresignedStore, type PresignedStore } from './storage/presigned.js';
 import {
+	BUCKET_NAME,
+	CONFIRM_TTL_S,
 	isoOrEmpty,
 	PART_SIZE,
 	partCount,
@@ -23,9 +26,9 @@ import {
 	type FileVersion,
 	type UploadGrant
 } from './stored-files.js';
-import type { TokenKey } from './tokens.js';
+import { open, seal, type TokenKey } from './tokens.js';
+import { WRITERS } from './workspace.js';
 
-const WRITERS: WorkspaceSummary['role'][] = ['owner', 'admin', 'member'];
 /** Headers stored with a file that the API's upload links cannot carry over to a copy. */
 const UNKEPT = /^(x-amz-meta-.+|cache-control|content-disposition|content-language|expires)$/;
 
@@ -35,6 +38,11 @@ const changed = () =>
 		'The file changed after this page was opened.',
 		'Reload the page and start again.'
 	);
+
+type Destination = Pick<CopyRequest, 'key' | 'toBucket' | 'toKey'>;
+/** What a confirmed move stands for: a file at one version, where it goes and what it loses. */
+const moveSummary = (bucket: string, { toBucket, toKey }: Destination, file: FileDetails) =>
+	JSON.stringify([bucket, file.key, file.etag, file.unkept, toBucket, toKey]);
 
 /** The files of a workspace at kofra.io, read and changed through links the API signs. */
 export class LiveFiles extends StoredFiles {
@@ -174,23 +182,55 @@ export class LiveFiles extends StoredFiles {
 		return this.#get(bucket, key, pass);
 	}
 
-	async startCopy(bucket: string, copy: CopyRequest, origin: string) {
+	/** The file a copy or move starts from, when it can go there. */
+	async #source(bucket: string, { key, toBucket, toKey }: Destination): Promise<FileDetails> {
 		await this.need(bucket, true);
-		if (copy.toBucket === bucket && copy.toKey === copy.key)
+		if (!BUCKET_NAME.test(toBucket)) throw new FileError(404, `There is no bucket "${toBucket}".`);
+		if (!validKey(toKey)) throw new FileError(400, 'That file name or path is not allowed.');
+		if (toBucket === bucket && toKey === key)
 			throw new FileError(400, 'That is where the file already is.', 'Change its name or bucket.');
-		const source = await this.details(bucket, copy.key);
-		if (!source.etag || source.etag !== copy.etag) throw changed();
+		const source = await this.details(bucket, key);
 		if (source.encoded)
 			throw new FileError(
 				422,
 				'This file is stored compressed (Content-Encoding), which a copy made here would lose.',
 				'Copy it with an S3 tool.'
 			);
+		return source;
+	}
+
+	async confirmMove(bucket: string, move: Destination): Promise<MoveConfirmation> {
+		const file = await this.#source(bucket, move);
+		const [existing] = await this.versions(move.toBucket, [move.toKey]);
+		if (existing)
+			throw new FileError(
+				409,
+				`"${move.toKey}" already exists.`,
+				'Choose another name, or delete that file first.'
+			);
+		const token = await seal(await this.key, 'move', this.nowS() + CONFIRM_TTL_S, {
+			h: moveSummary(bucket, move, file)
+		});
+		return { file, token };
+	}
+
+	async startCopy(bucket: string, copy: CopyRequest, origin: string) {
+		const source = await this.#source(bucket, copy);
+		if (!source.etag || source.etag !== copy.etag) throw changed();
+		if (copy.moveToken !== null) {
+			const signed = await open(await this.key, 'move', copy.moveToken, this.nowS());
+			if (!signed || signed.h !== moveSummary(bucket, copy, source))
+				throw new FileError(
+					403,
+					'This confirmation is not valid or has expired.',
+					'Go back to the file and choose Move again.'
+				);
+		}
 		return this.startUpload(copy.toBucket, copy.toKey, source.size, source.type, origin, {
 			b: bucket,
 			k: copy.key,
 			e: source.etag,
-			move: copy.move
+			move: copy.moveToken !== null
 		});
 	}
 

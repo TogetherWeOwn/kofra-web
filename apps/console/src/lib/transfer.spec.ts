@@ -117,11 +117,20 @@ it('asks the server to move the bytes of a copy, with the exact key', async () =
 		() => Response.json({ method: 'PUT', url: `${whole.url}?t=tok` }),
 		() => Response.json({ moved: true })
 	];
-	const c = { bucket: 'b', key: 'a b/é&.txt', etag: '"e"', toBucket: 'c', toKey: 'x', move: true };
-	expect(await copy(c, 'csrf').run(() => {})).toEqual({ moved: true });
+	const c = { bucket: 'b', key: 'a b/é&.txt', etag: '"e"', toBucket: 'c', toKey: 'x' };
+	const move = { token: 'tok', confirm: true };
+	expect(await copy({ ...c, move }, 'csrf').run(() => {})).toEqual({ moved: true });
 	expect(requests[0]).toMatchObject({
 		url: '/buckets/b/copy',
-		body: { key: c.key, etag: c.etag, to_bucket: 'c', to_key: 'x', move: true }
+		body: {
+			key: c.key,
+			etag: c.etag,
+			to_bucket: 'c',
+			to_key: 'x',
+			move: true,
+			token: 'tok',
+			confirm: 'yes'
+		}
 	});
 	expect(requests[1]!.url).toBe('https://console.example.test/buckets/b/upload/copy?t=tok');
 });
