@@ -18,7 +18,7 @@ import {
 	type MultipartTarget,
 	type PutTarget
 } from './files.js';
-import { StorageError, type StorageClient } from './storage/client.js';
+import { noVersions, StorageError, type Deletion, type StorageClient } from './storage/client.js';
 import { open, seal, type TokenKey } from './tokens.js';
 
 /** A media type, with parameters such as `; charset=utf-8`. */
@@ -30,6 +30,8 @@ const PUT_TTL_S = 15 * 60;
 export const MULTIPART_TTL_S = 12 * 3600;
 export const CONFIRM_TTL_S = 30 * 60;
 const PAGE = 200;
+/** Not the name used before versions had an id: those confirmations are no longer good. */
+const DELETE = 'delete-version';
 
 export const BUCKET_NAME = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
 const isoSeconds = (s: number) => new Date(s * 1000).toISOString().replace('.000Z', 'Z');
@@ -54,15 +56,27 @@ export interface CopySource {
 	b: string;
 	k: string;
 	e: string;
-	/** A move: the source is deleted once the copy is stored. */
-	move: boolean;
+	/** A move: the version of the source that is deleted once the copy is stored. */
+	erase?: string;
 }
 
-export type FileVersion = Omit<DeleteItem, 'key'>;
+export interface FileVersion {
+	size: number;
+	modified: string;
+	generation: string | null;
+}
+/** What an upload link is for. A copy takes its bytes from its source, never from the caller. */
+type Purpose = 'put' | 'multipart' | 'copy';
 
 export type ObjectStore = Pick<
 	StorageClient,
-	'list' | 'putNew' | 'createUpload' | 'uploadPart' | 'completeUpload' | 'abortUpload'
+	| 'list'
+	| 'putNew'
+	| 'createUpload'
+	| 'uploadPart'
+	| 'completeUpload'
+	| 'abortUpload'
+	| 'deleteVersions'
 >;
 
 export function partCount(size: number): number {
@@ -110,8 +124,6 @@ export abstract class StoredFiles implements FileStore {
 		keys: string[],
 		at?: ListPage
 	): Promise<(FileVersion | null)[]>;
-	/** Deletes the files that are still at the version given, and skips the others. */
-	protected abstract remove(bucket: string, items: DeleteItem[]): Promise<DeleteResult>;
 
 	readonly maxDelete: number = MAX_DELETE;
 
@@ -198,9 +210,11 @@ export abstract class StoredFiles implements FileStore {
 			);
 		const key_ = await this.key;
 		const base = `${origin}/buckets/${bucket}/upload`;
-		if (size < PART_SIZE) {
+		// A move always has an upload id: storage deletes the source only while the file that very
+		// upload stored is in place.
+		if (size < PART_SIZE && !from?.erase) {
 			const exp = this.nowS() + PUT_TTL_S;
-			const token = await seal(key_, 'put', exp, {
+			const token = await seal(key_, from ? 'copy' : 'put', exp, {
 				b: bucket,
 				k: key,
 				s: size,
@@ -220,7 +234,7 @@ export abstract class StoredFiles implements FileStore {
 			storageFailure(err);
 		}
 		const exp = this.nowS() + MULTIPART_TTL_S;
-		const token = await seal(key_, 'multipart', exp, {
+		const token = await seal(key_, from ? 'copy' : 'multipart', exp, {
 			b: bucket,
 			k: key,
 			s: size,
@@ -244,10 +258,12 @@ export abstract class StoredFiles implements FileStore {
 	async uploadGrant(
 		bucket: string,
 		token: string | null,
-		purpose: 'put' | 'multipart',
+		purpose: Purpose | Purpose[],
 		{ expired = false }: { expired?: boolean } = {}
 	): Promise<UploadGrant> {
-		const g = await open<UploadGrant>(await this.key, purpose, token, expired ? 0 : this.nowS());
+		let g: UploadGrant | null = null;
+		for (const p of [purpose].flat())
+			g ??= await open<UploadGrant>(await this.key, p, token, expired ? 0 : this.nowS());
 		if (
 			!g ||
 			g.b !== bucket ||
@@ -260,8 +276,6 @@ export abstract class StoredFiles implements FileStore {
 				'This upload link is not valid or has expired.',
 				'Start the upload again.'
 			);
-		if (purpose === 'multipart' && typeof g.u !== 'string')
-			throw new FileError(403, 'This upload link is not valid.');
 		return g;
 	}
 
@@ -282,12 +296,12 @@ export abstract class StoredFiles implements FileStore {
 		body: ReadableStream<Uint8Array> | null,
 		length: number
 	) {
-		if (!Number.isInteger(part) || part < 1 || part > partCount(g.s))
+		if (!g.u || !Number.isInteger(part) || part < 1 || part > partCount(g.s))
 			throw new FileError(400, 'There is no such part.');
 		if (!body || length !== partLength(g.s, part))
 			throw new FileError(400, 'The part size does not match the upload.');
 		try {
-			return await this.store.uploadPart(g.b, g.k, g.u!, part, body, length);
+			return await this.store.uploadPart(g.b, g.k, g.u, part, body, length);
 		} catch (err) {
 			storageFailure(err);
 		}
@@ -296,20 +310,22 @@ export abstract class StoredFiles implements FileStore {
 	async complete(g: UploadGrant, parts: { part: number; etag: string }[]) {
 		const n = partCount(g.s);
 		if (
+			!g.u ||
 			parts.length !== n ||
 			parts.some((p, i) => p.part !== i + 1 || typeof p.etag !== 'string' || p.etag.length > 200)
 		)
 			throw new FileError(400, 'The list of parts is not complete.');
 		try {
-			return await this.store.completeUpload(g.b, g.k, g.u!, parts);
+			return await this.store.completeUpload(g.b, g.k, g.u, parts);
 		} catch (err) {
 			storageFailure(err);
 		}
 	}
 
 	async abort(g: UploadGrant) {
+		if (!g.u) throw new FileError(400, 'This upload has no parts.');
 		try {
-			await this.store.abortUpload(g.b, g.k, g.u!);
+			await this.store.abortUpload(g.b, g.k, g.u);
 		} catch (err) {
 			if (err instanceof StorageError && err.code === 'NoSuchUpload') return;
 			storageFailure(err);
@@ -325,7 +341,7 @@ export abstract class StoredFiles implements FileStore {
 	}
 
 	static async #digest(bucket: string, items: DeleteItem[]): Promise<string> {
-		const canonical = JSON.stringify([bucket, items.map((x) => [x.key, x.etag])]);
+		const canonical = JSON.stringify([bucket, items.map((x) => [x.key, x.generation])]);
 		const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical));
 		return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
 	}
@@ -338,10 +354,12 @@ export abstract class StoredFiles implements FileStore {
 		const missing: string[] = [];
 		keys.forEach((key, i) => {
 			const version = versions[i];
-			if (version) items.push({ key, ...version });
-			else missing.push(key);
+			if (!version) return void missing.push(key);
+			const { size, modified, generation } = version;
+			if (generation === null) throw noVersions();
+			items.push({ key, size, modified, generation });
 		});
-		const token = await seal(await this.key, 'delete', this.nowS() + CONFIRM_TTL_S, {
+		const token = await seal(await this.key, DELETE, this.nowS() + CONFIRM_TTL_S, {
 			h: await StoredFiles.#digest(bucket, items)
 		});
 		return { items, missing, token };
@@ -349,7 +367,7 @@ export abstract class StoredFiles implements FileStore {
 
 	async deleteFiles(bucket: string, items: DeleteItem[], token: string): Promise<DeleteResult> {
 		this.#checkKeys(items.map((i) => i.key));
-		const signed = await open<{ h: string }>(await this.key, 'delete', token, this.nowS());
+		const signed = await open<{ h: string }>(await this.key, DELETE, token, this.nowS());
 		const expected = await StoredFiles.#digest(bucket, items);
 		if (!signed || signed.h !== expected)
 			throw new FileError(
@@ -358,6 +376,18 @@ export abstract class StoredFiles implements FileStore {
 				'Go back to the bucket and choose the files again.'
 			);
 		await this.need(bucket, true);
-		return this.remove(bucket, items);
+		let result: Map<string, Deletion>;
+		try {
+			result = await this.store.deleteVersions(bucket, items);
+		} catch (err) {
+			storageFailure(err);
+		}
+		const those = (...which: Deletion[]) =>
+			items.map((i) => i.key).filter((k) => which.includes(result.get(k)!));
+		return {
+			deleted: those('deleted'),
+			skipped: those('changed', 'gone'),
+			unconfirmed: those('copy-gone', 'unknown')
+		};
 	}
 }

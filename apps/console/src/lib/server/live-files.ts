@@ -6,15 +6,13 @@ import {
 	FileError,
 	type ConsoleAccess,
 	type CopyRequest,
-	type DeleteItem,
-	type DeleteResult,
 	type FileDetails,
 	type ListPage,
 	type MoveConfirmation,
 	type MoveResult
 } from './files.js';
-import { failure } from './storage/client.js';
-import { createPresignedStore, type Deletion, type PresignedStore } from './storage/presigned.js';
+import { failure, generationOf, noVersions, type Deletion } from './storage/client.js';
+import { createPresignedStore, type PresignedStore } from './storage/presigned.js';
 import {
 	BUCKET_NAME,
 	CONFIRM_TTL_S,
@@ -24,6 +22,7 @@ import {
 	partLength,
 	storageFailure,
 	StoredFiles,
+	type CopySource,
 	type FileVersion,
 	type UploadGrant
 } from './stored-files.js';
@@ -41,9 +40,18 @@ const changed = () =>
 	);
 
 type Destination = Pick<CopyRequest, 'key' | 'toBucket' | 'toKey'>;
-/** What a confirmed move stands for: a file at one version, where it goes and what it loses. */
+/** What a confirmed move stands for: a file at one version, headers included, and where it goes. */
 const moveSummary = (bucket: string, { toBucket, toKey }: Destination, file: FileDetails) =>
-	JSON.stringify([bucket, file.key, file.etag, file.unkept, toBucket, toKey]);
+	JSON.stringify([bucket, file.key, file.generation, toBucket, toKey]);
+
+const AFTER_MOVE: Record<Deletion, MoveResult> = {
+	deleted: 'moved',
+	// Storage checks the copy first, so it is there: an earlier try of this step was not answered.
+	gone: 'moved',
+	changed: 'kept',
+	'copy-gone': 'copy-gone',
+	unknown: 'unconfirmed'
+};
 
 /** The files of a workspace at kofra.io, read and changed through links the API signs. */
 export class LiveFiles extends StoredFiles {
@@ -89,7 +97,7 @@ export class LiveFiles extends StoredFiles {
 		}
 	}
 
-	/** Read from each file itself: a listing has no ETags. It only tells which files are empty. */
+	/** Read from each file itself: a listing has no version ids. It only tells which files are empty. */
 	protected async versions(
 		bucket: string,
 		keys: string[],
@@ -118,22 +126,6 @@ export class LiveFiles extends StoredFiles {
 				})
 			)
 		);
-	}
-
-	protected async remove(bucket: string, items: DeleteItem[]): Promise<DeleteResult> {
-		let result: Map<string, Deletion>;
-		try {
-			result = await this.#store.deleteObjects(bucket, items);
-		} catch (err) {
-			storageFailure(err);
-		}
-		const those = (...which: Deletion[]) =>
-			items.map((i) => i.key).filter((k) => which.includes(result.get(k)!));
-		return {
-			deleted: those('deleted'),
-			skipped: those('changed', 'gone'),
-			unconfirmed: those('unknown')
-		};
 	}
 
 	async #get(bucket: string, key: string, headers: Record<string, string>): Promise<Response> {
@@ -169,6 +161,7 @@ export class LiveFiles extends StoredFiles {
 			type: h.get('content-type') ?? '',
 			modified: isoOrEmpty(h.get('last-modified') ?? ''),
 			etag: h.get('etag') ?? '',
+			generation: generationOf(h),
 			unkept: [...h]
 				// Storage answers every file with no-transform; alone it was not stored with the file.
 				.filter(([name, value]) => UNKEPT.test(name) && value !== 'no-transform')
@@ -206,6 +199,7 @@ export class LiveFiles extends StoredFiles {
 
 	async confirmMove(bucket: string, move: Destination): Promise<MoveConfirmation> {
 		const file = await this.#source(bucket, move);
+		if (file.generation === null) throw noVersions();
 		if (await this.exists(move.toBucket, move.toKey))
 			throw new FileError(
 				409,
@@ -221,7 +215,9 @@ export class LiveFiles extends StoredFiles {
 	async startCopy(bucket: string, copy: CopyRequest, origin: string) {
 		const source = await this.#source(bucket, copy);
 		if (!source.etag || source.etag !== copy.etag) throw changed();
+		const from: CopySource = { b: bucket, k: copy.key, e: source.etag };
 		if (copy.moveToken !== null) {
+			if (source.generation === null) throw noVersions();
 			const signed = await open(await this.key, 'move', copy.moveToken, this.nowS());
 			if (!signed || signed.h !== moveSummary(bucket, copy, source))
 				throw new FileError(
@@ -229,20 +225,19 @@ export class LiveFiles extends StoredFiles {
 					'This confirmation is not valid or has expired.',
 					'Go back to the file and choose Move again.'
 				);
+			from.erase = source.generation;
 		}
-		return this.startUpload(copy.toBucket, copy.toKey, source.size, source.type, origin, {
-			b: bucket,
-			k: copy.key,
-			e: source.etag,
-			move: copy.moveToken !== null
-		});
+		return this.startUpload(copy.toBucket, copy.toKey, source.size, source.type, origin, from);
 	}
 
 	/** Stores one part of a copy, or all of a file that fits in one. */
 	async copyPart(g: UploadGrant, part: number | null) {
 		const { from } = g;
 		if (!from) throw new FileError(400, 'This is not a copy.');
-		if (part !== null && (!Number.isInteger(part) || part < 1 || part > partCount(g.s)))
+		if (
+			(part === null) !== (g.u === undefined) ||
+			(part !== null && (!Number.isInteger(part) || part < 1 || part > partCount(g.s)))
+		)
 			throw new FileError(400, 'There is no such part.');
 		const start = part === null ? 0 : (part - 1) * PART_SIZE;
 		const length = part === null ? g.s : partLength(g.s, part);
@@ -260,12 +255,16 @@ export class LiveFiles extends StoredFiles {
 			await res.body?.cancel();
 			throw changed();
 		}
+		if (from.erase !== undefined && generationOf(res.headers) !== from.erase) {
+			await res.body?.cancel();
+			throw generationOf(res.headers) === null ? noVersions() : changed();
+		}
 		const body = res.body ?? new Blob([]).stream();
 		return part === null ? this.putObject(g, body, length) : this.putPart(g, part, body, length);
 	}
 
-	/** Copies a file that fits in one request, and finishes a move. Safe to send again. */
-	async copyWhole(g: UploadGrant): Promise<MoveResult | null> {
+	/** Copies a file that fits in one request. Safe to send again. */
+	async copyWhole(g: UploadGrant): Promise<void> {
 		try {
 			await this.copyPart(g, null);
 		} catch (err) {
@@ -279,25 +278,25 @@ export class LiveFiles extends StoredFiles {
 				!stored.encoded;
 			if (!same) throw err;
 		}
-		return this.finishMove(g);
 	}
 
 	/**
-	 * After the copy is stored: a move deletes the file it came from, unless that has changed
-	 * since. Null for a copy. Safe to send again.
+	 * After the upload of a copy is complete. A move then deletes the version it copied, only while
+	 * the file that upload stored is in its place; storage checks both in one step. Null for a copy.
+	 * Safe to send again.
 	 */
 	async finishMove(g: UploadGrant): Promise<MoveResult | null> {
 		const { from } = g;
-		if (!from?.move) return null;
+		if (!from?.erase || !g.u) return null;
+		const whileCopied = { bucket: g.b, key: g.k, uploadId: g.u };
 		try {
-			const result = await this.#store.deleteObjects(from.b, [{ key: from.k, etag: from.e }]);
-			const original = result.get(from.k);
-			if (original === 'unknown') return 'unconfirmed';
-			// Already gone: an earlier try of this same step deleted it.
-			return original === 'changed' ? 'kept' : 'moved';
+			const result = await this.#store.deleteVersions(from.b, [
+				{ key: from.k, generation: from.erase, whileCopied }
+			]);
+			return AFTER_MOVE[result.get(from.k)!];
 		} catch {
-			// Refused before anything was deleted. The copy is stored, so this is no failure.
-			return 'kept';
+			// This try deleted nothing, but an earlier one may have, and got no answer.
+			return 'unconfirmed';
 		}
 	}
 }

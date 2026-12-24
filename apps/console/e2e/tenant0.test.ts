@@ -619,6 +619,24 @@ test("the console's own key cannot be revoked, not even by a crafted request", a
 	await expect(main(page).getByRole('row', { name: /AKVLCONSOLE0000000001/ })).toBeVisible();
 });
 
+test('storage that names no file versions still takes uploads, and no delete', async ({
+	page,
+	request
+}) => {
+	expect((await request.post(`${FAKE}/__test/old`)).status()).toBe(204);
+	await page.goto('/buckets/files');
+	await ready(page);
+	await page
+		.locator('input[type="file"]')
+		.setInputFiles({ name: 'new.txt', mimeType: 'text/plain', buffer: Buffer.from('new') });
+	await expect(page.getByText('Uploaded, 3 B')).toBeVisible();
+	const refused = await page.goto('/buckets/files/delete-files?key=new.txt');
+	expect(refused?.status()).toBe(501);
+	await expect(page.getByText('nothing was deleted or moved', { exact: false })).toBeVisible();
+	await page.goto('/buckets/files');
+	await expect(page.getByText('new.txt', { exact: true })).toBeVisible();
+});
+
 const crowd = async (request: APIRequestContext, kind: 'keys' | 'first-keys' | 'buckets') =>
 	expect((await request.post(`${FAKE}/__test/crowd/${kind}`)).status()).toBe(204);
 const UNREAD_KEY = 'AKVLZZZZZZZZZZZZ0080';
@@ -765,7 +783,7 @@ for (const [when, kind] of [
 		expect(await writes()).toEqual([
 			...before,
 			'PUT /files/docs/new.txt',
-			'DELETE /files/docs/new.txt',
+			'POST /files',
 			`POST /_admin/keys/${STORAGE.consoleKeyId}/grants`,
 			'PUT /nntune/new.txt'
 		]);

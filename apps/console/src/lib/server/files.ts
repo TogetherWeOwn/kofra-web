@@ -45,7 +45,8 @@ export interface DeleteItem {
 	key: string;
 	size: number;
 	modified: string;
-	etag: string;
+	/** The version id storage gave this one stored file; a file stored again has another. */
+	generation: string;
 }
 
 export interface DeleteConfirmation {
@@ -85,6 +86,8 @@ export interface FileDetails {
 	type: string;
 	modified: string;
 	etag: string;
+	/** See `DeleteItem`; null where storage names no versions. */
+	generation: string | null;
 	/** Stored headers that a copy made here would not carry. */
 	unkept: string[];
 	/** Stored compressed (Content-Encoding): a copy made here would not say so. */
@@ -105,8 +108,11 @@ export interface MoveConfirmation {
 	token: string;
 }
 
-/** What became of the original of a move. */
-export type MoveResult = 'moved' | 'kept' | 'unconfirmed';
+/**
+ * How a move ended. `kept`: another file is at the old name now. `copy-gone`: the copy was
+ * replaced or deleted, so this step deleted nothing.
+ */
+export type MoveResult = 'moved' | 'kept' | 'copy-gone' | 'unconfirmed';
 
 export interface FileStore {
 	/** The most files one delete takes. */

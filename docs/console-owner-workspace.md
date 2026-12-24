@@ -29,25 +29,28 @@
   - The key that seals upload links is derived per workspace.
   - Files are never replaced: uploads and copies are sent with `If-None-Match: *`.
   - Storage has no server-side copy for these links. A copy, move or rename streams through the
-    console and counts as one download and one upload. A move deletes the original only after the
-    copy is stored and the original's ETag is unchanged.
+    console and counts as one download and one upload.
   - A move has a confirmation page (`/buckets/[bucket]/move`). It names the stored headers that a
-    copy cannot carry. Its sealed token covers the file, its ETag, those headers and the new place;
-    `startCopy` starts no move without it.
-  - Every delete, also the one that ends a move, names the ETag of each file, and storage deletes
-    only a file that still has it. This needs a storage release that takes an `ETag` per key in
-    DeleteObjects; an older one answers `501` and nothing is deleted. The console never deletes
-    without an ETag. Where storage does not say what it did, the page says so and asks for a reload.
-  - The API's list has no ETags, so the confirmation reads each file (two calls each). That keeps
-    a delete to 10 files here; ETags in the list would lift it.
-  - An ETag follows the content. A file whose content changed is kept. One stored again with the
-    same bytes can have the same ETag: it is then deleted, by a delete or at the end of a move, and
-    its new headers are lost. The pages say so.
-  - The console keeps no result of a finished move. If the answer to a small move is lost and the
-    same bytes are stored at the old name before the retry, the retry deletes them. The copy at the
-    new name stays.
-  - A move does not hold its new copy. If another writer deletes the copy just before the console
-    deletes the original, both are gone and the page says "File moved".
+    copy cannot carry. Its sealed token covers the file, its version and the new place; `startCopy`
+    starts no move without it.
+- Every delete, in both modes and also the one that ends a move, names one stored version of each
+  file (`Generation`, the id that storage sends with GET and HEAD). Storage checks it in the step
+  that deletes. A file stored again has a new version, even with the same bytes, so it is kept. The
+  console never deletes by ETag or by name alone.
+  - A move always copies through a multipart upload, also for a small or empty file. Every part must
+    come from the confirmed version. The delete then also names that upload (`WhileCopied`): storage
+    deletes the original only while the file which that upload stored is at the new place.
+  - Asking again is safe. The original already gone and the copy in place means "File moved". The
+    copy replaced or gone means nothing was deleted by this step, and the page asks the reader to
+    check both places. Where storage does not say what it did, the page says so.
+  - `WhileCopied` works only if the key that signs the delete can read the new place's bucket.
+  - This needs a storage release with these fields. Older storage sends no version, so the pages
+    refuse a delete or move with `501` before anything happens; it also refuses the fields. While
+    old and new endpoints are mixed, a move can stop or end as not confirmed, but deletes nothing it
+    should not. Uploads, downloads and copies work on both.
+  - Links and confirmations made by a console from before this change are refused. Reload the page.
+  - The API's list has no versions, so in `live` the confirmation reads each file (two calls each).
+    That keeps a delete to 10 files there; versions in the list would lift it.
 
 ## 2. Authentication (fail closed)
 

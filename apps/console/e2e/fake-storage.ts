@@ -13,6 +13,9 @@ export const FAKE = {
 	appKeyId: 'AKVLAPPKEY0000000003'
 } as const;
 
+/** Written out here too, so a wrong name in the console fails its tests. */
+export const GENERATION_HEADER = 'x-kofra-generation';
+
 type Perm = 'ro' | 'rw';
 interface Obj {
 	body: Uint8Array;
@@ -94,7 +97,70 @@ function signingKey(secret: string, day: string, region: string) {
 const same = (a: string, b: string) =>
 	a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
+const plain = (s: string) =>
+	s.replace(
+		/&(amp|lt|gt|quot|apos);/g,
+		(_, name: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" })[name]!
+	);
+
+/** A version id for every stored object: another object is another version, whatever it holds. */
+export class Generations {
+	#ids = new WeakMap<object, string>();
+	#n = 0;
+	of(object: object): string {
+		let id = this.#ids.get(object);
+		if (!id) {
+			id = `g_${(++this.#n).toString(16).padStart(29, '0')}`;
+			this.#ids.set(object, id);
+		}
+		return id;
+	}
+}
+
+/**
+ * DeleteObjects as storage judges it. `at` gives the object now at a place, `copied` the one a
+ * finished upload stored there. Every object must name a version: the console asks for no less.
+ */
+export function deleteVersions(
+	body: string,
+	bucket: string,
+	store: {
+		generations: Generations;
+		at(bucket: string, key: string): object | undefined;
+		copied(uploadId: string, bucket: string, key: string): object | undefined;
+		remove(bucket: string, key: string): void;
+	}
+): Response {
+	const whole = /^<Delete><Quiet>false<\/Quiet>((?:<Object>.*?<\/Object>)+)<\/Delete>$/s.exec(body);
+	if (!whole) throw new Error(`not a delete: ${body}`);
+	const lines = [...whole[1]!.matchAll(/<Object>(.*?)<\/Object>/gs)].map(([, entry]) => {
+		const m =
+			/^<Key>([^<]+)<\/Key><Generation>(g_[0-9a-f]{29})<\/Generation>(?:<WhileCopied><Bucket>([^<]+)<\/Bucket><Key>([^<]+)<\/Key><UploadId>([^<]+)<\/UploadId><\/WhileCopied>)?$/.exec(
+				entry!
+			);
+		if (!m) throw new Error(`a delete that names no version: ${entry}`);
+		const key = plain(m[1]!);
+		const failed = (code: string) =>
+			`<Error><Key>${m[1]}</Key><Code>${code}</Code><Message>m</Message></Error>`;
+		if (m[3] !== undefined) {
+			const place = [plain(m[3]), plain(m[4]!)] as const;
+			const copy = store.copied(plain(m[5]!), ...place);
+			if (!copy || store.at(...place) !== copy) return failed('DestinationChanged');
+		}
+		const now = store.at(bucket, key);
+		if (!now) return failed('NoSuchKey');
+		if (store.generations.of(now) !== m[2]) return failed('PreconditionFailed');
+		store.remove(bucket, key);
+		return `<Deleted><Key>${m[1]}</Key></Deleted>`;
+	});
+	return xml(`<DeleteResult>${lines.join('')}</DeleteResult>`);
+}
+
 export class FakeStorage {
+	/** Storage before version ids: it names none and refuses a delete by one. */
+	old = false;
+	#generations = new Generations();
+	#completed = new Map<string, { bucket: string; key: string; object: Obj }>();
 	buckets = new Map<string, Bucket>();
 	keys = new Map<string, Key>();
 	calls: string[] = [];
@@ -112,6 +178,8 @@ export class FakeStorage {
 		this.keys.clear();
 		this.calls = [];
 		this.seeded = true;
+		this.old = false;
+		this.#completed.clear();
 		this.pageSize = 1000;
 		const t = Date.UTC(2026, 10, 13, 12);
 		const add = (name: string, created: number) => {
@@ -427,6 +495,23 @@ export class FakeStorage {
 				);
 			}
 			if (m === 'GET' && q.get('list-type') === '2') return this.#list(b, q);
+			if (m === 'POST' && q.has('delete')) {
+				const sum = createHash('sha256').update(
+					new Uint8Array(await request.clone().arrayBuffer())
+				);
+				if (request.headers.get('x-amz-checksum-sha256') !== sum.digest('base64'))
+					return s3Error(400, 'InvalidRequest');
+				if (this.old) return s3Error(400, 'InvalidRequest');
+				return deleteVersions(await request.text(), b.name, {
+					generations: this.#generations,
+					at: (bucket, k) => this.buckets.get(bucket)?.objects.get(k),
+					copied: (id, bucket, k) => {
+						const done = this.#completed.get(id);
+						return done?.bucket === bucket && done.key === k ? done.object : undefined;
+					},
+					remove: (_, k) => b.objects.delete(k)
+				});
+			}
 			return s3Error(400, 'InvalidRequest');
 		}
 
@@ -438,7 +523,8 @@ export class FakeStorage {
 				'content-type': obj.type,
 				'content-length': String(obj.body.length),
 				etag: obj.etag,
-				'last-modified': new Date(obj.modified).toUTCString()
+				'last-modified': new Date(obj.modified).toUTCString(),
+				...(!this.old && { [GENERATION_HEADER]: this.#generations.of(obj) })
 			};
 			return new Response(m === 'HEAD' ? null : (obj.body as Uint8Array<ArrayBuffer>), { headers });
 		}
@@ -471,6 +557,14 @@ export class FakeStorage {
 				`<InitiateMultipartUploadResult><Bucket>${b.name}</Bucket><Key>${xmlEsc(key)}</Key><UploadId>${id}</UploadId></InitiateMultipartUploadResult>`
 			);
 		}
+		const complete = (etag: string) =>
+			xml(
+				`<CompleteMultipartUploadResult><Key>${xmlEsc(key)}</Key><ETag>${xmlEsc(etag)}</ETag></CompleteMultipartUploadResult>`
+			);
+		const done = this.#completed.get(q.get('uploadId') ?? '');
+		// Sent again after it succeeded: the first result, whatever the key holds by now.
+		if (m === 'POST' && done?.bucket === b.name && done.key === key)
+			return complete(done.object.etag);
 		const up = b.uploads.get(q.get('uploadId') ?? '');
 		if (q.has('uploadId') && (!up || up.key !== key)) return s3Error(404, 'NoSuchUpload');
 		if (m === 'PUT' && up) {
@@ -504,21 +598,14 @@ export class FakeStorage {
 				at += c.length;
 			}
 			const etag = `"${md5(body)}-${listed.length}"`;
-			b.objects.set(key, { body, type: up.type, etag, modified: this.now() });
+			const object = { body, type: up.type, etag, modified: this.now() };
+			b.objects.set(key, object);
+			this.#completed.set(q.get('uploadId')!, { bucket: b.name, key, object });
 			b.uploads.delete(q.get('uploadId')!);
-			return xml(
-				`<CompleteMultipartUploadResult><Key>${xmlEsc(key)}</Key><ETag>${xmlEsc(etag)}</ETag></CompleteMultipartUploadResult>`
-			);
+			return complete(etag);
 		}
 		if (m === 'DELETE' && up) {
 			b.uploads.delete(q.get('uploadId')!);
-			return new Response(null, { status: 204 });
-		}
-		if (m === 'DELETE') {
-			if (!obj) return new Response(null, { status: 204 });
-			const ifMatch = request.headers.get('if-match');
-			if (ifMatch && ifMatch !== obj.etag) return s3Error(412, 'PreconditionFailed');
-			b.objects.delete(key);
 			return new Response(null, { status: 204 });
 		}
 		return s3Error(400, 'InvalidRequest');
@@ -577,6 +664,11 @@ export function serve(port: number) {
 		}
 		if (req.url?.startsWith('/__test/crowd/') && req.method === 'POST') {
 			fake.crowd(req.url.split('/').at(-1) as Parameters<FakeStorage['crowd']>[0]);
+			res.writeHead(204).end();
+			return;
+		}
+		if (req.url === '/__test/old' && req.method === 'POST') {
+			fake.old = true;
 			res.writeHead(204).end();
 			return;
 		}

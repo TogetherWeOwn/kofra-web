@@ -60,10 +60,10 @@ export const actions: Actions = {
 		const cursor = cursorOf(form.get('cursor'));
 		if (form.get('confirm') !== 'yes') return fail(400, { unconfirmed: true });
 		const keys = form.getAll('key').map(String);
-		const etags = form.getAll('etag').map(String);
-		if (keys.length !== etags.length)
+		const versions = form.getAll('generation').map(String);
+		if (keys.length !== versions.length)
 			return fail(400, { problem: { message: 'The list of files is not complete.' } });
-		const items = keys.map((key, i) => ({ key, etag: etags[i]!, size: 0, modified: '' }));
+		const items = keys.map((key, i) => ({ key, generation: versions[i]!, size: 0, modified: '' }));
 		let result;
 		try {
 			result = await files.deleteFiles(params.bucket, items, String(form.get('token') ?? ''));

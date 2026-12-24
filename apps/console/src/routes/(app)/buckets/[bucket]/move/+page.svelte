@@ -4,6 +4,27 @@
 	import { CopyRun } from '#lib/copy-run.svelte.js';
 	import { bytes } from '#lib/format.js';
 	import { fileHref } from '#lib/links.js';
+	import type { MoveResult } from '#lib/server/files.js';
+
+	const RESULTS: Record<MoveResult, { tone: 'success' | 'warning'; title: string; text?: string }> =
+		{
+			moved: { tone: 'success', title: 'File moved' },
+			kept: {
+				tone: 'warning',
+				title: 'File copied, original kept',
+				text: 'Another file was stored at the old name during the move, so it was not deleted.'
+			},
+			'copy-gone': {
+				tone: 'warning',
+				title: 'The new file is gone',
+				text: 'It was replaced or deleted before the move ended, so this step deleted nothing. An earlier try may have deleted the original. Check both places.'
+			},
+			unconfirmed: {
+				tone: 'warning',
+				title: 'File copied, original not confirmed',
+				text: 'Storage did not confirm that the original was deleted. Reload the folder in a minute to see whether it is still there.'
+			}
+		};
 
 	let { data } = $props();
 	const run = new CopyRun();
@@ -32,30 +53,15 @@
 </div>
 
 {#if run.done}
-	<Notice
-		tone={run.done.move === 'moved' ? 'success' : 'warning'}
-		title={run.done.move === 'moved'
-			? 'File moved'
-			: run.done.move === 'kept'
-				? 'File copied, original kept'
-				: 'File copied, original not confirmed'}
-		live
-	>
-		<p>
-			It is now at <a href={fileHref(run.done.bucket, run.done.key)}>{run.done.key}</a> in {run.done
-				.bucket}.
-		</p>
-		{#if run.done.move === 'kept'}
+	{@const result = RESULTS[run.done.move as MoveResult] ?? RESULTS.unconfirmed}
+	<Notice tone={result.tone} title={result.title} live>
+		{#if run.done.move !== 'copy-gone'}
 			<p>
-				The original is still here: it changed during the move, or it could not be deleted. Check it
-				before you delete it.
-			</p>
-		{:else if run.done.move !== 'moved'}
-			<p>
-				Storage did not confirm that the original was deleted. Reload the folder in a minute to see
-				whether it is still there.
+				It was stored at <a href={fileHref(run.done.bucket, run.done.key)}>{run.done.key}</a> in {run
+					.done.bucket}.
 			</p>
 		{/if}
+		{#if result.text}<p>{result.text}</p>{/if}
 	</Notice>
 	<p><a href={data.folder}>Back to {data.bucket}</a></p>
 {:else}
@@ -90,9 +96,9 @@
 			</label>
 		</div>
 		<p class="muted">
-			If the content of the original changes during the move, the original is kept. If it is only
-			stored again with the same content, it can still be deleted, and its new headers are lost. The
-			bytes pass through the console, so this counts as one download and one upload.
+			If the original is stored again during the move, or the new file is replaced or deleted, the
+			original is kept. The bytes pass through the console, so this counts as one download and one
+			upload.
 		</p>
 		<CopyProgress {run} size={f.size} doing="Moving" failed="Not moved" />
 		<div class="actions">

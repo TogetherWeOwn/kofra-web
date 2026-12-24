@@ -7,6 +7,13 @@ import Page from './+page.svelte';
 
 vi.mock('$app/paths', () => ({ resolve: (path: string) => path }));
 vi.mock('$app/state', () => ({ page: { data: {} } }));
+const run = vi.hoisted(() => ({ done: null as object | null }));
+vi.mock('#lib/copy-run.svelte.js', () => ({
+	CopyRun: class {
+		done = run.done;
+		leave() {}
+	}
+}));
 
 function post(body: object) {
 	const files = Object.create(LiveFiles.prototype) as LiveFiles;
@@ -41,10 +48,7 @@ it.each([
 	expect(startCopy.mock.calls[0]![1]).toMatchObject({ moveToken });
 });
 
-it.each([
-	[['cache-control', 'x-amz-meta-team'], true],
-	[[], false]
-])('names the headers a move loses: %j', (unkept, warns) => {
+function shown(unkept: string[]) {
 	const data = {
 		bucket: 'one',
 		toBucket: 'two',
@@ -54,9 +58,32 @@ it.each([
 		back: '/back',
 		folder: '/folder'
 	};
-	const { body } = render(Page, { props: { data } as unknown as PageProps });
+	return render(Page, { props: { data } as unknown as PageProps }).body;
+}
+
+it.each([
+	[['cache-control', 'x-amz-meta-team'], true],
+	[[], false]
+])('names the headers a move loses: %j', (unkept, warns) => {
+	run.done = null;
+	const body = shown(unkept);
 	expect(body).toContain('in/a.txt');
 	expect(body).toContain('required');
 	expect(body.includes('Stored headers will be lost')).toBe(warns);
 	expect(body.includes('cache-control, x-amz-meta-team')).toBe(warns);
+});
+
+it.each([
+	['moved', 'File moved'],
+	['kept', 'File copied, original kept'],
+	['copy-gone', 'Check both places.'],
+	['unconfirmed', 'original not confirmed'],
+	// An answer this page does not know, such as one of another console version.
+	[null, 'original not confirmed']
+])('says how a move ended: %s', (move, text) => {
+	run.done = { bucket: 'two', key: 'b.txt', move };
+	const body = shown([]);
+	expect(body).toContain(text);
+	expect(body.includes('File moved')).toBe(move === 'moved');
+	expect(body.includes('It was stored at')).toBe(move !== 'copy-gone');
 });
