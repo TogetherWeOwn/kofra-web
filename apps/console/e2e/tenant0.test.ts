@@ -229,12 +229,16 @@ test('leaving the page during a multipart upload stops it on storage', async ({
 	await expect(main(page).getByRole('rowheader', { name: 'leave.bin' })).toHaveCount(0);
 });
 
-test('a multipart upload whose part fails is stopped on storage', async ({ page, request }) => {
+const secondPart = (url: URL) =>
+	url.pathname === '/buckets/scratch/upload/part' && url.searchParams.get('n') === '2';
+
+test('a multipart upload whose part is refused is stopped on storage', async ({
+	page,
+	request
+}) => {
 	await page.goto('/buckets/scratch');
 	await ready(page);
-	const secondPart = (url: URL) =>
-		url.pathname === '/buckets/scratch/upload/part' && url.searchParams.get('n') === '2';
-	await page.route(secondPart, (route) => route.fulfill({ status: 500 }));
+	await page.route(secondPart, (route) => route.fulfill({ status: 400 }));
 	const failed = page.waitForResponse((res) => secondPart(new URL(res.url())));
 	const open = async () =>
 		((await (await request.get(`${FAKE}/__test/uploads`)).json()) as { open: number }).open;
@@ -245,6 +249,28 @@ test('a multipart upload whose part fails is stopped on storage', async ({ page,
 	});
 	await failed;
 	await expect.poll(open).toBe(0);
+});
+
+test('an upload that lost its connection goes on from the stored parts on Retry', async ({
+	page
+}) => {
+	await page.goto('/buckets/scratch');
+	await ready(page);
+	const stored: string[] = [];
+	page.on('response', (res) => {
+		const url = new URL(res.url());
+		if (url.pathname.endsWith('/upload/part') && res.ok()) stored.push(url.searchParams.get('n')!);
+	});
+	await page.route(secondPart, (route) => route.abort());
+	const buffer = Buffer.alloc(40 * 1024 * 1024, 6);
+	await page
+		.locator('input[type="file"]')
+		.setInputFiles({ name: 'resumed.bin', mimeType: 'application/octet-stream', buffer });
+	await expect(page.getByText('Failed: The connection dropped.')).toBeVisible({ timeout: 30_000 });
+	await page.unroute(secondPart);
+	await page.getByRole('button', { name: 'Retry resumed.bin' }).click();
+	await expect(main(page).getByRole('rowheader', { name: 'resumed.bin' })).toBeVisible();
+	expect(stored).toEqual(['1', '2', '3']);
 });
 
 test('a bucket with files and an unfinished upload offers no stop form', async ({
