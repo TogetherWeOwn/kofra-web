@@ -13,7 +13,6 @@
 
 <svelte:head>
 	<title>Delete files from {data.bucket.name}: Kofra console</title>
-	<meta name="description" content="Confirm which files to delete from {data.bucket.name}." />
 </svelte:head>
 
 <div class="ph">

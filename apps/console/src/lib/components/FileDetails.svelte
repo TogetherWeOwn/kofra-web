@@ -33,7 +33,6 @@
 
 <svelte:head>
 	<title>{name}: Kofra console</title>
-	<meta name="description" content="Details of a file in the bucket {data.bucket}." />
 </svelte:head>
 
 <div class="ph">
