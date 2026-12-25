@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { focusFirstInvalid } from '#lib/forms.js';
-	import type { Snippet } from 'svelte';
+	import { editableFormEntries, focusFirstInvalid, sameFormEntries } from '#lib/forms.js';
+	import { tick, type Snippet } from 'svelte';
 	import type { ShownProblem } from '#lib/types.js';
 	import ProblemNotice from '../ProblemNotice.svelte';
 
@@ -10,6 +10,7 @@
 		csrf,
 		result,
 		invalidateAll = true,
+		reset = false,
 		children,
 		styled = true
 	}: {
@@ -17,6 +18,7 @@
 		csrf?: string;
 		result?: { field?: string; problem?: ShownProblem } | null;
 		invalidateAll?: boolean;
+		reset?: boolean;
 		children: Snippet;
 		styled?: boolean;
 	} = $props();
@@ -30,8 +32,15 @@
 	use:enhance={({ formElement, cancel }) => {
 		if (sending) return cancel();
 		sending = true;
+		const submitted = reset ? editableFormEntries(formElement) : null;
 		return async ({ update, result }) => {
 			await update({ reset: false, invalidateAll }).finally(() => (sending = false));
+			if (result.type === 'success' && submitted) {
+				await tick();
+				if (sameFormEntries(submitted, editableFormEntries(formElement))) {
+					HTMLFormElement.prototype.reset.call(formElement);
+				}
+			}
 			if (result.type === 'failure') await focusFirstInvalid(formElement);
 		};
 	}}

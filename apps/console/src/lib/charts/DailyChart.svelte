@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { byteScale, bytes, shortDay } from '#lib/format.js';
-	import { labelIndexes, ticks, type DayValue } from './scale.js';
+	import { labelIndexes, segments, ticks, type DayValue } from './scale.js';
 
 	let {
 		id,
@@ -28,7 +28,8 @@
 	const plotW = $derived(Math.max(120, width - m.left - m.right));
 	const plotH = height - m.top - m.bottom;
 
-	const max = $derived(Math.max(1, ...days.map((d) => d.value), reference?.value ?? 0));
+	const parts = $derived(segments(days));
+	const max = $derived(Math.max(1, ...parts.flatMap((p) => p.values), reference?.value ?? 0));
 	const scale = $derived(byteScale(max));
 	const yTicks = $derived(ticks(max / scale.div, 4));
 	const yTop = $derived((yTicks.at(-1) ?? 1) * scale.div);
@@ -38,19 +39,24 @@
 	const xLabels = $derived(new Set(labelIndexes(days.length, band, 64)));
 	const colW = $derived(Math.min(24, Math.max(2, band - 2)));
 
-	const stepPath = $derived(
-		days
-			.map(
-				(d, i) =>
-					`${i === 0 ? `M${x(0).toFixed(1)},` : 'V'}${y(d.value).toFixed(1)} H${x(i + 1).toFixed(1)}`
-			)
-			.join(' ')
+	const steps = $derived(
+		parts.map(({ from, values }) => ({
+			from,
+			path: values
+				.map(
+					(v, k) =>
+						`${k === 0 ? `M${x(from).toFixed(1)},` : 'V'}${y(v).toFixed(1)} H${x(from + k + 1).toFixed(1)}`
+				)
+				.join(' ')
+		}))
 	);
+	const stepPath = $derived(steps.map((s) => s.path).join(' '));
 	const areaPath = $derived(
-		days.length ? `${stepPath} V${y(0).toFixed(1)} H${x(0).toFixed(1)} Z` : ''
+		steps.map((s) => `${s.path} V${y(0).toFixed(1)} H${x(s.from).toFixed(1)} Z`).join(' ')
 	);
 
-	function column(i: number, v: number): string {
+	function column(i: number, v: DayValue['value']): string {
+		if (typeof v !== 'number') return '';
 		const w = colW;
 		const cx = x(i) + band / 2;
 		const left = cx - w / 2;
@@ -70,7 +76,7 @@
 	);
 
 	let active = $state<number | null>(null);
-	const fmt = (v: number) => bytes(v);
+	const fmt = (v: DayValue['value']) => (typeof v === 'number' ? bytes(v) : v);
 	const readout = (i: number) =>
 		`${shortDay(days[i]!.day)}: ${fmt(days[i]!.value)}${days[i]!.provisional ? ' (provisional)' : ''}`;
 
@@ -108,7 +114,8 @@
 		const w = text.length * 7 + 16;
 		const cx = x(active) + band / 2;
 		const left = Math.min(Math.max(cx - w / 2, m.left), m.left + plotW - w);
-		return { text, w, left, cx };
+		const v = days[active]!.value;
+		return { text, w, left, cx, cy: typeof v === 'number' ? y(v) : null };
 	});
 </script>
 
@@ -202,7 +209,7 @@
 			{#if tip && active !== null}
 				{#if kind === 'step'}
 					<line x1={tip.cx} x2={tip.cx} y1={m.top} y2={m.top + plotH} class="cross" />
-					<circle cx={tip.cx} cy={y(days[active]!.value)} r="4" class="dot" />
+					{#if tip.cy !== null}<circle cx={tip.cx} cy={tip.cy} r="4" class="dot" />{/if}
 				{/if}
 				<g class="tip">
 					<rect x={tip.left} y={2} width={tip.w} height={20} rx="4" />

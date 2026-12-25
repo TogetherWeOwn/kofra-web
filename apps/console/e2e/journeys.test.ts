@@ -71,6 +71,11 @@ test('keeps a bucket name typed before the page is interactive', async ({ page }
 	await expect(page.getByLabel('Bucket name')).toHaveValue('my-photos');
 });
 
+test('keeps an access key name typed before the page is interactive', async ({ page }) => {
+	await typeEarly(page, '/keys/new', 'Name (optional)', 'early-key-name');
+	await expect(page.getByLabel('Name (optional)', { exact: true })).toHaveValue('early-key-name');
+});
+
 test('create a bucket, refuse a wrong confirmation, then delete it', async ({ page }) => {
 	await page.goto('/buckets');
 	await page.getByRole('link', { name: 'Create bucket' }).first().click();
