@@ -4,12 +4,24 @@ export interface PlanHold {
 	title: string;
 	message: string;
 	action: string;
+	/** The action opens the Stripe payment portal instead of Billing. */
+	portal?: boolean;
 }
 
 export function planHold({
 	capacity_status,
+	card_missing,
+	portal,
 	status
-}: Pick<BillingState, 'capacity_status' | 'status'>): PlanHold {
+}: Pick<BillingState, 'capacity_status' | 'card_missing' | 'status'> &
+	Partial<Pick<BillingState, 'portal'>>): PlanHold {
+	if (card_missing)
+		return {
+			title: 'Add a card to your plan',
+			message: 'Paid storage is paused because your subscription has no card.',
+			action: portal ? 'Add a card in Stripe' : 'Open Billing',
+			portal
+		};
 	if (capacity_status === 'awaiting_payment')
 		return {
 			title: 'Waiting for your payment',
