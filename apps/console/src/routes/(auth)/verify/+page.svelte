@@ -73,9 +73,9 @@
 			<Field
 				name="email"
 				label="Email"
+				hint="Use the address you entered when you created your account."
 				type="email"
 				autocomplete="email"
-				hint="Use the address you entered when you created your account."
 				value={email}
 				result={form}
 			/>
