@@ -1,30 +1,30 @@
 {
 	"repository": "TogetherWeOwn/kofra-api",
-	"commit": "cba129b21aed735acb86f7fd80966a3944e98d7d",
+	"commit": "ed7198941a9cd997faf2ed4df89ea42e1ff21a19",
 	"files": [
 		{
 			"path": "sdk/core.ts",
-			"sha256": "097bd28285264ae58a26e54ff6581a50d34ddeaa1e9d9bef0842377fe88c8a35"
+			"sha256": "d9ccb4bf81601ba46f6831ab25e0a726dd428c78e926570261e67ad5d138c3a5"
 		},
 		{
 			"path": "sdk/index.ts",
-			"sha256": "3701b1403a8a37b6fe30c3f4fbd9c111f395490a2adfdfce09306975060df47c"
+			"sha256": "e4c7774b70097fc3666fd9dc418fa77118606599b6fdaf25b2436e04df173dca"
 		},
 		{
 			"path": "sdk/operations.ts",
-			"sha256": "9bf617b049f42689b501f5a40d3609d39058d5565311f73018c1168c981dfbdd"
+			"sha256": "428554bf7249439bfc6d8a99c01fa68f166547b839c6cb683ebb06a0dfe1b82f"
 		},
 		{
 			"path": "sdk/schema.ts",
-			"sha256": "d9f3bd8ea6a0483aab4321a98a418a2d271bd3d019ca89a4efbde3fdafeecea1"
+			"sha256": "15a291c78fe3e7287231cca8333a26be6b2eff6f50b02d8d62cb74f86b8200ed"
 		},
 		{
 			"path": "openapi.json",
-			"sha256": "40938d1164b5bf69dbc1d116e5af23b1878f7f0c09d8852ca27f8ba6b0336b75"
+			"sha256": "aa9913711aafd27c2ccd182c7486f416b6c7743489a468411bf186925499e756"
 		},
 		{
 			"path": "errors.json",
-			"sha256": "2335694750572e4a6b0537ad14c90869d43b3652b1a703792563a47afcaf5a59"
+			"sha256": "61ac947d98de8be5dbfb8462addf49b52c208c046a1ff26038fc856d8d675c04"
 		}
 	]
 }
