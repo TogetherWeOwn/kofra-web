@@ -4,6 +4,7 @@
 	import { Button } from '@kofra/ui';
 	import { onMount, tick } from 'svelte';
 	import { dateTime } from '#lib/format.js';
+	import { pageLoads } from '#lib/forms.js';
 	import { createPasskey, passkeyCeremony, supportsPasskeys } from '#lib/passkeys.js';
 	import type { Passkey } from '#lib/server/account/types.js';
 	import type { ShownProblem } from '#lib/types.js';
@@ -84,7 +85,7 @@
 			if (answer) {
 				if (answer.recovery_codes) codes = answer.recovery_codes;
 				adding = false;
-				await invalidateAll();
+				if (!answer.recovery_codes || (await pageLoads())) await invalidateAll();
 			}
 		} catch (err) {
 			problem = err instanceof Error ? err.message : 'The passkey did not work. Try again.';
@@ -97,7 +98,7 @@
 <section class="card pad" aria-labelledby="passkeys">
 	<h2 id="passkeys">Passkeys</h2>
 	<p>Sign in with your fingerprint, face or device PIN instead of a password.</p>
-	{#if codes && recoveryCodesLeft > 0}<RecoveryReveal {codes} />{/if}
+	{#if codes}<RecoveryReveal {codes} />{/if}
 	{#if result?.problem}<ProblemNotice problem={result.problem} />{/if}
 	{#if result?.saved}<Notice tone="success" live><p>Passkey renamed.</p></Notice>{/if}
 	{#if passkeys.length}

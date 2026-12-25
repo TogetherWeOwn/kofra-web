@@ -20,7 +20,7 @@
 <section class="card pad" aria-labelledby="recovery">
 	<h2 id="recovery">Recovery codes</h2>
 	<p>Use a recovery code if you lose access to your authenticator app or passkey.</p>
-	<p>{count} left</p>
+	<p>{result?.codes?.length ?? count} left</p>
 	{#if result?.codes}<RecoveryReveal codes={result.codes} />{/if}
 	{#if enabled}
 		<ActionForm action="?/recovery" {csrf} {result}>

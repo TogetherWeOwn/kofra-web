@@ -31,6 +31,7 @@
 	} = $props();
 
 	const accountUrl = resolve('/(app)/account');
+	const on = $derived(enabled || Boolean(result?.codes));
 
 	function discardSetup(event: MouseEvent) {
 		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -42,9 +43,9 @@
 <section class="card pad" aria-labelledby="two-step">
 	<h2 id="two-step">Two-step verification</h2>
 	<p>Use an authenticator app to add a second step to sign-in.</p>
-	<p>{enabled ? 'On' : 'Off'}</p>
+	<p>{on ? 'On' : 'Off'}</p>
 	{#if result?.codes}<RecoveryReveal codes={result.codes} />{/if}
-	{#if enabled}
+	{#if on}
 		{#if disable || result?.section === 'totpDisable'}
 			<p>
 				Turn off the authenticator app? {#if !hasPasskeys}Your recovery codes will also stop

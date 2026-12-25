@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { enhanceOnce, focusFirstInvalid } from '#lib/forms.js';
+	import { enhanceOnce, focusFirstInvalid, pageLoads } from '#lib/forms.js';
 	import type { Snippet } from 'svelte';
 	import type { ShownProblem } from '#lib/types.js';
 	import ProblemNotice from '../ProblemNotice.svelte';
@@ -27,7 +27,8 @@
 	{action}
 	class:form={styled}
 	use:enhance={enhanceOnce(({ formElement }) => async ({ update, result }) => {
-		await update({ reset: false, invalidateAll });
+		const once = result.type === 'success' && Boolean(result.data?.codes);
+		await update({ reset: false, invalidateAll: invalidateAll && (!once || (await pageLoads())) });
 		if (result.type === 'failure') await focusFirstInvalid(formElement);
 	})}
 >
