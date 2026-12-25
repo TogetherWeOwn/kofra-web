@@ -6,8 +6,8 @@ import { dirname, join, posix } from 'node:path';
 import { getPropertyName, unwrapExpression } from '../utils.ts';
 
 const WORKER_SOURCE_CANDIDATE = /(?:^|\/)apps\/[^/]+\/src\//u;
-const WORKER_SOURCE_RELATIVE = /^apps\/[^/]+\/src\//u;
 const TEST_FILE_PATTERN = /\.(?:test|spec)\.[cm]?[jt]sx?$/u;
+const REPO_ROOT_MARKERS = ['pnpm-workspace.yaml', '.git'] as const;
 const CONSOLE_CANDIDATE_PATTERN = /\\|\b(?:console|globalThis|window|self)\b/u;
 const CONSOLE_MODULES = new Set(['console', 'node:console']);
 const GLOBAL_OBJECTS = new Set(['globalThis', 'window', 'self']);
@@ -41,10 +41,8 @@ const rootMarkerCache = new Map<string, string | null>();
 
 const toPosix = (filePath: string) => filePath.replaceAll('\\', '/');
 
-const isWithin = (rootPosix: string, filePosix: string) => {
-	const rel = posix.relative(rootPosix, filePosix);
-	return rel !== '' && !rel.startsWith('..') && !posix.isAbsolute(rel);
-};
+const isAbsolutePath = (normalizedPath: string) =>
+	posix.isAbsolute(normalizedPath) || /^[a-zA-Z]:\//u.test(normalizedPath);
 
 const findUp = (startDir: string, markers: ReadonlyArray<string>): string | null => {
 	const cacheKey = `${markers.join(',')}\0${startDir}`;
@@ -65,36 +63,35 @@ const findUp = (startDir: string, markers: ReadonlyArray<string>): string | null
 	}
 };
 
-const resolveWorkerRepoRoot = (filename: string, cwd: string): string | null => {
+const matchRelativeWorkerRoot = (
+	baseRoot: string,
+	relPath: string,
+	greedy: boolean
+): string | null => {
+	const pattern = greedy ? /^(.*(?:^|\/))apps\/[^/]+\/src\//u : /^(.*?(?:^|\/))apps\/[^/]+\/src\//u;
+	const match = pattern.exec(relPath);
+	if (!match) return null;
+	const prefix = (match[1] ?? '').replace(/\/$/u, '');
+	if (baseRoot === '') return prefix;
+	return prefix === '' ? baseRoot : posix.join(baseRoot, prefix);
+};
+
+const resolveWorkerRepoRoot = (filename: string): string | null => {
 	if (TEST_FILE_PATTERN.test(filename)) return null;
 	const normalizedFile = toPosix(filename);
 	if (!WORKER_SOURCE_CANDIDATE.test(normalizedFile)) return null;
-	if (!posix.isAbsolute(normalizedFile)) {
-		return WORKER_SOURCE_RELATIVE.test(normalizedFile) ? '' : null;
+	if (!isAbsolutePath(normalizedFile)) {
+		return matchRelativeWorkerRoot('', normalizedFile, false);
 	}
-	const normalizedCwd = toPosix(cwd);
-	if (isWithin(normalizedCwd, normalizedFile)) {
-		const workspaceRoot = findUp(cwd, ['pnpm-workspace.yaml']);
-		const root =
-			workspaceRoot && isWithin(workspaceRoot, normalizedFile) ? workspaceRoot : normalizedCwd;
-		return WORKER_SOURCE_RELATIVE.test(posix.relative(root, normalizedFile)) ? root : null;
-	}
-	const repoMarkerRoot = findUp(dirname(filename), ['pnpm-workspace.yaml', '.git']);
-	if (repoMarkerRoot) {
-		return WORKER_SOURCE_RELATIVE.test(posix.relative(repoMarkerRoot, normalizedFile))
-			? repoMarkerRoot
-			: null;
+	const repoRoot = findUp(dirname(filename), REPO_ROOT_MARKERS);
+	if (repoRoot) {
+		return matchRelativeWorkerRoot(repoRoot, posix.relative(repoRoot, normalizedFile), false);
 	}
 	const configRoot = findUp(dirname(filename), ['.oxlintrc.json']);
 	if (configRoot) {
-		const relFromConfig = posix.relative(configRoot, normalizedFile);
-		const nested = /^(.*(?:^|\/))apps\/[^/]+\/src\//u.exec(relFromConfig);
-		if (!nested) return null;
-		const nestedPrefix = (nested[1] ?? '').replace(/\/$/u, '');
-		return nestedPrefix === '' ? configRoot : posix.join(configRoot, nestedPrefix);
+		return matchRelativeWorkerRoot(configRoot, posix.relative(configRoot, normalizedFile), true);
 	}
-	const fallback = /^(.*(?:^|\/))apps\/[^/]+\/src\//u.exec(normalizedFile);
-	return fallback ? (fallback[1] ?? '').replace(/\/$/u, '') : null;
+	return matchRelativeWorkerRoot('', normalizedFile, true);
 };
 
 const hasDeclareFlag = (node: ESTree.Node | null | undefined): boolean =>
@@ -253,7 +250,7 @@ export default defineRule({
 		}
 	},
 	create(context) {
-		const repoRoot = resolveWorkerRepoRoot(context.filename, context.cwd);
+		const repoRoot = resolveWorkerRepoRoot(context.filename);
 		if (repoRoot === null) return {};
 
 		const { sourceCode } = context;

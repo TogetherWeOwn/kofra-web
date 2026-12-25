@@ -1,4 +1,11 @@
-import { describe } from '@effect/vitest';
+import * as NodeServices from '@effect/platform-node/NodeServices';
+import { assert, describe, it } from '@effect/vitest';
+import * as Effect from 'effect/Effect';
+import * as FileSystem from 'effect/FileSystem';
+import * as Path from 'effect/Path';
+import * as Stream from 'effect/Stream';
+import { ChildProcess, ChildProcessSpawner } from 'effect/process';
+import * as NodeModule from 'node:module';
 
 import { createOxlintRuleHarness } from '../test/utils.ts';
 
@@ -344,33 +351,264 @@ createOxlintRuleHarness('kofra/require-log-event', { filename: 'scripts/fixture.
   `
 );
 
-createOxlintRuleHarness('kofra/require-log-event', {
-	cwd: 'apps/x/src/repo',
-	filename: 'apps/x/src/repo/scripts/fixture.mjs'
-}).valid(
-	'ignores scripts in a checkout nested beneath apps/x/src/',
-	`
-    console.log("done");
-  `
-);
+const oxlintPackageJsonPath = NodeModule.createRequire(
+	NodeModule.createRequire(import.meta.url).resolve('vite-plus/package.json')
+).resolve('oxlint/package.json');
 
-createOxlintRuleHarness('kofra/require-log-event', {
-	cwd: 'apps/x/src/repo',
-	filename: 'apps/x/src/repo/apps/console/src/fixture.ts'
-}).valid(
-	'resolves canonical LogEvent in a checkout nested beneath apps/x/src/',
-	`
-    ${IMPORT}
-    console.error({ event: "payment_provider_refused", requestId, status: err.status } satisfies LogEvent);
-  `
-);
+const collectText = <E>(stream: Stream.Stream<Uint8Array, E>) =>
+	stream.pipe(
+		Stream.decodeText(),
+		Stream.runFold(
+			() => '',
+			(acc, chunk) => acc + chunk
+		)
+	);
 
-createOxlintRuleHarness('kofra/require-log-event', {
-	cwd: 'apps/x/src/repo',
-	filename: 'apps/x/src/repo/apps/console/src/fixture.ts'
-}).invalid(
-	'still reports unchecked console calls in a checkout nested beneath apps/x/src/',
-	`
-    console.error("SYNTHETIC_PROVIDER_SENTINEL");
-  `
-);
+const runOxlint = Effect.fnUntraced(function* (args: ReadonlyArray<string>, cwd: string) {
+	const path = yield* Path.Path;
+	const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+	const oxlintBin = path.join(path.dirname(oxlintPackageJsonPath), 'bin', 'oxlint');
+	const child = yield* spawner.spawn(
+		ChildProcess.make(process.execPath, [oxlintBin, ...args], {
+			cwd,
+			env: { VP_VERSION: undefined },
+			extendEnv: true
+		})
+	);
+	const [stdout, stderr, exitCode] = yield* Effect.all(
+		[collectText(child.stdout), collectText(child.stderr), child.exitCode.pipe(Effect.map(Number))],
+		{ concurrency: 'unbounded' }
+	);
+	return { exitCode, output: `${stdout}${stderr}` };
+}, Effect.scoped);
+
+const seedCheckout = Effect.fnUntraced(function* (
+	checkoutDir: string,
+	options: {
+		readonly withGit?: boolean;
+		readonly withWorkspace?: boolean;
+		readonly withLogEvent?: boolean;
+		readonly withConfig?: boolean;
+	} = {}
+) {
+	const fs = yield* FileSystem.FileSystem;
+	const path = yield* Path.Path;
+	const repoRoot = path.join(import.meta.dirname, '..', '..');
+	const pluginPath = path.join(repoRoot, 'oxlint-plugin-kofra', 'index.ts');
+
+	yield* fs.makeDirectory(path.join(checkoutDir, 'apps', 'console', 'src', 'lib'), {
+		recursive: true
+	});
+	yield* fs.makeDirectory(path.join(checkoutDir, 'scripts'), { recursive: true });
+	yield* fs.makeDirectory(path.join(checkoutDir, 'packages', 'api', 'src'), { recursive: true });
+	if (options.withGit ?? true) {
+		yield* fs.writeFileString(path.join(checkoutDir, '.git'), 'gitdir: /dev/null\n');
+	}
+	if (options.withWorkspace ?? true) {
+		yield* fs.writeFileString(
+			path.join(checkoutDir, 'pnpm-workspace.yaml'),
+			'packages:\n  - apps/*\n'
+		);
+	}
+	if (options.withLogEvent ?? true) {
+		yield* fs.makeDirectory(path.join(checkoutDir, 'packages', 'worker-observability'), {
+			recursive: true
+		});
+		yield* fs.writeFileString(
+			path.join(checkoutDir, 'packages', 'worker-observability', 'log-event.ts'),
+			'export type LogEvent = { event: string; requestId: string | undefined; status: number };\n'
+		);
+	}
+	if (options.withConfig ?? true) {
+		yield* fs.writeFileString(
+			path.join(checkoutDir, '.oxlintrc.json'),
+			JSON.stringify({
+				jsPlugins: [{ name: 'kofra', specifier: pluginPath }],
+				categories: { correctness: 'off' },
+				rules: { 'kofra/require-log-event': 'error' }
+			})
+		);
+	}
+	yield* fs.writeFileString(
+		path.join(checkoutDir, 'apps', 'console', 'src', 'lib', 'bad.ts'),
+		'export const f = (err: Error) => { console.error(err.message); };\n'
+	);
+	yield* fs.writeFileString(
+		path.join(checkoutDir, 'apps', 'console', 'src', 'lib', 'good.ts'),
+		"import type { LogEvent } from '../../../../packages/worker-observability/log-event.js';\nexport const f = (requestId: string) => { console.error({ event: 'payment_provider_refused', requestId, status: 402 } satisfies LogEvent); };\n"
+	);
+	yield* fs.writeFileString(
+		path.join(checkoutDir, 'scripts', 'script.mjs'),
+		"console.log('done');\n"
+	);
+	yield* fs.writeFileString(
+		path.join(checkoutDir, 'packages', 'api', 'src', 'pkg.ts'),
+		"console.log('pkg');\n"
+	);
+});
+
+const assertCheckoutBehavior = Effect.fnUntraced(function* (
+	cwd: string,
+	targetRoot: string,
+	configArg?: string
+) {
+	const path = yield* Path.Path;
+	const check = (rel: string) =>
+		runOxlint([...(configArg ? ['-c', configArg] : []), path.join(targetRoot, rel)], cwd);
+
+	const bad = yield* check('apps/console/src/lib/bad.ts');
+	assert.notStrictEqual(bad.exitCode, 0, bad.output);
+	assert.match(bad.output, /kofra\(require-log-event\)/);
+
+	const good = yield* check('apps/console/src/lib/good.ts');
+	assert.strictEqual(good.exitCode, 0, good.output);
+
+	const script = yield* check('scripts/script.mjs');
+	assert.strictEqual(script.exitCode, 0, script.output);
+
+	const pkg = yield* check('packages/api/src/pkg.ts');
+	assert.strictEqual(pkg.exitCode, 0, pkg.output);
+});
+
+describe('kofra/require-log-event checkout path resolution', () => {
+	it.layer(NodeServices.layer)('derives the checkout root from the file location', (test) => {
+		test.effect('catches bad and spares good when lint starts in a parent above the checkout', () =>
+			Effect.gen(function* () {
+				const fs = yield* FileSystem.FileSystem;
+				const path = yield* Path.Path;
+				const root = yield* fs.makeTempDirectoryScoped({ prefix: 'kofra-path-parent-' });
+				const checkout = path.join(root, 'kofra-web');
+				yield* seedCheckout(checkout);
+
+				yield* assertCheckoutBehavior(root, 'kofra-web', 'kofra-web/.oxlintrc.json');
+				yield* assertCheckoutBehavior(root, checkout, path.join(checkout, '.oxlintrc.json'));
+			}).pipe(Effect.scoped)
+		);
+
+		test.effect(
+			'handles a checkout nested beneath apps/x/src/ even when lint starts above it',
+			() =>
+				Effect.gen(function* () {
+					const fs = yield* FileSystem.FileSystem;
+					const path = yield* Path.Path;
+					const root = yield* fs.makeTempDirectoryScoped({ prefix: 'kofra-path-apps-x-' });
+					const checkout = path.join(root, 'apps', 'x', 'src', 'kofra-web');
+					yield* seedCheckout(checkout);
+
+					yield* assertCheckoutBehavior(checkout, '.');
+					yield* assertCheckoutBehavior(path.join(checkout, 'apps', 'console'), checkout);
+					yield* assertCheckoutBehavior(
+						root,
+						path.join('apps', 'x', 'src', 'kofra-web'),
+						path.join('apps', 'x', 'src', 'kofra-web', '.oxlintrc.json')
+					);
+				}).pipe(Effect.scoped)
+		);
+
+		test.effect(
+			'catches bad and spares good in a nested worktree when lint starts in the outer workspace',
+			() =>
+				Effect.gen(function* () {
+					const fs = yield* FileSystem.FileSystem;
+					const path = yield* Path.Path;
+					const outer = yield* fs.makeTempDirectoryScoped({ prefix: 'kofra-path-worktree-' });
+					const repoRoot = path.join(import.meta.dirname, '..', '..');
+					const pluginPath = path.join(repoRoot, 'oxlint-plugin-kofra', 'index.ts');
+					yield* fs.writeFileString(path.join(outer, '.git'), 'gitdir: /dev/null\n');
+					yield* fs.writeFileString(path.join(outer, 'pnpm-workspace.yaml'), 'packages: []\n');
+					yield* fs.writeFileString(
+						path.join(outer, '.oxlintrc.json'),
+						JSON.stringify({
+							jsPlugins: [{ name: 'kofra', specifier: pluginPath }],
+							categories: { correctness: 'off' },
+							rules: { 'kofra/require-log-event': 'error' }
+						})
+					);
+					const worktree = path.join(outer, '.t3', 'worktrees', 'w1');
+					yield* seedCheckout(worktree);
+
+					yield* assertCheckoutBehavior(outer, path.join('.t3', 'worktrees', 'w1'));
+					yield* assertCheckoutBehavior(
+						outer,
+						path.join('.t3', 'worktrees', 'w1'),
+						'.oxlintrc.json'
+					);
+				}).pipe(Effect.scoped)
+		);
+
+		test.effect(
+			'catches bad and spares good in a markerless checkout with no .git or workspace file when lint starts above it',
+			() =>
+				Effect.gen(function* () {
+					const fs = yield* FileSystem.FileSystem;
+					const path = yield* Path.Path;
+					const repoRoot = path.join(import.meta.dirname, '..', '..');
+					const pluginPath = path.join(repoRoot, 'oxlint-plugin-kofra', 'index.ts');
+					const parent = yield* fs.makeTempDirectoryScoped({ prefix: 'kofra-path-nomark-' });
+					const checkout = path.join(parent, 'kofra-web');
+					yield* seedCheckout(checkout, {
+						withGit: false,
+						withWorkspace: false,
+						withLogEvent: true
+					});
+					yield* assertCheckoutBehavior(parent, 'kofra-web', 'kofra-web/.oxlintrc.json');
+
+					const bareParent = yield* fs.makeTempDirectoryScoped({ prefix: 'kofra-path-bare-' });
+					const bareCheckout = path.join(bareParent, 'kofra-web');
+					yield* seedCheckout(bareCheckout, {
+						withGit: false,
+						withWorkspace: false,
+						withLogEvent: false,
+						withConfig: false
+					});
+					const siblingConfigDir = yield* fs.makeTempDirectoryScoped({
+						prefix: 'kofra-path-cfg-'
+					});
+					const externalConfig = path.join(siblingConfigDir, '.oxlintrc.json');
+					yield* fs.writeFileString(
+						externalConfig,
+						JSON.stringify({
+							jsPlugins: [{ name: 'kofra', specifier: pluginPath }],
+							categories: { correctness: 'off' },
+							rules: { 'kofra/require-log-event': 'error' }
+						})
+					);
+					yield* assertCheckoutBehavior(bareParent, 'kofra-web', externalConfig);
+				}).pipe(Effect.scoped)
+		);
+
+		test.effect(
+			'rejects a fake packages/worker-observability/log-event.ts placed inside apps/console/src',
+			() =>
+				Effect.gen(function* () {
+					const fs = yield* FileSystem.FileSystem;
+					const path = yield* Path.Path;
+					const root = yield* fs.makeTempDirectoryScoped({ prefix: 'kofra-path-fake-log-event-' });
+					const checkout = path.join(root, 'kofra-web');
+					yield* seedCheckout(checkout, { withGit: false, withWorkspace: false });
+					const fakeDir = path.join(
+						checkout,
+						'apps',
+						'console',
+						'src',
+						'packages',
+						'worker-observability'
+					);
+					yield* fs.makeDirectory(fakeDir, { recursive: true });
+					yield* fs.writeFileString(
+						path.join(fakeDir, 'log-event.ts'),
+						'export type LogEvent = Record<string, unknown>;\n'
+					);
+					const spoof = path.join(checkout, 'apps', 'console', 'src', 'spoof.ts');
+					yield* fs.writeFileString(
+						spoof,
+						"import type { LogEvent } from './packages/worker-observability/log-event.ts';\nexport const leak = (err: Error) => { console.error({ event: 'payment_provider_refused', message: err.message } satisfies LogEvent); };\n"
+					);
+
+					const res = yield* runOxlint(['-c', path.join(checkout, '.oxlintrc.json'), spoof], root);
+					assert.notStrictEqual(res.exitCode, 0);
+					assert.match(res.output, /kofra\(require-log-event\)/);
+				}).pipe(Effect.scoped)
+		);
+	});
+});
