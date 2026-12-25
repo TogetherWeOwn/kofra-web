@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse, type AST } from 'svelte/compiler';
 import { describe, expect, it } from 'vitest';
-import { submitOnce } from './forms.js';
+import { sameFormEntries, submitOnce } from './forms.js';
 
 type Listener = (event: Event) => void;
 
@@ -80,6 +80,23 @@ describe('submitOnce', () => {
 		const t = fakes();
 		t.stop();
 		expect(t.document.listeners.size + t.window.listeners.size).toBe(0);
+	});
+});
+
+describe('sameFormEntries', () => {
+	it('matches identical entries and treats a trailing space as changed', () => {
+		expect(sameFormEntries([['name', '  Alpha  ']], [['name', '  Alpha  ']])).toBe(true);
+		expect(sameFormEntries([['name', 'Alpha']], [['name', 'Alpha ']])).toBe(false);
+		expect(sameFormEntries([['name', 'Alpha']], [['name', 'Alpha Jo']])).toBe(false);
+		expect(
+			sameFormEntries(
+				[['name', 'Alpha']],
+				[
+					['name', 'Alpha'],
+					['extra', '1']
+				]
+			)
+		).toBe(false);
 	});
 });
 
