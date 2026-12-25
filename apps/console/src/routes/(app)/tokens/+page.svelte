@@ -40,7 +40,7 @@
 						<td>
 							{token.scopes.join(', ')}
 						</td>
-						<td>{token.buckets?.join(', ') ?? 'All'}</td>
+						<td class="wrap-cell">{token.buckets?.join(', ') ?? 'All'}</td>
 						<td>{token.expires_at ? dateTime(token.expires_at) : 'Never'}</td>
 						<td>{token.last_used_at ? dateTime(token.last_used_at) : 'Never'}</td>
 						<td>{token.created_by === data.user ? 'You' : token.created_by}</td>

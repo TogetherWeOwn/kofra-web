@@ -204,6 +204,7 @@
 <style>
 	.events {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-2);
 		font-size: var(--font-size-sm);
 	}
@@ -214,10 +215,14 @@
 		border-bottom: 1px solid var(--color-line);
 		padding-bottom: var(--space-2);
 	}
+	.events li > :first-child {
+		min-width: 0;
+	}
 	.events li:last-child {
 		border-bottom: 0;
 	}
-	.events time {
+	.events .muted {
 		white-space: nowrap;
+		flex: none;
 	}
 </style>
