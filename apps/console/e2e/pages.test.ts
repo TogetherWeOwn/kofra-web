@@ -212,6 +212,41 @@ test('every console page fits at 390 px and 320 px with a 63-character bucket na
 			await expect(page.getByRole('link', { name: longBucket, exact: true })).toBeVisible();
 		}
 		await checkFit(path, path === '/buckets' ? [`a[href="/buckets/${longBucket}"]`] : []);
+		if (path === '/keys' || path === '/buckets') {
+			const names =
+				path === '/keys'
+					? ['laptop-read-only', 'photo-sync', 'nightly-backup']
+					: ['family-photos', 'media-archive'];
+			for (const width of [320, 390, 641, 700, 901, 1280] as const) {
+				await page.setViewportSize({ width, height: 844 });
+				const { scrollWidth, wrapped } = await page.evaluate((labels) => {
+					const out: string[] = [];
+					const found = new Set<string>();
+					for (const th of document.querySelectorAll('tbody th')) {
+						const text = th.textContent?.trim() ?? '';
+						if (!labels.includes(text)) continue;
+						found.add(text);
+						const walker = document.createTreeWalker(th, NodeFilter.SHOW_TEXT);
+						for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+							const raw = node.textContent ?? '';
+							const start = raw.search(/\S/);
+							if (start < 0) continue;
+							const range = document.createRange();
+							range.setStart(node, start);
+							range.setEnd(node, raw.trimEnd().length);
+							const lines = [...range.getClientRects()].filter((r) => r.width > 0).length;
+							if (lines > 1) out.push(`${text} (${lines} lines)`);
+						}
+					}
+					for (const label of labels) {
+						if (!found.has(label)) out.push(`${label} missing`);
+					}
+					return { scrollWidth: document.documentElement.scrollWidth, wrapped: out };
+				}, names);
+				if (scrollWidth > width) overflows.push(`${path} at ${width}px: ${scrollWidth}px`);
+				for (const item of wrapped) overflows.push(`${path} at ${width}px wrapped ${item}`);
+			}
+		}
 	}
 
 	expect(overflows).toEqual([]);

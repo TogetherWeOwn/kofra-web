@@ -137,8 +137,6 @@ ol {
 }
 .tbl tbody th {
 	font-weight: var(--font-weight-medium);
-	white-space: normal;
-	overflow-wrap: anywhere;
 }
 .tbl .cell-link {
 	display: inline-flex;
@@ -167,9 +165,6 @@ ol {
 	.tbl th,
 	.tbl td {
 		padding: 10px var(--space-2);
-	}
-	.tbl .wrap-cell {
-		min-width: 0;
 	}
 	.hs {
 		display: none;

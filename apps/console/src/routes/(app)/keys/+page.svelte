@@ -105,7 +105,7 @@
 					{#each data.keys as k (k.id)}
 						<tr>
 							{#if f.keyNames}
-								<th scope="row">{k.name ?? 'Unnamed key'}</th>
+								<th scope="row" class="wrap-cell">{k.name ?? 'Unnamed key'}</th>
 								<td class="hs mono">{k.id}</td>
 							{:else}
 								<th scope="row" class="mono">{k.id}</th>
