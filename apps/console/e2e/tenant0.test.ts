@@ -400,6 +400,30 @@ for (const [what, fail] of [
 			await expect(list.filter({ hasText: 'first.txt' })).toContainText('Uploaded, 9 B');
 		});
 
+test('a list that takes long is said to be behind, and still comes in', async ({ page }) => {
+	await page.clock.install();
+	await page.goto('/buckets/scratch');
+	await ready(page);
+	const answered = Promise.withResolvers<void>();
+	await page.route(listAgain, async (route) => {
+		await answered.promise;
+		await route.continue().catch(() => {});
+	});
+	const asked = page.waitForRequest((req) => listAgain(new URL(req.url())));
+	await page.locator('input[type="file"]').setInputFiles(textFile('slow-list.txt'));
+	await asked;
+	const again = main(page).getByRole('button', { name: 'Refresh the list' });
+	await expect(page.getByRole('listitem').filter({ hasText: 'slow-list.txt' })).toContainText(
+		'Uploaded'
+	);
+	await expect(again).toHaveCount(0);
+	await page.clock.fastForward(10_000);
+	await expect(again).toBeVisible();
+	answered.resolve();
+	await expect(main(page).getByRole('rowheader', { name: 'slow-list.txt' })).toBeVisible();
+	await expect(again).toHaveCount(0);
+});
+
 test('a small upload whose answer is lost shows in the list, beside a file left to retry', async ({
 	page
 }) => {

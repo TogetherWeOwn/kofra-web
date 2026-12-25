@@ -44,6 +44,7 @@
 	const retryable = $derived(items.filter((i) => i.state === 'failed' && !i.final));
 	const active = $derived(items.some((i) => i.state === 'waiting' || i.state === 'uploading'));
 
+	const LIST_WAIT_MS = 10_000;
 	const transfers = new Map<number, Transfer>();
 	const queue: number[] = [];
 	let running = false;
@@ -51,7 +52,7 @@
 	let check = new AbortController();
 	/** The bucket may hold files that the list does not show. */
 	let stale = false;
-	/** The last try to refresh the list failed. */
+	/** The last try to refresh the list failed, or takes long. */
 	let behind = $state(false);
 	function leave() {
 		stopped = true;
@@ -101,6 +102,7 @@
 		check.abort();
 		const { signal } = (check = new AbortController());
 		const { href, search } = location;
+		const late = setTimeout(() => (behind = true), LIST_WAIT_MS);
 		try {
 			const res = await fetch(bucketListingHref(bucket, search), { signal, redirect: 'manual' });
 			if (!res.ok) throw new Error(`The list answered ${res.status}.`);
@@ -111,6 +113,8 @@
 			stale = behind = false;
 		} catch {
 			if (!signal.aborted) behind = true;
+		} finally {
+			clearTimeout(late);
 		}
 	}
 
@@ -251,7 +255,7 @@
 		{/if}
 		{#if !active && behind}
 			<p class="muted">
-				The file list below could not be refreshed, so new files may be missing from it.
+				The file list below could not be refreshed yet, so new files may be missing from it.
 				<button class="btn-plain btn-sm" type="button" onclick={refresh}>Refresh the list</button>
 			</p>
 		{/if}
