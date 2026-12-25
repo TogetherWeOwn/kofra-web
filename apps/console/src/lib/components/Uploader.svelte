@@ -2,17 +2,26 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import { Upload } from '#lib/icons.js';
 	import { onDestroy } from 'svelte';
-	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { bytes } from '#lib/format.js';
+	import { bucketListingHref, fileHref } from '#lib/links.js';
 	import { uploadKey, validKey } from '#lib/paths.js';
-	import { upload, type Transfer } from '#lib/transfer.js';
+	import type { BucketList } from '#lib/server/bucket-list.js';
+	import { TransferError, upload, type Transfer } from '#lib/transfer.js';
 
 	let {
 		bucket,
 		prefix,
-		sample = false
-	}: { bucket: string; prefix: string; sample?: boolean } = $props();
+		sample = false,
+		canOpen,
+		onlist
+	}: {
+		bucket: string;
+		prefix: string;
+		sample?: boolean;
+		canOpen: boolean;
+		onlist: (list: BucketList) => void;
+	} = $props();
 
 	interface Item {
 		id: number;
@@ -23,6 +32,8 @@
 		message?: string;
 		/** Another try cannot work. */
 		final?: boolean;
+		/** Nobody can say whether this file is stored: see `Transfer`. */
+		unsure?: boolean;
 	}
 	let items = $state<Item[]>([]);
 	let dragging = $state(false);
@@ -33,12 +44,19 @@
 	const retryable = $derived(items.filter((i) => i.state === 'failed' && !i.final));
 	const active = $derived(items.some((i) => i.state === 'waiting' || i.state === 'uploading'));
 
+	const LIST_WAIT_MS = 10_000;
 	const transfers = new Map<number, Transfer>();
 	const queue: number[] = [];
 	let running = false;
 	let stopped = false;
+	let check = new AbortController();
+	/** The bucket may hold files that the list does not show. */
+	let stale = false;
+	/** The last try to refresh the list failed, or takes long. */
+	let behind = $state(false);
 	function leave() {
 		stopped = true;
+		check.abort();
 		queue.length = 0;
 		for (const t of transfers.values()) t.discard();
 		transfers.clear();
@@ -61,6 +79,7 @@
 			const it = items.find((i) => i.id === id)!;
 			it.state = 'waiting';
 			it.message = undefined;
+			it.unsure = false;
 			queue.push(id);
 		}
 		void work();
@@ -69,18 +88,40 @@
 	async function work() {
 		if (running) return;
 		running = true;
-		while (queue.length) {
-			await send();
-			if (stopped) return;
-			// A refresh that fails puts an error page here, and the files to retry would go with it.
-			if (!retryable.length) await invalidateAll().catch(() => undefined);
-		}
+		check.abort();
+		while (queue.length) await send();
 		running = false;
+		if (!stopped && stale) await refresh();
+	}
+
+	/**
+	 * Reads the list and nothing else. Loading the page's data again would put an error page here
+	 * when it fails, and the uploads, with the files to retry, would go with it.
+	 */
+	async function refresh() {
+		check.abort();
+		const { signal } = (check = new AbortController());
+		const { href, search } = location;
+		const late = setTimeout(() => (behind = true), LIST_WAIT_MS);
+		try {
+			const res = await fetch(bucketListingHref(bucket, search), { signal, redirect: 'manual' });
+			if (!res.ok) throw new Error(`The list answered ${res.status}.`);
+			const list = (await res.json()) as BucketList;
+			// Another folder or bucket may be open by now.
+			if (signal.aborted || location.href !== href) return;
+			onlist(list);
+			stale = behind = false;
+		} catch {
+			if (!signal.aborted) behind = true;
+		} finally {
+			clearTimeout(late);
+		}
 	}
 
 	async function send() {
 		let ok = 0;
 		let failed = 0;
+		let unsure = 0;
 		announce = 'Uploading.';
 		while (queue.length) {
 			const id = queue.shift()!;
@@ -94,9 +135,11 @@
 				continue;
 			}
 			it.state = 'uploading';
+			const transfer = transfers.get(id)!;
 			try {
-				await transfers.get(id)!.run((n) => (it.sent = n));
+				await transfer.run((n) => (it.sent = n));
 				transfers.delete(id);
+				stale = true;
 				it.state = 'done';
 				it.sent = it.size;
 				ok++;
@@ -104,10 +147,20 @@
 				if (stopped) return;
 				it.state = 'failed';
 				it.message = err instanceof Error ? err.message : 'The upload failed.';
-				failed++;
+				if (transfer.unsure) {
+					stale = true;
+					it.unsure = true;
+					unsure++;
+				} else {
+					failed++;
+					if (err instanceof TransferError && err.code === 'taken') {
+						it.message += ' Give your file a different name, then upload it again.';
+						it.final = true;
+					}
+				}
 			}
 		}
-		announce = `${ok} uploaded${failed ? `, ${failed} failed` : ''}.`;
+		announce = `${ok} uploaded${unsure ? `, ${unsure} not confirmed` : ''}${failed ? `, ${failed} failed` : ''}.`;
 	}
 
 	function picked(e: Event) {
@@ -160,7 +213,7 @@
 			{#if sample}
 				The demo accepts files up to 25 MB and keeps only their names and sizes.
 			{:else}
-				A file with the same name is never replaced: delete it first.
+				Uploads never replace a file. If a name is taken, choose a different name for yours.
 			{/if}
 		</p>
 	</div>
@@ -178,7 +231,13 @@
 					<span class="st" class:bad={it.state === 'failed'}>
 						{#if it.state === 'done'}Uploaded, {bytes(it.size)}
 						{:else if it.state === 'failed'}
-							Failed: {it.message}
+							{it.unsure ? 'Not confirmed' : 'Failed'}: {it.message}
+							{#if it.unsure}
+								Keep your original file, and check what is stored under this name.
+								{#if canOpen}
+									<a href={fileHref(bucket, it.key)} target="_blank">Open the file in a new tab</a>
+								{/if}
+							{/if}
 							{#if !it.final}
 								<button
 									class="btn-plain btn-sm"
@@ -201,13 +260,13 @@
 				type="button"
 				onclick={() => retry(retryable.map((i) => i.id))}
 			>
-				Retry all {retryable.length} failed files
+				Retry all {retryable.length} files
 			</button>
 		{/if}
-		{#if !active && retryable.length && items.some((i) => i.state === 'done')}
+		{#if !active && behind}
 			<p class="muted">
-				The file list below does not show the new files while a file is left to retry. Reloading the
-				page shows them, but drops the files to retry.
+				The file list below could not be refreshed yet, so new files may be missing from it.
+				<button class="btn-plain btn-sm" type="button" onclick={refresh}>Refresh the list</button>
 			</p>
 		{/if}
 	{/if}

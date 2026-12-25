@@ -4,6 +4,27 @@
 	import { CopyRun } from '#lib/copy-run.svelte.js';
 	import { bytes } from '#lib/format.js';
 	import { fileHref } from '#lib/links.js';
+	import type { MoveResult } from '#lib/server/files.js';
+
+	const RESULTS: Record<MoveResult, { tone: 'success' | 'warning'; title: string; text?: string }> =
+		{
+			moved: { tone: 'success', title: 'File moved' },
+			kept: {
+				tone: 'warning',
+				title: 'File copied, another file kept at the old name',
+				text: 'That file was stored there during the move, so it was not deleted. The original itself is gone: the new file may be the only copy.'
+			},
+			'copy-gone': {
+				tone: 'warning',
+				title: 'Move not finished: check both places',
+				text: 'Storage no longer knows the file at the new place as the copy this move made. It may have been replaced or deleted. This step deleted nothing. An earlier try may have deleted the original. Look at both before you delete anything.'
+			},
+			unconfirmed: {
+				tone: 'warning',
+				title: 'File copied, original not confirmed',
+				text: 'Storage did not say whether it deleted the original, so the new file may be the only copy. A file at the old name proves nothing: it may be another file, stored there since. Open both and compare them. Delete neither until you are sure.'
+			}
+		};
 
 	let { data } = $props();
 	const run = new CopyRun();
@@ -24,6 +45,15 @@
 	<meta name="description" content="Confirm that you want to move a file in {data.bucket}." />
 </svelte:head>
 
+<!-- In a new tab: this page holds the result and the retry, and going back to it would start over. -->
+{#snippet places()}
+	<p>
+		New place: <a href={fileHref(data.toBucket, data.toKey)} target="_blank">{data.toKey}</a> in {data.toBucket}.
+		Old place: <a href={fileHref(data.bucket, f.key)} target="_blank">{f.key}</a> in {data.bucket}.
+		Each opens in a new tab. A place without a file says so.
+	</p>
+{/snippet}
+
 <div class="ph">
 	<div>
 		<h1 class="long">Move {name}</h1>
@@ -32,28 +62,15 @@
 </div>
 
 {#if run.done}
-	<Notice
-		tone={run.done.move === 'moved' ? 'success' : 'warning'}
-		title={run.done.move === 'moved'
-			? 'File moved'
-			: run.done.move === 'kept'
-				? 'File copied, original kept'
-				: 'File copied, original not confirmed'}
-		live
-	>
-		<p>
-			It is now at <a href={fileHref(run.done.bucket, run.done.key)}>{run.done.key}</a> in {run.done
-				.bucket}.
-		</p>
-		{#if run.done.move === 'kept'}
+	{@const result = RESULTS[run.done.move as MoveResult] ?? RESULTS.unconfirmed}
+	<Notice tone={result.tone} title={result.title} live>
+		{#if result.text}
+			<p>{result.text}</p>
+			{@render places()}
+		{:else}
 			<p>
-				The original is still here: it changed during the move, or it could not be deleted. Check it
-				before you delete it.
-			</p>
-		{:else if run.done.move !== 'moved'}
-			<p>
-				Storage did not confirm that the original was deleted. Reload the folder in a minute to see
-				whether it is still there.
+				It was stored at <a href={fileHref(run.done.bucket, run.done.key)}>{run.done.key}</a> in {run
+					.done.bucket}.
 			</p>
 		{/if}
 	</Notice>
@@ -90,11 +107,20 @@
 			</label>
 		</div>
 		<p class="muted">
-			If the content of the original changes during the move, the original is kept. If it is only
-			stored again with the same content, it can still be deleted, and its new headers are lost. The
-			bytes pass through the console, so this counts as one download and one upload.
+			The original is deleted only while it is unchanged and the new file is in its place. Do not
+			change either file before the move has ended. The bytes pass through the console, so this
+			counts as one download and one upload.
 		</p>
 		<CopyProgress {run} size={f.size} doing="Moving" failed="Not moved" />
+		{#if run.failure && run.unsure}
+			<Notice tone="warning" title="The original may already be deleted">
+				<p>
+					The last step got no answer, so the new file may be the only copy. Do not replace or
+					delete it before you have checked both places.
+				</p>
+				{@render places()}
+			</Notice>
+		{/if}
 		<div class="actions">
 			<button class="btn-danger" type="submit" disabled={run.busy}>
 				{run.failure ? 'Move again' : 'Move file'}

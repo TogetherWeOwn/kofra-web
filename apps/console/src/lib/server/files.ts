@@ -45,7 +45,8 @@ export interface DeleteItem {
 	key: string;
 	size: number;
 	modified: string;
-	etag: string;
+	/** The version id storage gave this one stored file; a file stored again has another. */
+	generation: string;
 }
 
 export interface DeleteConfirmation {
@@ -66,7 +67,9 @@ export class FileError extends Error {
 	constructor(
 		readonly status: number,
 		message: string,
-		readonly hint?: string
+		readonly hint?: string,
+		/** For the page that uploads: `taken`, the name has a file; `replaced`, see `confirmStored`. */
+		readonly code?: 'taken' | 'replaced'
 	) {
 		super(message);
 		this.name = 'FileError';
@@ -85,6 +88,8 @@ export interface FileDetails {
 	type: string;
 	modified: string;
 	etag: string;
+	/** See `DeleteItem`; null where storage names no versions. */
+	generation: string | null;
 	/** Stored headers that a copy made here would not carry. */
 	unkept: string[];
 	/** Stored compressed (Content-Encoding): a copy made here would not say so. */
@@ -105,8 +110,12 @@ export interface MoveConfirmation {
 	token: string;
 }
 
-/** What became of the original of a move. */
-export type MoveResult = 'moved' | 'kept' | 'unconfirmed';
+/**
+ * How a move ended. `kept`: another file is at the old name now. `copy-gone`: storage
+ * does not know the file at the new place as this copy, so this step deleted nothing. That says
+ * nothing about either file: an earlier try may have deleted the original.
+ */
+export type MoveResult = 'moved' | 'kept' | 'copy-gone' | 'unconfirmed';
 
 export interface FileStore {
 	/** The most files one delete takes. */

@@ -50,7 +50,7 @@ it.each([
 
 it.each([
 	['a bucket', actions.default!, { confirm: 'other' }],
-	['files', deleteFiles.default!, { key: 'a.txt', etag: '"x"', token: 't' }],
+	['files', deleteFiles.default!, { key: 'a.txt', generation: 'g_1', token: 't' }],
 	['unfinished uploads', stopUploads.default!, { token: 't' }]
 ])('deletes no %s the confirmation did not cover', async (_, action, fields) => {
 	const called = vi.fn();

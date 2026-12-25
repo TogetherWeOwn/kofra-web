@@ -2,7 +2,6 @@ import {
 	FileError,
 	type ConsoleAccess,
 	type DeleteItem,
-	type DeleteResult,
 	type OpenUploads,
 	type OtherBucket
 } from '../files.js';
@@ -51,7 +50,9 @@ export class Tenant0Files extends StoredFiles {
 				const batch = keys.slice(i, i + 8);
 				const heads = await Promise.all(batch.map((k) => this.#storage.head(bucket, k)));
 				for (const h of heads)
-					out.push(h && { size: h.size, modified: isoOrEmpty(h.modified), etag: h.etag });
+					out.push(
+						h && { size: h.size, modified: isoOrEmpty(h.modified), generation: h.generation }
+					);
 			}
 		} catch (err) {
 			storageFailure(err);
@@ -59,21 +60,12 @@ export class Tenant0Files extends StoredFiles {
 		return out;
 	}
 
-	protected async remove(bucket: string, items: DeleteItem[]): Promise<DeleteResult> {
-		const result: DeleteResult = { deleted: [], skipped: [], unconfirmed: [] };
-		for (const item of items) {
-			try {
-				await this.#storage.deleteObject(bucket, item.key, item.etag);
-				result.deleted.push(item.key);
-			} catch (err) {
-				// If-Match answers 412 for a file changed since the page was shown, 404 for one gone.
-				if (err instanceof StorageError && (err.status === 412 || err.status === 404))
-					result.skipped.push(item.key);
-				else result.unconfirmed.push(item.key);
-			}
+	override async deleteFiles(bucket: string, items: DeleteItem[], token: string) {
+		try {
+			return await super.deleteFiles(bucket, items, token);
+		} finally {
+			this.#api.forget();
 		}
-		this.#api.forget();
-		return result;
 	}
 
 	static async #uploadsDigest(bucket: string, uploads: { key: string; uploadId: string }[]) {

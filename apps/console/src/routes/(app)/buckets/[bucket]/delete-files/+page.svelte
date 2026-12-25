@@ -74,7 +74,7 @@
 		{#if data.cursor}<input type="hidden" name="cursor" value={data.cursor} />{/if}
 		{#each data.items as item (item.key)}
 			<input type="hidden" name="key" value={item.key} />
-			<input type="hidden" name="etag" value={item.etag} />
+			<input type="hidden" name="generation" value={item.generation} />
 		{/each}
 		<div class="check">
 			<input
@@ -96,9 +96,7 @@
 			</p>
 		{/if}
 		<p class="muted">
-			A file whose content changed after this page was shown is kept, and the result says so. One
-			that was only stored again with the same content can still be deleted, and its new headers
-			with it.
+			A file that was stored again after this page was shown is kept, and the result says so.
 		</p>
 		<div class="actions">
 			<button class="btn-danger" type="submit">Delete {files}</button>

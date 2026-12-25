@@ -16,7 +16,9 @@
 	import { bytes, count, date, dateTime } from '#lib/format.js';
 	import { validKey } from '#lib/paths.js';
 
-	let { data } = $props();
+	let { data: loaded } = $props();
+	// The uploader puts a newer list here; the page's next load takes over again.
+	let data = $derived(loaded);
 	const b = $derived(data.bucket);
 	const empty = $derived(data.listing.folders.length === 0 && data.listing.files.length === 0);
 	const parent = $derived(
@@ -68,10 +70,10 @@
 {#if r.deleted || r.skipped || r.unconfirmed}
 	<Notice
 		tone={r.unconfirmed ? 'warning' : r.deleted ? 'success' : 'info'}
-		title={r.deleted ? 'Files deleted' : 'No files deleted'}
+		title={r.deleted ? 'Files deleted' : r.unconfirmed ? 'Not confirmed' : 'No files deleted'}
 		live
 	>
-		<p>{plural(r.deleted, 'file')} deleted.</p>
+		{#if r.deleted || !r.unconfirmed}<p>{plural(r.deleted, 'file')} deleted.</p>{/if}
 		{#if r.skipped}
 			<p>
 				{plural(r.skipped, 'file')} kept: changed after you confirmed, or already gone.
@@ -100,7 +102,13 @@
 	</Notice>
 {/if}
 
-{#if data.canWrite}<Uploader bucket={b.name} prefix={data.prefix} sample={data.sample} />{/if}
+{#if data.canWrite}<Uploader
+		bucket={b.name}
+		prefix={data.prefix}
+		sample={data.sample}
+		canOpen={data.canOpen}
+		onlist={(list) => (data = { ...data, ...list })}
+	/>{/if}
 
 <section class="card" aria-labelledby="files-h">
 	<div class="card-bar">

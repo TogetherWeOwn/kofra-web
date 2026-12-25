@@ -17,7 +17,9 @@ type Answer = Record<string, unknown>;
 export class TransferError extends Error {
 	constructor(
 		message: string,
-		readonly status = 0
+		readonly status = 0,
+		/** `taken`: the name has a file. `replaced`: see `confirmStored`. */
+		readonly code?: unknown
 	) {
 		super(message);
 		this.name = 'TransferError';
@@ -40,10 +42,16 @@ function headers(url: string, csrf: string | undefined): Record<string, string> 
 
 function checked(status: number, body: Answer, fallback: string): Answer {
 	if (status >= 200 && status < 300) return body;
-	throw new TransferError(typeof body.message === 'string' ? body.message : fallback, status);
+	const message = typeof body.message === 'string' ? body.message : fallback;
+	throw new TransferError(message, status, body.code);
 }
 
-export async function post(url: string, csrf: string | undefined, body?: unknown): Promise<Answer> {
+export async function post(
+	url: string,
+	csrf: string | undefined,
+	body?: unknown,
+	keepalive = false
+): Promise<Answer> {
 	// Not cancelled when the page navigates: an upload the server has just started must reach the
 	// page, so it can still be stopped.
 	const res = await fetch(url, {
@@ -53,7 +61,8 @@ export async function post(url: string, csrf: string | undefined, body?: unknown
 			accept: 'application/json',
 			...headers(url, csrf)
 		},
-		body: body === undefined ? undefined : JSON.stringify(body)
+		body: body === undefined ? undefined : JSON.stringify(body),
+		keepalive
 	}).catch(() => {
 		throw new TransferError('The connection dropped.');
 	});
@@ -120,7 +129,9 @@ export class Transfer {
 	#target: Target | null = null;
 	#parts: { part: number; etag: string }[] = [];
 	/** A request that may have stored the file got no answer. */
-	#unsure = false;
+	#lost = false;
+	/** The last run failed, and nobody can say whether the file is stored. */
+	unsure = false;
 	readonly #stop = new AbortController();
 	readonly #steps: Steps;
 	readonly #csrf: string | undefined;
@@ -132,7 +143,8 @@ export class Transfer {
 		this.#waits = waits;
 	}
 
-	async #again<T>(step: () => Promise<T>): Promise<T> {
+	/** `cleanup`: also goes on after the transfer was stopped. */
+	async #again<T>(step: () => Promise<T>, cleanup = false): Promise<T> {
 		for (let i = 0; ; i++) {
 			try {
 				return await step();
@@ -140,7 +152,7 @@ export class Transfer {
 				const wait = this.#waits[i];
 				if (!(err instanceof TransferError && err.passing) || wait === undefined) throw err;
 				await new Promise((done) => setTimeout(done, wait));
-				if (this.#stop.signal.aborted) throw stopped();
+				if (!cleanup && this.#stop.signal.aborted) throw stopped();
 			}
 		}
 	}
@@ -161,14 +173,20 @@ export class Transfer {
 					? await this.#store(() => this.#steps.send(target, null, progress, this.#stop.signal))
 					: await this.#inParts(target, progress);
 			this.#target = null;
+			this.#lost = this.unsure = false;
 			return answer;
 		} catch (err) {
+			const replaced = err instanceof TransferError && err.code === 'replaced';
+			this.unsure = this.#lost || replaced;
+			// That upload is over. Another run starts a new one.
+			if (replaced) this.#lost = false;
 			if (!(err instanceof TransferError && err.passing) || this.#target?.method === 'PUT')
 				this.#drop();
-			if (this.#unsure && err instanceof TransferError && [404, 409].includes(err.status))
+			if (this.#lost && err instanceof TransferError && [404, 409].includes(err.status))
 				throw new TransferError(
-					`${err.message} The first try may have finished: check the file list.`,
-					err.status
+					`${err.message} The first try may have finished.`,
+					err.status,
+					err.code
 				);
 			throw err;
 		}
@@ -180,7 +198,7 @@ export class Transfer {
 			try {
 				return await step();
 			} catch (err) {
-				if (err instanceof TransferError && err.passing) this.#unsure = true;
+				if (err instanceof TransferError && err.passing) this.#lost = true;
 				throw err;
 			}
 		});
@@ -197,7 +215,12 @@ export class Transfer {
 			this.#parts.push({ part: n, etag: String(r.etag ?? '') });
 		}
 		return this.#store(() =>
-			post(target.complete_url, this.#csrf, { token: target.token, parts: this.#parts })
+			post(target.complete_url, this.#csrf, {
+				token: target.token,
+				parts: this.#parts,
+				// Then the server has storage prove that the file is there: see `confirmStored`.
+				...(this.#lost && { again: true })
+			})
 		);
 	}
 
@@ -206,13 +229,10 @@ export class Transfer {
 		const target = this.#target;
 		this.#target = null;
 		if (target?.method !== 'MULTIPART') return;
-		// keepalive lets this request finish while the page goes away.
-		fetch(target.abort_url, {
-			method: 'POST',
-			headers: { 'content-type': 'application/json', ...headers(target.abort_url, this.#csrf) },
-			body: JSON.stringify({ token: target.token }),
-			keepalive: true
-		}).catch(() => {});
+		// keepalive lets the first try finish while the page goes away. More tries need the page: the
+		// token opens the upload, so it is never stored in the browser.
+		const { abort_url, token } = target;
+		this.#again(() => post(abort_url, this.#csrf, { token }, true), true).catch(() => {});
 	}
 
 	discard() {
