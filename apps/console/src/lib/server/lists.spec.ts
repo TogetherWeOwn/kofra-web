@@ -14,8 +14,12 @@ function eventAt(index: number) {
 	};
 }
 
-/** A feed of `total` events served like the API: oldest first, never a null cursor, an empty page at the end. */
-function feed(total: number, maxPage = 200) {
+/**
+ * A feed of `total` events served like the API: oldest first, never a null cursor, and the cursor
+ * that was sent back again at the end. Events `hidden` matches are dropped after a page is read,
+ * as the API does for a token limited to some buckets.
+ */
+function feed(total: number, maxPage = 200, hidden: (index: number) => boolean = () => false) {
 	const cursors: (string | null)[] = [];
 	const api = new Kofra({
 		token: 'test',
@@ -26,7 +30,9 @@ function feed(total: number, maxPage = 200) {
 			cursors.push(query.get('cursor'));
 			const from = Number(query.get('cursor') ?? 0);
 			const size = Math.max(0, Math.min(Number(query.get('limit')), maxPage, total - from));
-			const data = Array.from({ length: size }, (_, k) => eventAt(from + k + 1));
+			const data = Array.from({ length: size }, (_, k) => from + k + 1)
+				.filter((index) => !hidden(index))
+				.map(eventAt);
 			return Response.json({ data, next_cursor: String(from + size) });
 		}
 	});
@@ -83,16 +89,20 @@ describe('oldest-first lists', () => {
 		);
 	});
 
-	it.each([0, 3, 203, 1803, 1999, 2000])(
-		'lists the newest six of %i events, newest first',
-		async (total) => {
-			const { api, cursors } = feed(total);
-			const ids = (await latestEvents(api, 6))?.map((e) => e.id);
-			const newest = Array.from({ length: Math.min(6, total) }, (_, k) => `evt_${total - k}`);
-			expect(ids).toEqual(newest);
-			expect(cursors).toHaveLength(Math.ceil(total / 200) + 1);
-		}
-	);
+	it.each([
+		{ total: 0, calls: 2 },
+		{ total: 3, calls: 2 },
+		{ total: 203, calls: 3 },
+		{ total: 1803, calls: 11 },
+		{ total: 1999, calls: 11 },
+		{ total: 2000, calls: 11 }
+	])('lists the newest six of $total events, newest first', async ({ total, calls }) => {
+		const { api, cursors } = feed(total);
+		const ids = (await latestEvents(api, 6))?.map((e) => e.id);
+		const newest = Array.from({ length: Math.min(6, total) }, (_, k) => `evt_${total - k}`);
+		expect(ids).toEqual(newest);
+		expect(cursors).toHaveLength(calls);
+	});
 
 	it.each([2001, 2200])('says it cannot tell the newest of %i events', async (total) => {
 		const { api, cursors } = feed(total);
@@ -101,10 +111,69 @@ describe('oldest-first lists', () => {
 	});
 
 	it.each([
+		{
+			label: 'the first 200 of 210 events hidden',
+			total: 210,
+			hidden: (i: number) => i <= 200,
+			ids: [210, 209, 208, 207, 206, 205],
+			calls: 3
+		},
+		{
+			label: 'events 201 to 400 of 410 hidden',
+			total: 410,
+			hidden: (i: number) => i > 200 && i <= 400,
+			ids: [410, 409, 408, 407, 406, 405],
+			calls: 4
+		},
+		{
+			label: 'the last 200 of 400 events hidden',
+			total: 400,
+			hidden: (i: number) => i > 200,
+			ids: [200, 199, 198, 197, 196, 195],
+			calls: 3
+		},
+		{
+			label: 'all 400 events hidden',
+			total: 400,
+			hidden: () => true,
+			ids: [],
+			calls: 3
+		},
+		{
+			label: 'the first 1,800 of 2,000 events hidden, at the call limit',
+			total: 2000,
+			hidden: (i: number) => i <= 1800,
+			ids: [2000, 1999, 1998, 1997, 1996, 1995],
+			calls: 11
+		},
+		{
+			label: 'the first 2,000 of 2,010 events hidden, past the call limit',
+			total: 2010,
+			hidden: (i: number) => i <= 2000,
+			ids: null,
+			calls: 11
+		}
+	])('reads past empty pages whose cursor moved: $label', async ({ total, hidden, ids, calls }) => {
+		const { api, cursors } = feed(total, 200, hidden);
+		const listed = await latestEvents(api, 6);
+		expect(listed?.map((e) => e.id) ?? null).toEqual(ids?.map((i) => `evt_${i}`) ?? null);
+		expect(cursors).toHaveLength(calls);
+	});
+
+	it('never takes an empty first page as the end, since no cursor was sent', async () => {
+		const { api, cursors } = scriptedFeed([
+			{ size: 0, next_cursor: 'start' },
+			{ size: 0, next_cursor: 'start' }
+		]);
+		expect(await latestEvents(api, 6)).toEqual([]);
+		expect(cursors).toEqual([null, 'start']);
+	});
+
+	it.each([
 		{ label: 'short non-final pages followed by newer events', total: 70, maxPage: 50 },
 		{ label: 'six events across three short pages', total: 6, maxPage: 2 },
 		{ label: 'ten short pages confirmed by an empty eleventh call', total: 500, maxPage: 50 }
-	])('keeps paging through $label until an empty page', async ({ total, maxPage }) => {
+	])('keeps paging through $label until the end', async ({ total, maxPage }) => {
 		const { api, cursors } = feed(total, maxPage);
 		const ids = (await latestEvents(api, 6))?.map((e) => e.id);
 		const newest = Array.from({ length: Math.min(6, total) }, (_, k) => `evt_${total - k}`);
@@ -116,7 +185,7 @@ describe('oldest-first lists', () => {
 		{ label: '501 events across eleven short pages', total: 501, maxPage: 50 },
 		{ label: '2,000 events across eleven short pages', total: 2000, maxPage: 199 }
 	])(
-		'reports incompleteness for $label when no empty page fits in the cap',
+		'reports incompleteness for $label when the end does not fit in the cap',
 		async ({ total, maxPage }) => {
 			const { api, cursors } = feed(total, maxPage);
 			expect(await latestEvents(api, 6)).toBeNull();
@@ -165,9 +234,31 @@ describe('oldest-first lists', () => {
 				{ size: 0, next_cursor: 'c1' }
 			],
 			expectedCalls: 3
+		},
+		{
+			label: 'an empty first page with a null cursor',
+			pages: [{ size: 0, next_cursor: null }],
+			expectedCalls: 1
+		},
+		{
+			label: 'an empty page with a null cursor after events',
+			pages: [
+				{ size: 2, next_cursor: 'c1' },
+				{ size: 0, next_cursor: null }
+			],
+			expectedCalls: 2
+		},
+		{
+			label: 'an empty page that goes back to an older cursor',
+			pages: [
+				{ size: 2, next_cursor: 'c1' },
+				{ size: 2, next_cursor: 'c2' },
+				{ size: 0, next_cursor: 'c1' }
+			],
+			expectedCalls: 3
 		}
 	])(
-		'reports incompleteness on $label without observing a valid empty page',
+		'reports incompleteness on $label without reaching the end of the feed',
 		async ({ pages, expectedCalls }) => {
 			const { api, cursors } = scriptedFeed(pages);
 			expect(await latestEvents(api, 6)).toBeNull();
@@ -189,8 +280,16 @@ describe('oldest-first lists', () => {
 			total: 0,
 			maxPage: 200,
 			maxCalls: 1,
-			ids: [],
+			ids: null,
 			calls: 1
+		},
+		{
+			label: 'two-call budget on an empty feed',
+			total: 0,
+			maxPage: 200,
+			maxCalls: 2,
+			ids: [],
+			calls: 2
 		},
 		{
 			label: 'one-call budget on a one-event feed',
