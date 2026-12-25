@@ -8,6 +8,7 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = ({ url, locals }) => ({
 	reset: url.searchParams.get('reset') === '1',
 	verified: url.searchParams.get('verified') === '1',
+	ended: url.searchParams.get('ended') === '1',
 	openSignup: openSignup(locals.selfServe)
 });
 
