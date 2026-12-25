@@ -122,6 +122,18 @@ test('create a bucket, refuse a wrong confirmation, then delete it', async ({ pa
 	).toHaveCount(0);
 });
 
+test('a bucket name that is too long is refused, not cut short', async ({ page }) => {
+	const long = 'photos-and-documents-of-the-lisbon-office-archived-at-the-end-of-2026';
+	await page.goto('/buckets?create');
+	await ready(page);
+	await page.getByLabel('Bucket name').pressSequentially(long);
+	await page.getByRole('button', { name: 'Create bucket' }).click();
+	await expect(page.getByLabel('Bucket name')).toHaveAttribute('aria-invalid', 'true');
+	await expect(page.getByLabel('Bucket name')).toHaveValue(long);
+	await page.goto('/buckets');
+	await expect(page.getByRole('link', { name: /^photos-and-documents/ })).toHaveCount(0);
+});
+
 test('a bucket may be named like a page, such as "new"', async ({ page }) => {
 	await page.goto('/buckets?create');
 	await ready(page);
