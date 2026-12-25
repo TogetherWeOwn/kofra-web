@@ -9,6 +9,7 @@
 	const input = $derived(form?.input);
 	const scopeProblem = $derived(form?.field === 'scopes' ? form.problem : undefined);
 	const expiryProblem = $derived(form?.field === 'expiry' ? form.problem : undefined);
+	let addresses = $derived(input?.addresses ?? '');
 	let expiry = $derived(input?.expiry ?? '90');
 	const title = $derived(data.rolling ? 'Roll token' : 'Create token');
 </script>
@@ -62,8 +63,8 @@
 						id="addresses"
 						name="addresses"
 						rows={3}
-						aria-describedby="addresses-help">{input?.addresses ?? ''}</textarea
-					>
+						bind:value={addresses}
+						aria-describedby="addresses-help"></textarea>
 					<p class="help" id="addresses-help">Enter one IP address per line.</p>
 				</div>
 				<div class="field">

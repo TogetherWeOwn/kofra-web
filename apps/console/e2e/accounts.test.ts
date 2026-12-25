@@ -117,7 +117,8 @@ test('authenticator sign-in refuses a wrong code and accepts the fake code', asy
 	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
 });
 
-test('keeps an account name typed before the page is interactive, then shows it as saved', async ({
+test('keeps an account name typed before the page is interactive, across background refreshes, then shows it as saved', async ({
+	context,
 	page
 }) => {
 	await login(page, owner);
@@ -125,9 +126,68 @@ test('keeps an account name typed before the page is interactive, then shows it 
 	const name = page.getByLabel('Name', { exact: true });
 	await typeEarly(page, '/account', 'Name', '  Typed early  ');
 	await expect(name).toHaveValue('  Typed early  ');
+
+	const otherTab = await context.newPage();
+	await otherTab.goto('/account');
+	await otherTab.locator('html[data-ready]').waitFor({ state: 'attached' });
+	await otherTab.getByLabel('Name', { exact: true }).fill('Updated elsewhere');
+	await otherTab.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(otherTab.getByText('Profile saved.')).toBeVisible();
+	await otherTab.close();
+
+	await page.getByRole('button', { name: 'Sign out all other devices' }).click();
+	await expect(page.getByText('Sign-out complete.')).toBeVisible();
+	await expect(name).toHaveValue('  Typed early  ');
+
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(page.getByText('Profile saved.')).toBeVisible();
 	await expect(name).toHaveValue('Typed early');
+
+	await name.fill('  Typed early  ');
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(name).toHaveValue('Typed early');
+
+	const pristineTab = await context.newPage();
+	await pristineTab.goto('/account');
+	await pristineTab.locator('html[data-ready]').waitFor({ state: 'attached' });
+	await expect(pristineTab.getByLabel('Name', { exact: true })).toHaveValue('Typed early');
+
+	await name.fill('  Server default  ');
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(name).toHaveValue('Server default');
+
+	await pristineTab.getByRole('button', { name: 'Sign out all other devices' }).click();
+	await expect(pristineTab.getByText('Sign-out complete.')).toBeVisible();
+	await expect(pristineTab.getByLabel('Name', { exact: true })).toHaveValue('Server default');
+	await pristineTab.close();
+});
+
+test('keeps token fields and allowed addresses typed before the page is interactive', async ({
+	page
+}) => {
+	await login(page, owner);
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	await typeEarly(page, '/tokens/new', [
+		['Name', 'Early token'],
+		['Buckets (optional)', 'photos, backups'],
+		['Allowed addresses (optional)', '192.0.2.1\n198.51.100.2']
+	]);
+	await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Early token');
+	await expect(page.getByLabel('Buckets (optional)', { exact: true })).toHaveValue(
+		'photos, backups'
+	);
+	await expect(page.getByLabel('Allowed addresses (optional)', { exact: true })).toHaveValue(
+		'192.0.2.1\n198.51.100.2'
+	);
+	await page.getByRole('button', { name: 'Create token' }).click();
+	await expect(page.getByText('Choose at least one listed scope.')).toBeVisible();
+	await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Early token');
+	await expect(page.getByLabel('Buckets (optional)', { exact: true })).toHaveValue(
+		'photos, backups'
+	);
+	await expect(page.getByLabel('Allowed addresses (optional)', { exact: true })).toHaveValue(
+		'192.0.2.1\n198.51.100.2'
+	);
 });
 
 test('account requires CSRF and tokens can be created, rolled, and revoked', async ({
