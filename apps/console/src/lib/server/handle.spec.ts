@@ -308,7 +308,6 @@ it('lets only the open sign-up page load the Turnstile challenge', async () => {
 	const handle = makeHandle(() => ({
 		...readConfig({ CONSOLE_MODE: 'demo' }),
 		mode: 'live',
-		assertionKey: new Uint8Array(32),
 		account: { fetch: async () => Response.json({}) },
 		selfServe: { on: true, turnstileSiteKey: 'synthetic-site-key', webdavEndpoint: null }
 	}));

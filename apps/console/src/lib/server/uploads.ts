@@ -1,15 +1,9 @@
 import { error, json } from '@sveltejs/kit';
 import { FileError } from './files.js';
-import { LiveFiles } from './live-files.js';
-import { StoredFiles } from './stored-files.js';
+import { Tenant0Files } from './tenant0/files.js';
 
-export function storedFiles(locals: App.Locals): StoredFiles {
-	if (!(locals.files instanceof StoredFiles)) error(404, { message: 'Not found.' });
-	return locals.files;
-}
-
-export function liveFiles(locals: App.Locals): LiveFiles {
-	if (!(locals.files instanceof LiveFiles)) error(404, { message: 'Not found.' });
+export function tenantFiles(locals: App.Locals): Tenant0Files {
+	if (!(locals.files instanceof Tenant0Files)) error(404, { message: 'Not found.' });
 	return locals.files;
 }
 
@@ -24,10 +18,8 @@ export async function answer(step: () => Promise<unknown>) {
 	try {
 		return json((await step()) ?? { ok: true });
 	} catch (err) {
-		if (err instanceof FileError) {
-			const { message, hint, code, status } = err;
-			return json({ message, hint, code }, { status });
-		}
+		if (err instanceof FileError)
+			return json({ message: err.message, hint: err.hint }, { status: err.status });
 		throw err;
 	}
 }

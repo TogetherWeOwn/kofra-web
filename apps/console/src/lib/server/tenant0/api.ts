@@ -71,7 +71,7 @@ export function mapStorage(
 			case 'BucketNotEmpty':
 				return new HttpProblem(
 					'bucket_not_empty',
-					`The bucket "${subject.bucket ?? ''}" has held files or uploads before, so it is kept. An empty bucket costs nothing.`
+					`The bucket "${subject.bucket ?? ''}" has held files before, so it is kept. An empty bucket costs nothing.`
 				);
 			case 'GrantNarrowingRefused':
 				return new HttpProblem(
@@ -516,9 +516,9 @@ export class Tenant0Api {
 	async #deleteBucket(name: string, dry: boolean): Promise<{ status: number; body?: unknown }> {
 		const { keys, capped } = await this.#deletable(name);
 		const losing = capped
-			? ' If it is deleted, access keys may lose access to it: there are too many to count.'
+			? ' Access keys may lose access to it: there are too many to count.'
 			: keys
-				? ` If it is deleted, ${keys} access key${keys === 1 ? ' loses' : 's lose'} access to it.`
+				? ` ${keys} access key${keys === 1 ? '' : 's'} lose access to it.`
 				: '';
 		if (dry)
 			return {
@@ -526,7 +526,7 @@ export class Tenant0Api {
 				body: {
 					dry_run: true,
 					operation: 'buckets.delete',
-					summary: `Deletes the bucket ${name}, unless storage keeps it.${losing}`,
+					summary: `Delete the empty bucket ${name}.${losing}`,
 					reversible: false,
 					effects: [{ resource: 'bucket', id: name, change: 'delete' }],
 					totals: { buckets: 1, objects: 0, stored_bytes: 0, keys: capped ? 0 : keys }

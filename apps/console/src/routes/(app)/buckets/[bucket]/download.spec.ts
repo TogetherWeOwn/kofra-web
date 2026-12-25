@@ -19,9 +19,8 @@ const prefix = 'reports/';
 const key = prefix + 'café & tea.txt';
 const date = '2026-01-02T00:00:00Z';
 const target = 'https://storage.example.test/synthetic-download';
-const content = '<script>1</script>';
 
-function liveConsole(role = 'owner') {
+function liveConsole() {
 	const paths: string[] = [];
 	const handle = makeHandle(() =>
 		readConfig({
@@ -33,7 +32,7 @@ function liveConsole(role = 'owner') {
 						user: { id: 'usr_example' },
 						session: { id: 'ses_example' },
 						csrf: 'csrf_test_0123456789',
-						workspaces: [{ id: 'ws_example', name: 'Example', role, state: 'active' }],
+						workspaces: [{ id: 'ws_example', name: 'Example', role: 'owner', state: 'active' }],
 						needs: null
 					});
 				}
@@ -68,27 +67,12 @@ function liveConsole(role = 'owner') {
 								bucket,
 								key,
 								method: 'GET',
-								expires_in_seconds: 900
+								expires_in_seconds: 300
 							});
 							return Response.json({ url: target });
 						default:
 							throw new Error(`Unexpected API call: ${url.pathname}`);
 					}
-				}
-			},
-			OUTBOUND: {
-				async fetch(request: Request) {
-					expect(request.url).toBe(target);
-					expect([...request.headers]).toEqual([['range', 'bytes=0-']]);
-					return new Response(content, {
-						status: 206,
-						headers: {
-							'content-type': 'text/html',
-							'content-range': 'bytes 0-17/18',
-							etag: '"e"',
-							'x-amz-request-id': 'internal'
-						}
-					});
 				}
 			}
 		})
@@ -97,7 +81,7 @@ function liveConsole(role = 'owner') {
 		const url = new URL(href, 'https://console.example.test');
 		const event = {
 			url,
-			request: new Request(url, { headers: onDownload ? { range: 'bytes=0-' } : {} }),
+			request: new Request(url),
 			params: { bucket },
 			route: { id: `/(app)/buckets/[bucket]${onDownload ? '/download' : ''}` },
 			locals: {},
@@ -120,7 +104,7 @@ function liveConsole(role = 'owner') {
 
 const folderUrl = `${path}?prefix=reports%2F&cursor=test%2Bcursor`;
 
-it('renders a live Download link and saves the file under its own name', async () => {
+it('renders a live Download link and passes its full key to the presign route', async () => {
 	const { open, paths } = liveConsole();
 	const page = await open(folderUrl);
 	expect(page.status).toBe(200);
@@ -128,32 +112,13 @@ it('renders a live Download link and saves the file under its own name', async (
 	expect(html).toContain('archive/');
 	expect(html).toContain('cursor=next%2Bpage');
 	expect(html).toContain('Delete bucket');
-	expect(html).toContain('Delete selected');
-	expect(html).toContain('Upload files');
-	expect(html).toContain(
-		`${path}/file?key=${encodeURIComponent(key)}&amp;cursor=${encodeURIComponent('test+cursor')}`
-	);
+	expect(html).not.toContain('Delete selected');
 	const href = html.match(/href="([^"]+)" aria-label="Download café &amp; tea\.txt"/)?.[1];
 	expect(href).toBe(`${path}/download?key=${encodeURIComponent(key)}`);
 	expect(paths).toEqual([`/v1${path}`, `/v1${path}/objects`]);
 
 	const result = await open(href!, true);
-	expect(result.status).toBe(206);
-	expect(await result.text()).toBe(content);
-	expect(result.headers.get('cache-control')).toBe('private, no-store');
-	expect(result.headers.get('content-range')).toBe('bytes 0-17/18');
-	// Never shown on the console's own address, whatever type it was stored with.
-	expect(result.headers.get('content-type')).toBe('application/octet-stream');
-	expect(result.headers.get('content-disposition')).toBe(
-		`attachment; filename="caf_ & tea.txt"; filename*=UTF-8''caf%C3%A9%20%26%20tea.txt`
-	);
-	expect(result.headers.get('x-amz-request-id')).toBeNull();
-});
-
-it('gives a viewer the list and downloads, without anything that changes the bucket', async () => {
-	const html = await (await liveConsole('viewer').open(folderUrl)).text();
-	expect(html).toContain('Your role can open and download files');
-	expect(html).toContain('aria-label="Download café &amp; tea.txt"');
-	for (const control of ['Upload files', 'Delete selected', 'Delete bucket', 'type="checkbox"'])
-		expect(html).not.toContain(control);
+	expect(result.status).toBe(303);
+	expect(result.headers.get('cache-control')).toBe('no-store');
+	expect(result.headers.get('location')).toBe(target);
 });

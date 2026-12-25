@@ -1,6 +1,5 @@
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
-import { liveWorkspace } from '#lib/server/workspace.js';
 import Overview from './+page.svelte';
 import type { PageProps } from './$types';
 
@@ -33,7 +32,7 @@ function overview(extra: object = {}) {
 		keyCount: 0,
 		recent: [],
 		canResumeSetup: true,
-		ws: { kind: 'live', features: { traffic: false, events: false, createBuckets: true } },
+		ws: { kind: 'live', features: { traffic: false, events: false } },
 		account: { s3_endpoint: 'https://storage.example.test' },
 		...extra
 	} as unknown as PageProps['data'];
@@ -83,10 +82,4 @@ describe('Recent activity on the overview', () => {
 		expect(html).toContain(shown);
 		expect(html.includes('<time')).toBe(recent !== null && recent.length > 0);
 	});
-});
-
-it.each([0, 1])('offers no bucket creation to a viewer (%i buckets)', (bucketCount) => {
-	const { features } = liveWorkspace('Example workspace', 'viewer');
-	const html = overview({ bucketCount, ws: { kind: 'live', features } });
-	expect(html).not.toMatch(/create (bucket|your first bucket)/i);
 });

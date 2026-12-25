@@ -42,8 +42,6 @@ declare global {
 		interface Error {
 			message: string;
 			hint?: string;
-			/** Pages that help to go on from here. */
-			links?: { label: string; href: string }[];
 			requestId?: string;
 			checkoutRecovery?: 'billing' | 'start';
 		}

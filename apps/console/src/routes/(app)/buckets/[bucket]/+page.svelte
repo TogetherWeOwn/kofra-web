@@ -7,8 +7,7 @@
 		bucketKeyHref,
 		bucketPageHref,
 		deleteFilesAction,
-		downloadHref,
-		fileHref
+		downloadHref
 	} from '#lib/links.js';
 	import { Download, File as FileIcon, Folder, Trash2 } from '#lib/icons.js';
 	import Notice from '#lib/components/Notice.svelte';
@@ -16,9 +15,7 @@
 	import { bytes, count, date, dateTime } from '#lib/format.js';
 	import { validKey } from '#lib/paths.js';
 
-	let { data: loaded } = $props();
-	// The uploader puts a newer list here; the page's next load takes over again.
-	let data = $derived(loaded);
+	let { data } = $props();
 	const b = $derived(data.bucket);
 	const empty = $derived(data.listing.folders.length === 0 && data.listing.files.length === 0);
 	const parent = $derived(
@@ -31,6 +28,10 @@
 
 <svelte:head>
 	<title>{b.name}: Kofra console</title>
+	<meta
+		name="description"
+		content="Browse, upload and download the files in the bucket {b.name}."
+	/>
 </svelte:head>
 
 <div class="ph">
@@ -57,54 +58,36 @@
 {#if data.created}
 	<Notice tone="success" title="Bucket created" live>
 		<p>
-			{data.canWrite ? 'Upload files below, or point' : 'Point'} an S3 tool at it with an
+			{data.uploadHint
+				? 'Connect a tool with an'
+				: 'Upload files below, or point an S3 tool at it with an'}
 			<a href={bucketKeyHref(b.name)}>access key for this bucket</a>.
 		</p>
 	</Notice>
 {/if}
 
-{#if r.deleted || r.skipped || r.unconfirmed}
-	<Notice
-		tone={r.unconfirmed ? 'warning' : r.deleted ? 'success' : 'info'}
-		title={r.deleted ? 'Files deleted' : r.unconfirmed ? 'Not confirmed' : 'No files deleted'}
-		live
-	>
-		{#if r.deleted || !r.unconfirmed}<p>{plural(r.deleted, 'file')} deleted.</p>{/if}
+{#if r.deleted || r.skipped || r.failed}
+	<Notice tone={r.failed ? 'warning' : 'success'} title="Files deleted" live>
+		<p>{plural(r.deleted, 'file')} deleted.</p>
 		{#if r.skipped}
 			<p>
 				{plural(r.skipped, 'file')} kept: changed after you confirmed, or already gone.
 			</p>
 		{/if}
-		{#if r.unconfirmed}
-			<p>
-				Storage did not confirm the delete of {plural(r.unconfirmed, 'file')}. Reload the list in a
-				minute, and delete again what is still there.
-			</p>
-		{/if}
+		{#if r.failed}<p>{plural(r.failed, 'file')} could not be deleted. Try again.</p>{/if}
 	</Notice>
 {/if}
 
 {#if data.access === 'read'}
 	<Notice tone="info" title="Browse and download only">
 		<p>
-			{#if data.connect}
-				The console cannot change anything in this bucket.
-				<a href={bucketConnectHref(b.name)}>Allow uploads and deletes</a>
-			{:else}
-				Your role can open and download files, not change them. Ask an owner or admin of the
-				workspace for the member role.
-			{/if}
+			The console cannot change anything in this bucket.
+			{#if data.connect}<a href={bucketConnectHref(b.name)}>Allow uploads and deletes</a>{/if}
 		</p>
 	</Notice>
 {/if}
 
-{#if data.canWrite}<Uploader
-		bucket={b.name}
-		prefix={data.prefix}
-		sample={data.sample}
-		canOpen={data.canOpen}
-		onlist={(list) => (data = { ...data, ...list })}
-	/>{/if}
+{#if data.canWrite}<Uploader bucket={b.name} prefix={data.prefix} sample={data.sample} />{/if}
 
 <section class="card" aria-labelledby="files-h">
 	<div class="card-bar">
@@ -113,7 +96,6 @@
 	</div>
 	<form method="GET" action={deleteFilesAction(b.name)} id="selection">
 		<input type="hidden" name="prefix" value={data.prefix} />
-		{#if data.cursor}<input type="hidden" name="cursor" value={data.cursor} />{/if}
 	</form>
 	<div class="table-wrap">
 		<table class="tbl">
@@ -157,25 +139,17 @@
 					<tr>
 						{#if data.canDelete}
 							<td class="sel">
-								{#if validKey(f.key)}
-									<input
-										type="checkbox"
-										name="key"
-										value={f.key}
-										form="selection"
-										aria-label="Select {f.name}"
-									/>
-								{/if}
+								<input
+									type="checkbox"
+									name="key"
+									value={f.key}
+									form="selection"
+									aria-label="Select {f.name}"
+								/>
 							</td>
 						{/if}
 						<th scope="row" class="wrap-cell">
-							{#if data.canOpen && validKey(f.key)}
-								<a class="cell-link" href={fileHref(b.name, f.key, data.cursor)}>
-									<Icon icon={FileIcon} class="icon" />{f.name}
-								</a>
-							{:else}
-								<span class="fname"><Icon icon={FileIcon} class="icon" />{f.name}</span>
-							{/if}
+							<span class="fname"><Icon icon={FileIcon} class="icon" />{f.name}</span>
 						</th>
 						<td class="num">{bytes(f.size)}</td>
 						<td class="hs mono">{f.type || '–'}</td>

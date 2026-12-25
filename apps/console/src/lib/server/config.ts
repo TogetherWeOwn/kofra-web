@@ -40,8 +40,6 @@ export interface ConsoleConfig {
 	tenant0: Tenant0Config | null;
 	account: Upstream | null;
 	api: Upstream | null;
-	/** Reaches the storage links the API signs. Without it the console opens but moves no files. */
-	outbound: Upstream | null;
 	assertionKey: Uint8Array | null;
 }
 
@@ -132,7 +130,7 @@ export function readTenant0(env: Env): Tenant0Config | string {
 	};
 }
 
-const none = { account: null, api: null, outbound: null, assertionKey: null } as const;
+const none = { account: null, api: null, assertionKey: null } as const;
 
 export function readConfig(env: Env): ConsoleConfig {
 	const legacy = str(env, 'CONSOLE_MODE');
@@ -177,7 +175,6 @@ export function readConfig(env: Env): ConsoleConfig {
 			tenant0: null,
 			account: env.ACCOUNT as Upstream,
 			api: env.API as Upstream,
-			outbound: isUpstream(env.OUTBOUND) ? env.OUTBOUND : null,
 			assertionKey: Uint8Array.from((key as string).match(/../g)!, (p) => Number.parseInt(p, 16))
 		};
 	}

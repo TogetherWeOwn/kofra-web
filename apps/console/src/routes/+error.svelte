@@ -13,9 +13,6 @@
 	<h1>{page.status === 404 ? 'Page not found' : 'Something went wrong'}</h1>
 	<p>{page.status === 404 ? 'There is nothing at this address.' : page.error?.message}</p>
 	{#if page.error?.hint}<p class="muted">{page.error.hint}</p>{/if}
-	{#each page.error?.links ?? [] as link (link.href)}
-		<p><a href={link.href}>{link.label}</a></p>
-	{/each}
 	<CopyField value={page.error?.requestId} />
 	{#if page.error?.checkoutRecovery === 'start'}
 		<p><a href={resolve('/(app)/start')}>Return to Get started</a></p>

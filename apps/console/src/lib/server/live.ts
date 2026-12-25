@@ -7,11 +7,9 @@ import { checkCsrf } from './account/csrf.js';
 import { clearSession, loopback, nextPath, SESSION_COOKIE } from './account/session.js';
 import type { ConsoleConfig } from './config.js';
 import { demoCookieName, demoSetCookie, openDemo } from './demo.js';
-import { demoFiles } from './files.js';
+import { demoFiles, liveFiles } from './files.js';
 import { applyHeaders } from './headers.js';
-import { LiveFiles } from './live-files.js';
 import { sdkErrorResponse } from './support-reference.js';
-import { tokenKey } from './tokens.js';
 import { withTurnstile } from './turnstile-csp.js';
 import { DEMO_WORKSPACE, liveWorkspace } from './workspace.js';
 
@@ -231,7 +229,6 @@ export async function handleLive(
 		const workspace = locals.member;
 		locals.workspace = liveWorkspace(
 			workspace?.name ?? 'Your workspace',
-			workspace?.role,
 			cfg.liveBilling === true && workspace?.state === 'active' && workspace.role === 'owner'
 		);
 		const transport = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -254,12 +251,7 @@ export async function handleLive(
 			fetch: async (input, init) => sdkErrorResponse(await transport(input, init))
 		});
 		locals.apiFetch = (apiPath, init) => transport(new URL(apiPath, 'https://api.kofra.app'), init);
-		// The workspace is part of the key: an upload link of one is not valid in another.
-		const files = tokenKey(
-			[...cfg.assertionKey!].map((b) => b.toString(16).padStart(2, '0')).join('') +
-				`:files:${workspace?.id ?? ''}`
-		);
-		locals.files = new LiveFiles(locals.api, cfg.outbound, workspace?.role, files);
+		locals.files = liveFiles(locals.apiFetch);
 	} else {
 		const { demo, api } = openDemo(url, cookies.get(demoCookieName(url)));
 		locals.demo = demo;

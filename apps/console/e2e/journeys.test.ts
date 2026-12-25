@@ -182,78 +182,9 @@ test('leaving the bucket page while an upload is starting sends no file', async 
 	await expect(page.getByRole('rowheader', { name: 'left-behind.txt' })).toHaveCount(0);
 });
 
-test.describe('confirming the deletion of a bucket', () => {
-	const bucket = 'typed-only';
-	const copy = async (page: Page, text: string) => {
-		const source = page.getByRole('textbox', { name: 'copy source' });
-		await page.evaluate(() => {
-			const input = document.createElement('input');
-			input.setAttribute('aria-label', 'copy source');
-			document.body.insertBefore(input, document.body.firstChild);
-		});
-		await source.fill(text);
-		await source.press('ControlOrMeta+a');
-		await source.press('ControlOrMeta+c');
-	};
-
-	test.beforeEach(async ({ page }) => {
-		await page.goto('/buckets?create');
-		await page.getByLabel('Bucket name').fill(bucket);
-		await page.getByRole('button', { name: 'Create bucket' }).click();
-		await expect(page.getByRole('heading', { level: 1 })).toHaveText(bucket);
-	});
-
-	test('takes the name from the keyboard, not from the clipboard or a drag', async ({ page }) => {
-		await page.goto(`/buckets/${bucket}/delete`);
-		await ready(page);
-		await copy(page, bucket);
-		const source = page.getByRole('textbox', { name: 'copy source' });
-		await source.press('End');
-		await source.press('ControlOrMeta+v');
-		await expect(source).toHaveValue(bucket + bucket);
-		const field = page.getByLabel(`Type ${bucket} to confirm`);
-		const refused = page.getByText('Type the name by hand. It cannot be pasted here.');
-
-		await field.press('ControlOrMeta+v');
-		await expect(refused).toBeVisible();
-		await expect(field).toHaveValue('');
-		await field.press('t');
-		await expect(refused).toHaveCount(0);
-
-		await source.press('ControlOrMeta+a');
-		await source.dragTo(field);
-		await expect(refused).toBeVisible();
-		await expect(field).toHaveValue('t');
-
-		await field.press('End');
-		await field.pressSequentially(bucket.slice(1));
-		await page.getByRole('button', { name: 'Delete bucket' }).click();
-		await expect(page).toHaveURL(new RegExp(`/buckets\\?deleted=${bucket}$`));
-	});
-
-	test('stays locked while the page cannot refuse a paste', async ({ page, browser, baseURL }) => {
-		const context = await browser.newContext({
-			baseURL,
-			javaScriptEnabled: false,
-			storageState: await page.context().storageState()
-		});
-		const plain = await context.newPage();
-		await plain.goto(`/buckets/${bucket}/delete`);
-		await expect(plain.getByLabel(`Type ${bucket} to confirm`)).toBeDisabled();
-		// Chrome shows no <noscript> text when only the test turned scripts off.
-		expect(await plain.content()).toContain('Enable JavaScript to delete a bucket.');
-		await plain.getByRole('button', { name: 'Delete bucket' }).click();
-		await expect(plain.getByText('The name you typed does not match.')).toBeVisible();
-		await context.close();
-		await page.goto(`/buckets/${bucket}`);
-		await expect(page.getByRole('heading', { level: 1 })).toHaveText(bucket);
-	});
-});
-
 test('a bucket that holds files cannot be deleted', async ({ page }) => {
 	await page.goto('/buckets/backups/delete');
 	await expect(page.getByText('This bucket still holds files')).toBeVisible();
-	await expect(page.getByText('Delete every file in the bucket first')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Delete bucket' })).toHaveCount(0);
 });
 
