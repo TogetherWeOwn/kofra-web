@@ -45,7 +45,7 @@ it('uses an invite once, which confirms the address, and provisions a workspace'
 	await expect(guest.signup(input)).rejects.toMatchObject({ status: 403, code: 'invite_invalid' });
 	const account = client((await guest.loginPassword(email, password)).session.token);
 	await expect(account.resolve()).resolves.toMatchObject({ needs: 'workspace' });
-	await expect(account.createWorkspace('Test')).resolves.toMatchObject({
+	await expect(account.createWorkspace('Test', 'form-1')).resolves.toMatchObject({
 		state: 'active',
 		name: 'Test'
 	});

@@ -64,7 +64,7 @@ export const actions: Actions = {
 			try {
 				const answer = await client.loginPassword(email, password);
 				setSession(event.cookies, answer.session);
-				next = selfServe ? await afterSignIn(client, answer) : '/';
+				next = selfServe ? await afterSignIn(client, answer, event.cookies) : '/';
 			} catch {
 				next = null;
 			}

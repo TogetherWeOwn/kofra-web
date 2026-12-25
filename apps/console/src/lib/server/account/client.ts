@@ -48,8 +48,14 @@ export class AccountClient {
 			this.headers.set('Kofra-Client-Country', country);
 	}
 
-	private async call<T>(path: string, method = 'POST', body?: object): Promise<T> {
+	private async call<T>(
+		path: string,
+		method = 'POST',
+		body?: object,
+		idempotencyKey?: string
+	): Promise<T> {
 		const headers = new Headers(this.headers);
+		if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey);
 		if (body) headers.set('Content-Type', 'application/json');
 		let response: Response;
 		try {
@@ -155,8 +161,9 @@ export class AccountClient {
 	newRecoveryCodes() {
 		return this.call<{ recovery_codes: string[] }>('recovery-codes');
 	}
-	createWorkspace(name: string) {
-		return this.call<WorkspaceSummary>('workspaces', 'POST', { name });
+	/** The same person and key find the workspace that key already made. */
+	createWorkspace(name: string, key: string) {
+		return this.call<WorkspaceSummary>('workspaces', 'POST', { name }, key);
 	}
 	passkeyRegisterBegin() {
 		return this.call<PasskeyChallenge<PublicKeyCredentialCreationOptionsJSON>>(

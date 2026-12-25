@@ -21,10 +21,13 @@ it.each([
 					body: new URLSearchParams({ name: 'Example workspace' })
 				}),
 				locals: { account: { createWorkspace }, me: { user: { totp } }, selfServe: { on } },
-				cookies: { get: () => undefined }
+				cookies: { get: () => undefined, set: vi.fn(), delete: vi.fn() }
 			} as unknown as Parameters<typeof action>[0])
 		).rejects.toMatchObject({ status: 303, location });
-		expect(createWorkspace).toHaveBeenCalledExactlyOnceWith('Example workspace');
+		expect(createWorkspace).toHaveBeenCalledExactlyOnceWith(
+			'Example workspace',
+			expect.stringMatching(/^[0-9a-f-]{36}$/)
+		);
 	}
 );
 
@@ -37,6 +40,7 @@ it.each([
 	const url = new URL('https://console.example/welcome?' + new URLSearchParams({ next }));
 	const event = {
 		url,
+		cookies: { delete: vi.fn() },
 		locals: {
 			account: {},
 			me: { user: { totp: false }, workspaces: [{ state: 'setting_up' }] },
