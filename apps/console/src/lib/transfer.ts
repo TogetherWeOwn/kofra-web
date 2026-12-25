@@ -95,7 +95,10 @@ function put(
 			let parsed: Answer = {};
 			try {
 				parsed = JSON.parse(xhr.responseText) as Answer;
-			} catch {}
+			} catch {
+				// Not the console's answer, such as a page it redirected to: nothing says what happened.
+				if (xhr.status < 300) return reject(new TransferError('The connection dropped.'));
+			}
 			try {
 				resolve(checked(xhr.status, parsed, `The upload failed (${xhr.status}).`));
 			} catch (err) {

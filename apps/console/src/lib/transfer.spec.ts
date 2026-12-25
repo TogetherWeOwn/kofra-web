@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { copy, Transfer, TransferError, type Target } from './transfer.js';
+import { copy, Transfer, TransferError, upload, type Target } from './transfer.js';
 
 const parts: Target = {
 	method: 'MULTIPART',
@@ -195,4 +195,54 @@ it('does not know whose file has the name when an answer was lost before', async
 	answers = [lost, refused('taken')];
 	await expect(t.run(() => {})).rejects.toThrow('The first try may have finished');
 	expect(t.unsure).toBe(true);
+});
+
+/** Answers each PUT the way the browser does once it followed any redirect. */
+function putsAnswer(...bodies: [status: number, text: string][]) {
+	let n = 0;
+	vi.stubGlobal(
+		'XMLHttpRequest',
+		class {
+			upload = {};
+			status = 0;
+			responseText = '';
+			onload = () => {};
+			onloadend = () => {};
+			open() {}
+			setRequestHeader() {}
+			abort() {}
+			send() {
+				[this.status, this.responseText] = bodies[Math.min(n++, bodies.length - 1)]!;
+				queueMicrotask(() => (this.onload(), this.onloadend()));
+			}
+		}
+	);
+	return () => n;
+}
+const welcome: [number, string] = [200, '<!doctype html><title>Welcome</title>'];
+const small = () => upload('b', 'a.txt', new File(['123456789'], 'a.txt'), 'csrf');
+
+it('takes another page in answer to a small upload for no answer', async () => {
+	vi.useFakeTimers();
+	try {
+		const puts = putsAnswer(welcome);
+		answers = [() => Response.json(whole)];
+		const t = small();
+		const run = expect(t.run(() => {})).rejects.toThrow('The connection dropped.');
+		await vi.runAllTimersAsync();
+		await run;
+		expect(puts()).toBe(4);
+		expect(t.unsure).toBe(true);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+it("takes the console's own answer to a small upload, and its refusals", async () => {
+	putsAnswer([200, '{"key":"a.txt","size":9,"etag":"e"}']);
+	answers = [() => Response.json(whole)];
+	await expect(small().run(() => {})).resolves.toMatchObject({ etag: 'e' });
+	putsAnswer([403, '<!doctype html>']);
+	answers = [() => Response.json(whole)];
+	await expect(small().run(() => {})).rejects.toThrow('The upload failed (403).');
 });
