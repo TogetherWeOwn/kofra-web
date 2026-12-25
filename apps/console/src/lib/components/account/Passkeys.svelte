@@ -149,7 +149,7 @@
 											name="name"
 											id="rename-passkey-name"
 											label="Passkey name"
-											value={key.name}
+											defaultValue={key.name}
 										/>
 										<div class="actions">
 											<Button type="submit">Save name</Button>
@@ -191,7 +191,7 @@
 		{#if problem}<Notice tone="warning" live><p>{problem}</p></Notice>{/if}
 		{#if adding}
 			<form class="form" onsubmit={register}>
-				<Field name="name" id="new-passkey-name" label="Passkey name" value={defaultName} />
+				<Field name="name" id="new-passkey-name" label="Passkey name" defaultValue={defaultName} />
 				{#if needsPassword}
 					<Field
 						name="password"

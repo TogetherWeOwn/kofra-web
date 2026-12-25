@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { Button } from '@kofra/ui';
+	import { untrack } from 'svelte';
 	import ActionForm from '#lib/components/account/ActionForm.svelte';
 	import Field from '#lib/components/account/Field.svelte';
 	import TokenReveal from '#lib/components/TokenReveal.svelte';
@@ -9,7 +10,8 @@
 	const input = $derived(form?.input);
 	const scopeProblem = $derived(form?.field === 'scopes' ? form.problem : undefined);
 	const expiryProblem = $derived(form?.field === 'expiry' ? form.problem : undefined);
-	let expiry = $derived(input?.expiry ?? '90');
+	let addresses = $state(untrack(() => form?.input?.addresses ?? ''));
+	const initialExpiry = untrack(() => form?.input?.expiry ?? '90');
 	const title = $derived(data.rolling ? 'Roll token' : 'Create token');
 </script>
 
@@ -39,7 +41,7 @@
 									type="checkbox"
 									name="scopes"
 									value={scope}
-									checked={input?.scopes.includes(scope)}
+									defaultChecked={input?.scopes.includes(scope) ?? false}
 									aria-invalid={scopeProblem && i === 0 && j === 0 ? 'true' : undefined}
 									aria-describedby={scopeProblem ? 'scopes-error' : undefined}
 								/>
@@ -62,8 +64,8 @@
 						id="addresses"
 						name="addresses"
 						rows={3}
-						aria-describedby="addresses-help">{input?.addresses ?? ''}</textarea
-					>
+						bind:value={addresses}
+						aria-describedby="addresses-help"></textarea>
 					<p class="help" id="addresses-help">Enter one IP address per line.</p>
 				</div>
 				<div class="field">
@@ -72,14 +74,15 @@
 						class="input"
 						id="expiry"
 						name="expiry"
-						bind:value={expiry}
 						aria-invalid={expiryProblem ? 'true' : undefined}
 						aria-describedby={expiryProblem ? 'expiry-help expiry-error' : 'expiry-help'}
 					>
-						<option value="30">30 days</option>
-						<option value="90">90 days</option>
-						<option value="365">1 year</option>
-						<option value="1000">1,000 days (the longest)</option>
+						<option value="30" selected={initialExpiry === '30'}>30 days</option>
+						<option value="90" selected={initialExpiry === '90'}>90 days</option>
+						<option value="365" selected={initialExpiry === '365'}>1 year</option>
+						<option value="1000" selected={initialExpiry === '1000'}>
+							1,000 days (the longest)
+						</option>
 					</select>
 					<p class="help" id="expiry-help">
 						Every token expires. Make a new one before then, or revoke it sooner.

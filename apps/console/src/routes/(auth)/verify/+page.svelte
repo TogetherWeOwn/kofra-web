@@ -76,7 +76,7 @@
 				hint="Use the address you entered when you created your account."
 				type="email"
 				autocomplete="email"
-				value={email}
+				defaultValue={email}
 				result={form}
 			/>
 		{/if}
