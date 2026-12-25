@@ -75,7 +75,7 @@
 				label="Email"
 				type="email"
 				autocomplete="email"
-				value={email}
+				defaultValue={email}
 				result={form}
 			/>
 		{/if}

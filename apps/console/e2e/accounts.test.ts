@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import smokePages from '../release-smoke-pages.json' with { type: 'json' };
 import { emptyDemoBuckets } from './empty-demo';
 import { typeEarly } from './type-early';
@@ -24,6 +24,43 @@ async function login(page: Page, email: string, password = existingPassword) {
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password', { exact: true }).fill(password);
 	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+}
+
+async function holdRequest(page: Page, match: (url: URL) => boolean) {
+	const seen = Promise.withResolvers<void>();
+	const release = Promise.withResolvers<void>();
+	const pending: Promise<void>[] = [];
+	const handler = (route: Route) => {
+		seen.resolve();
+		const done = release.promise.then(() => route.continue());
+		pending.push(done);
+		return done;
+	};
+	await page.route(match, handler);
+	return {
+		seen: seen.promise,
+		release: async () => {
+			release.resolve();
+			await Promise.allSettled(pending);
+			await page.unroute(match, handler);
+		}
+	};
+}
+
+async function typeAtEnd(locator: ReturnType<Page['getByLabel']>, text: string) {
+	await locator.focus();
+	await locator.press('End');
+	await locator.pressSequentially(text);
+}
+
+async function saveProfileName(page: Page, value: string) {
+	await page.goto('/account');
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	const name = page.getByLabel('Name', { exact: true });
+	await name.fill(value);
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(page.getByText('Profile saved.')).toBeVisible();
+	await expect(name).toHaveValue(value.trim());
 }
 
 async function token(page: Page, email: string) {
@@ -117,7 +154,8 @@ test('authenticator sign-in refuses a wrong code and accepts the fake code', asy
 	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
 });
 
-test('keeps an account name typed before the page is interactive, then shows it as saved', async ({
+test('keeps an account name typed before the page is interactive, across background refreshes, then shows it as saved', async ({
+	context,
 	page
 }) => {
 	await login(page, owner);
@@ -125,9 +163,177 @@ test('keeps an account name typed before the page is interactive, then shows it 
 	const name = page.getByLabel('Name', { exact: true });
 	await typeEarly(page, '/account', 'Name', '  Typed early  ');
 	await expect(name).toHaveValue('  Typed early  ');
+
+	const otherTab = await context.newPage();
+	await otherTab.goto('/account');
+	await otherTab.locator('html[data-ready]').waitFor({ state: 'attached' });
+	await otherTab.getByLabel('Name', { exact: true }).fill('Updated elsewhere');
+	await otherTab.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(otherTab.getByText('Profile saved.')).toBeVisible();
+	await otherTab.close();
+
+	await page.getByRole('button', { name: 'Sign out all other devices' }).click();
+	await expect(page.getByText('Sign-out complete.')).toBeVisible();
+	await expect(name).toHaveValue('  Typed early  ');
+
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(page.getByText('Profile saved.')).toBeVisible();
 	await expect(name).toHaveValue('Typed early');
+
+	await name.fill('  Typed early  ');
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(name).toHaveValue('Typed early');
+
+	const pristineTab = await context.newPage();
+	await pristineTab.goto('/account');
+	await pristineTab.locator('html[data-ready]').waitFor({ state: 'attached' });
+	await expect(pristineTab.getByLabel('Name', { exact: true })).toHaveValue('Typed early');
+
+	await name.fill('  Server default  ');
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(name).toHaveValue('Server default');
+
+	await pristineTab.getByRole('button', { name: 'Sign out all other devices' }).click();
+	await expect(pristineTab.getByText('Sign-out complete.')).toBeVisible();
+	await expect(pristineTab.getByLabel('Name', { exact: true })).toHaveValue('Server default');
+	await pristineTab.close();
+});
+
+test('keeps newer typing while an unchanged profile save is pending, including a trailing space', async ({
+	page
+}) => {
+	await login(page, owner);
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	await saveProfileName(page, 'Alpha');
+
+	const run = async (suffix: string) => {
+		await page.goto('/account');
+		await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+		const name = page.getByLabel('Name', { exact: true });
+		const held = await holdRequest(page, (url) => url.search.startsWith('?/profile'));
+		const refreshed = page.waitForResponse((res) =>
+			new URL(res.url()).pathname.endsWith('/__data.json')
+		);
+		await page.getByRole('button', { name: 'Save', exact: true }).click();
+		await held.seen;
+		await typeAtEnd(name, suffix);
+		await held.release();
+		await refreshed;
+		await expect(page.getByText('Profile saved.')).toBeVisible();
+		await expect(name).toHaveValue(`Alpha${suffix}`);
+	};
+	await run(' Jo');
+	await run(' ');
+});
+
+test('keeps newer typing while a changed profile save is pending', async ({ page }) => {
+	await login(page, owner);
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	await saveProfileName(page, 'Alpha');
+
+	await page.goto('/account');
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	const name = page.getByLabel('Name', { exact: true });
+	await name.fill('Gamma');
+	const held = await holdRequest(page, (url) => url.search.startsWith('?/profile'));
+	const refreshed = page.waitForResponse((res) =>
+		new URL(res.url()).pathname.endsWith('/__data.json')
+	);
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await held.seen;
+	await typeAtEnd(name, ' Jo');
+	await held.release();
+	await refreshed;
+	await expect(page.getByText('Profile saved.')).toBeVisible();
+	await expect.poll(() => name.evaluate((el: HTMLInputElement) => el.defaultValue)).toBe('Gamma');
+	await expect(name).toHaveValue('Gamma Jo');
+});
+
+test('keeps newer typing while the refresh after a profile save is loading', async ({ page }) => {
+	await login(page, owner);
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	await saveProfileName(page, 'Alpha');
+
+	await page.goto('/account');
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	const name = page.getByLabel('Name', { exact: true });
+	const held = await holdRequest(page, (url) => url.pathname.endsWith('/__data.json'));
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await held.seen;
+	await typeAtEnd(name, ' Jo');
+	await held.release();
+	await expect(page.getByText('Profile saved.')).toBeVisible();
+	await expect(name).toHaveValue('Alpha Jo');
+});
+
+test('keeps token fields, allowed addresses, expiry and scopes edited while a refused save is pending', async ({
+	page
+}) => {
+	await login(page, owner);
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	await page.goto('/tokens/new');
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	await page.getByLabel('Name', { exact: true }).fill('Early token');
+	await page.getByLabel('Buckets (optional)', { exact: true }).fill('photos, backups');
+	await page
+		.getByLabel('Allowed addresses (optional)', { exact: true })
+		.fill('192.0.2.1\n198.51.100.2');
+	await page.getByLabel('Expires', { exact: true }).selectOption('365');
+
+	const held = await holdRequest(page, (url) => url.pathname === '/tokens/new');
+	await page.getByRole('button', { name: 'Create token' }).click();
+	await held.seen;
+	await page.getByLabel('Name', { exact: true }).fill('Early token v2');
+	await page.getByLabel('Buckets (optional)', { exact: true }).fill('photos, backups, more');
+	await page
+		.getByLabel('Allowed addresses (optional)', { exact: true })
+		.fill('192.0.2.1\n198.51.100.2\n203.0.113.9');
+	await page.getByLabel('Expires', { exact: true }).selectOption('1000');
+	await page.getByLabel('View buckets', { exact: true }).check();
+	await held.release();
+
+	await expect(page.getByText('Choose at least one listed scope.')).toBeVisible();
+	expect({
+		name: await page.getByLabel('Name', { exact: true }).inputValue(),
+		buckets: await page.getByLabel('Buckets (optional)', { exact: true }).inputValue(),
+		addresses: await page.getByLabel('Allowed addresses (optional)', { exact: true }).inputValue(),
+		expiry: await page.getByLabel('Expires', { exact: true }).inputValue(),
+		scope: await page.getByLabel('View buckets', { exact: true }).isChecked()
+	}).toEqual({
+		name: 'Early token v2',
+		buckets: 'photos, backups, more',
+		addresses: '192.0.2.1\n198.51.100.2\n203.0.113.9',
+		expiry: '1000',
+		scope: true
+	});
+});
+
+test('keeps token fields and allowed addresses typed before the page is interactive', async ({
+	page
+}) => {
+	await login(page, owner);
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	await typeEarly(page, '/tokens/new', [
+		['Name', 'Early token'],
+		['Buckets (optional)', 'photos, backups'],
+		['Allowed addresses (optional)', '192.0.2.1\n198.51.100.2']
+	]);
+	await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Early token');
+	await expect(page.getByLabel('Buckets (optional)', { exact: true })).toHaveValue(
+		'photos, backups'
+	);
+	await expect(page.getByLabel('Allowed addresses (optional)', { exact: true })).toHaveValue(
+		'192.0.2.1\n198.51.100.2'
+	);
+	await page.getByRole('button', { name: 'Create token' }).click();
+	await expect(page.getByText('Choose at least one listed scope.')).toBeVisible();
+	await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Early token');
+	await expect(page.getByLabel('Buckets (optional)', { exact: true })).toHaveValue(
+		'photos, backups'
+	);
+	await expect(page.getByLabel('Allowed addresses (optional)', { exact: true })).toHaveValue(
+		'192.0.2.1\n198.51.100.2'
+	);
 });
 
 test('account requires CSRF and tokens can be created, rolled, and revoked', async ({

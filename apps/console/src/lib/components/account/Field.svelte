@@ -1,31 +1,35 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import type { HTMLInputAttributes } from 'svelte/elements';
 	import type { ShownProblem } from '#lib/types.js';
 	import CopyField from '../CopyField.svelte';
+
+	type TextFieldType = 'text' | 'email' | 'password' | 'search' | 'tel' | 'url';
 
 	let {
 		name,
 		label,
 		id = name,
+		type,
 		hint,
 		result,
 		required = true,
-		value,
-		defaultValue = value,
-		...attrs
-	}: HTMLInputAttributes & {
+		defaultValue = '',
+		autocomplete,
+		inputmode,
+		minlength
+	}: {
 		name: string;
 		label: string;
+		id?: string;
+		type?: TextFieldType;
 		hint?: string;
 		result?: { field?: string; problem?: ShownProblem } | null;
+		required?: boolean;
+		defaultValue?: string;
+		autocomplete?: HTMLInputAttributes['autocomplete'];
+		inputmode?: HTMLInputAttributes['inputmode'];
+		minlength?: HTMLInputAttributes['minlength'];
 	} = $props();
-	let input: HTMLInputElement;
-	let shown = untrack(() => value);
-	// `value={…}` on the input would also write while hydrating, over what was already typed.
-	$effect(() => {
-		if (value !== shown) input.value = shown = value;
-	});
 	const problem = $derived(result?.field === name ? result?.problem : undefined);
 	const described = $derived(
 		[hint && `${id}-hint`, problem && `${id}-error`].filter(Boolean).join(' ')
@@ -35,13 +39,15 @@
 <div class="field">
 	<label for={id}>{label}</label>
 	<input
-		bind:this={input}
 		class="input"
 		{id}
 		{name}
+		{type}
 		{required}
 		{defaultValue}
-		{...attrs}
+		{autocomplete}
+		{inputmode}
+		{minlength}
 		aria-invalid={problem ? 'true' : undefined}
 		aria-describedby={described || undefined}
 	/>
