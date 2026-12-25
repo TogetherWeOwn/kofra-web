@@ -46,6 +46,9 @@ const validator = (pointer: string) =>
 
 const NOW = Date.parse('2026-11-20T12:00:00Z');
 
+/** The console's demo keeps API tokens in its own port, and no page reads the audit log. */
+const NOT_IN_DEMO = ['audit.list', 'tokens.create', 'tokens.list', 'tokens.revoke'];
+
 function harness(state: DemoState = emptyState()) {
 	const demo = new DemoApi(state, { now: () => NOW });
 	const problems: string[] = [];
@@ -208,7 +211,7 @@ describe('demo API', () => {
 		expect(await problemCode(client.account.cancelDeletion())).toBe('deletion_not_requested');
 
 		expect(problems).toEqual([]);
-		expect([...covered].sort()).toEqual(OPS.map((o) => o.id).sort());
+		expect([...covered, ...NOT_IN_DEMO].sort()).toEqual(OPS.map((o) => o.id).sort());
 	});
 
 	it('refuses requests without a token, unknown parameters and bad cursors', async () => {
