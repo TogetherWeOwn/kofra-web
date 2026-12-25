@@ -20,6 +20,7 @@ interface Person {
 	user: User;
 	password: string;
 	workspaces: WorkspaceSummary[];
+	workspaceKeys: Map<string, WorkspaceSummary>;
 	codes: string[];
 	passkeys: (Passkey & { credentialId: string })[];
 	events: SecurityEvent[];
@@ -104,6 +105,7 @@ export function createFakeAccount(): Upstream {
 			codes: [],
 			passkeys: [],
 			events: [],
+			workspaceKeys: new Map(),
 			workspaces: workspace
 				? [{ id: id('ws_'), name: `${name}'s workspace`, role: 'owner', state: 'active' }]
 				: []
@@ -586,7 +588,11 @@ export function createFakeAccount(): Upstream {
 			case 'POST workspaces': {
 				fields(['name']);
 				if (!person.user.email_verified) return refuse('email_unverified');
-				if (person.workspaces.length) return refuse('workspace_limit_reached');
+				const key = req.headers.get('Idempotency-Key');
+				if (key !== null && !/^[\x21-\x7e]{1,255}$/.test(key)) return refuse('invalid_request');
+				const made = person.workspaceKeys.get(key ?? '');
+				if (made) return json(made, 201);
+				if (person.workspaces.length >= 2) return refuse('workspace_limit_reached');
 				const workspace = {
 					id: id('ws_'),
 					name: value('name'),
@@ -594,6 +600,7 @@ export function createFakeAccount(): Upstream {
 					state: 'active'
 				} as const;
 				person.workspaces.push(workspace);
+				if (key) person.workspaceKeys.set(key, workspace);
 				return json(workspace, 201);
 			}
 			case 'GET security-log':

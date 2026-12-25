@@ -12,6 +12,7 @@
 </svelte:head>
 <h1>Name your workspace</h1>
 <ActionForm csrf={data.csrf} result={form}>
+	<input type="hidden" name="key" value={data.key} />
 	<Field name="name" label="Workspace name" defaultValue={form?.name ?? data.name} />
 	<div class="actions"><Button type="submit">Create workspace</Button></div>
 </ActionForm>
