@@ -52,7 +52,9 @@
     have been replaced or deleted, or storage was rebuilt and forgot the upload. An earlier try may
     have deleted the original. The page links both places and asks the reader to look.
   - Once an answer of the last step was lost, the original may be gone. No text may then say that it
-    is still there, or that nothing was moved: the reader could delete the only copy.
+    is still there, or that nothing was moved: the reader could delete the only copy. The same holds
+    where storage does not say what it did. A file at the old name is then no proof: it can be another
+    file. The page links both places, in new tabs, and asks to delete neither.
   - Going back to such a move finds its copy and refuses with `409`. No answer about a taken name may
     advise to delete the stored file. The page links both files and asks for another name.
   - `WhileCopied` works only if the key that signs the delete can read the new place's bucket.

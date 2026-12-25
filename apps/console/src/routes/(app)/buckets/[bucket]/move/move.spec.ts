@@ -96,7 +96,7 @@ it.each([
 	const body = shown([]);
 	expect(body).toContain(text);
 	expect(body.includes('File moved')).toBe(move === 'moved');
-	expect(body.includes('It was stored at')).toBe(move !== 'copy-gone');
+	expect(body.includes('It was stored at')).toBe(move === 'moved');
 });
 
 /** What no page may say once an answer of the last step was lost: the original can be gone. */
@@ -109,7 +109,7 @@ it.each([
 		'An earlier try may have deleted the original.'
 	],
 	['stays, and another file is at the old name', { move: 'kept' }, 'The original itself is gone'],
-	['stays, and storage cannot say more', { move: 'unconfirmed' }, 'did not confirm']
+	['stays, and storage cannot say more', { move: 'unconfirmed' }, 'did not say whether it deleted']
 ])(
 	'never says that the original is there after a lost answer, when the new file %s',
 	async (_, last, says) => {
@@ -221,4 +221,25 @@ it('after Back to a move whose copy is there, links both files and says to delet
 	expect(body).toContain('Choose another name.');
 	for (const href of [fileHref('two', 'b.txt'), fileHref('one', 'a.txt')])
 		expect(body).toContain(`href="${href}"`);
+});
+
+it('does not let a file of the same name pass for the original when a move is not confirmed', () => {
+	run.done = { bucket: 'two', key: 'b.txt', move: 'unconfirmed' };
+	const body = shown([]);
+	expect(body).toContain('may be the only copy');
+	expect(body).toContain('may be another file');
+	expect(body).not.toContain('whether it is still there');
+	// In a new tab, so this result and its warning stay open.
+	for (const href of [fileHref('two', 'b.txt'), fileHref('one', 'in/a.txt')])
+		expect(body).toMatch(
+			new RegExp(`<a href="${href.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}" target="_blank"`)
+		);
+});
+
+it('links both places in a new tab while the last step has no answer', () => {
+	run.real = { failure: 'The connection dropped.', unsure: true, busy: false, done: null };
+	const body = shown([]);
+	expect(body.match(/target="_blank"/g)).toHaveLength(2);
+	expect(body).toContain(fileHref('two', 'b.txt'));
+	expect(body).toContain(fileHref('one', 'in/a.txt'));
 });

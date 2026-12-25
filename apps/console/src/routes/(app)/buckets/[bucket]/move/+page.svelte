@@ -22,7 +22,7 @@
 			unconfirmed: {
 				tone: 'warning',
 				title: 'File copied, original not confirmed',
-				text: 'Storage did not confirm that the original was deleted. Reload the folder in a minute to see whether it is still there.'
+				text: 'Storage did not say whether it deleted the original, so the new file may be the only copy. A file at the old name proves nothing: it may be another file, stored there since. Open both and compare them. Delete neither until you are sure.'
 			}
 		};
 
@@ -45,6 +45,15 @@
 	<meta name="description" content="Confirm that you want to move a file in {data.bucket}." />
 </svelte:head>
 
+<!-- In a new tab: this page holds the result and the retry, and going back to it would start over. -->
+{#snippet places()}
+	<p>
+		New place: <a href={fileHref(data.toBucket, data.toKey)} target="_blank">{data.toKey}</a> in {data.toBucket}.
+		Old place: <a href={fileHref(data.bucket, f.key)} target="_blank">{f.key}</a> in {data.bucket}.
+		Each opens in a new tab. A place without a file says so.
+	</p>
+{/snippet}
+
 <div class="ph">
 	<div>
 		<h1 class="long">Move {name}</h1>
@@ -55,18 +64,13 @@
 {#if run.done}
 	{@const result = RESULTS[run.done.move as MoveResult] ?? RESULTS.unconfirmed}
 	<Notice tone={result.tone} title={result.title} live>
-		{#if run.done.move !== 'copy-gone'}
+		{#if result.text}
+			<p>{result.text}</p>
+			{@render places()}
+		{:else}
 			<p>
 				It was stored at <a href={fileHref(run.done.bucket, run.done.key)}>{run.done.key}</a> in {run
 					.done.bucket}.
-			</p>
-		{/if}
-		{#if result.text}<p>{result.text}</p>{/if}
-		{#if run.done.move === 'copy-gone'}
-			<p>
-				<a href={fileHref(run.done.bucket, run.done.key)}>Open the new place</a> or
-				<a href={fileHref(data.bucket, f.key)}>open the old place</a>. A place without a file says
-				so.
 			</p>
 		{/if}
 	</Notice>
@@ -114,6 +118,7 @@
 					The last step got no answer, so the new file may be the only copy. Do not replace or
 					delete it before you have checked both places.
 				</p>
+				{@render places()}
 			</Notice>
 		{/if}
 		<div class="actions">
