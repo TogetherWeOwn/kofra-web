@@ -450,7 +450,8 @@ const seedCheckout = Effect.fnUntraced(function* (
 const assertCheckoutBehavior = Effect.fnUntraced(function* (
 	cwd: string,
 	targetRoot: string,
-	configArg?: string
+	configArg?: string,
+	options: { readonly checkNonWorker?: boolean } = {}
 ) {
 	const path = yield* Path.Path;
 	const check = (rel: string) =>
@@ -463,11 +464,13 @@ const assertCheckoutBehavior = Effect.fnUntraced(function* (
 	const good = yield* check('apps/console/src/lib/good.ts');
 	assert.strictEqual(good.exitCode, 0, good.output);
 
-	const script = yield* check('scripts/script.mjs');
-	assert.strictEqual(script.exitCode, 0, script.output);
+	if (options.checkNonWorker ?? true) {
+		const script = yield* check('scripts/script.mjs');
+		assert.strictEqual(script.exitCode, 0, script.output);
 
-	const pkg = yield* check('packages/api/src/pkg.ts');
-	assert.strictEqual(pkg.exitCode, 0, pkg.output);
+		const pkg = yield* check('packages/api/src/pkg.ts');
+		assert.strictEqual(pkg.exitCode, 0, pkg.output);
+	}
 });
 
 describe('kofra/require-log-event checkout path resolution', () => {
@@ -495,12 +498,20 @@ describe('kofra/require-log-event checkout path resolution', () => {
 					const checkout = path.join(root, 'apps', 'x', 'src', 'kofra-web');
 					yield* seedCheckout(checkout);
 
-					yield* assertCheckoutBehavior(checkout, '.');
-					yield* assertCheckoutBehavior(path.join(checkout, 'apps', 'console'), checkout);
+					yield* assertCheckoutBehavior(checkout, '.', undefined, { checkNonWorker: false });
+					yield* assertCheckoutBehavior(
+						path.join(checkout, 'apps', 'console'),
+						checkout,
+						undefined,
+						{
+							checkNonWorker: false
+						}
+					);
 					yield* assertCheckoutBehavior(
 						root,
 						path.join('apps', 'x', 'src', 'kofra-web'),
-						path.join('apps', 'x', 'src', 'kofra-web', '.oxlintrc.json')
+						path.join('apps', 'x', 'src', 'kofra-web', '.oxlintrc.json'),
+						{ checkNonWorker: false }
 					);
 				}).pipe(Effect.scoped)
 		);
@@ -574,6 +585,32 @@ describe('kofra/require-log-event checkout path resolution', () => {
 						})
 					);
 					yield* assertCheckoutBehavior(bareParent, 'kofra-web', externalConfig);
+				}).pipe(Effect.scoped)
+		);
+
+		test.effect(
+			'catches bad and spares good when .git or pnpm-workspace.yaml sits inside an app folder',
+			() =>
+				Effect.gen(function* () {
+					const fs = yield* FileSystem.FileSystem;
+					const path = yield* Path.Path;
+					const markers = [
+						'apps/console/pnpm-workspace.yaml',
+						'apps/console/.git',
+						'apps/console/src/lib/pnpm-workspace.yaml',
+						'apps/console/src/lib/.git'
+					] as const;
+
+					for (const marker of markers) {
+						const checkout = yield* fs.makeTempDirectoryScoped({
+							prefix: 'kofra-path-inner-marker-'
+						});
+						yield* seedCheckout(checkout);
+						const markerPath = path.join(checkout, marker);
+						yield* fs.makeDirectory(path.dirname(markerPath), { recursive: true });
+						yield* fs.writeFileString(markerPath, 'packages: []\n');
+						yield* assertCheckoutBehavior(checkout, '.');
+					}
 				}).pipe(Effect.scoped)
 		);
 

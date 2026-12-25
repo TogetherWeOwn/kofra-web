@@ -1,13 +1,11 @@
 import { defineRule, type Context, type ESTree, type Scope } from '@oxlint/plugins';
 import * as Option from 'effect/Option';
-import { existsSync } from 'node:fs';
-import { dirname, join, posix } from 'node:path';
+import { posix } from 'node:path';
 
 import { getPropertyName, unwrapExpression } from '../utils.ts';
 
-const WORKER_SOURCE_CANDIDATE = /(?:^|\/)apps\/[^/]+\/src\//u;
+const WORKER_SOURCE_PATTERN = /^(.*(?:^|\/))apps\/[^/]+\/src\//su;
 const TEST_FILE_PATTERN = /\.(?:test|spec)\.[cm]?[jt]sx?$/u;
-const REPO_ROOT_MARKERS = ['pnpm-workspace.yaml', '.git'] as const;
 const CONSOLE_CANDIDATE_PATTERN = /\\|\b(?:console|globalThis|window|self)\b/u;
 const CONSOLE_MODULES = new Set(['console', 'node:console']);
 const GLOBAL_OBJECTS = new Set(['globalThis', 'window', 'self']);
@@ -37,62 +35,7 @@ const IMPORT_DEF_NODES = new Set([
 const MESSAGE =
 	'Call `console.<method>` directly with one plain object literal (no spreads, computed keys, getters, or methods) ending in `satisfies LogEvent` imported from `packages/worker-observability/log-event.ts`, so error text cannot reach the logs. Add new events to that type.';
 
-const rootMarkerCache = new Map<string, string | null>();
-
 const toPosix = (filePath: string) => filePath.replaceAll('\\', '/');
-
-const isAbsolutePath = (normalizedPath: string) =>
-	posix.isAbsolute(normalizedPath) || /^[a-zA-Z]:\//u.test(normalizedPath);
-
-const findUp = (startDir: string, markers: ReadonlyArray<string>): string | null => {
-	const cacheKey = `${markers.join(',')}\0${startDir}`;
-	if (rootMarkerCache.has(cacheKey)) return rootMarkerCache.get(cacheKey) ?? null;
-	let current = startDir;
-	for (;;) {
-		if (markers.some((marker) => existsSync(join(current, marker)))) {
-			const found = toPosix(current);
-			rootMarkerCache.set(cacheKey, found);
-			return found;
-		}
-		const parent = dirname(current);
-		if (parent === current) {
-			rootMarkerCache.set(cacheKey, null);
-			return null;
-		}
-		current = parent;
-	}
-};
-
-const matchRelativeWorkerRoot = (
-	baseRoot: string,
-	relPath: string,
-	greedy: boolean
-): string | null => {
-	const pattern = greedy ? /^(.*(?:^|\/))apps\/[^/]+\/src\//u : /^(.*?(?:^|\/))apps\/[^/]+\/src\//u;
-	const match = pattern.exec(relPath);
-	if (!match) return null;
-	const prefix = (match[1] ?? '').replace(/\/$/u, '');
-	if (baseRoot === '') return prefix;
-	return prefix === '' ? baseRoot : posix.join(baseRoot, prefix);
-};
-
-const resolveWorkerRepoRoot = (filename: string): string | null => {
-	if (TEST_FILE_PATTERN.test(filename)) return null;
-	const normalizedFile = toPosix(filename);
-	if (!WORKER_SOURCE_CANDIDATE.test(normalizedFile)) return null;
-	if (!isAbsolutePath(normalizedFile)) {
-		return matchRelativeWorkerRoot('', normalizedFile, false);
-	}
-	const repoRoot = findUp(dirname(filename), REPO_ROOT_MARKERS);
-	if (repoRoot) {
-		return matchRelativeWorkerRoot(repoRoot, posix.relative(repoRoot, normalizedFile), false);
-	}
-	const configRoot = findUp(dirname(filename), ['.oxlintrc.json']);
-	if (configRoot) {
-		return matchRelativeWorkerRoot(configRoot, posix.relative(configRoot, normalizedFile), true);
-	}
-	return matchRelativeWorkerRoot('', normalizedFile, true);
-};
 
 const hasDeclareFlag = (node: ESTree.Node | null | undefined): boolean =>
 	Boolean(node && 'declare' in node && node.declare === true);
@@ -250,20 +193,18 @@ export default defineRule({
 		}
 	},
 	create(context) {
-		const repoRoot = resolveWorkerRepoRoot(context.filename);
-		if (repoRoot === null) return {};
+		const normalizedFile = toPosix(context.filename);
+		const workerMatch = WORKER_SOURCE_PATTERN.exec(normalizedFile);
+		if (!workerMatch || TEST_FILE_PATTERN.test(normalizedFile)) return {};
 
 		const { sourceCode } = context;
 		if (!CONSOLE_CANDIDATE_PATTERN.test(sourceCode.text)) return {};
 
-		const fileDir = posix.dirname(toPosix(context.filename));
+		const repoPrefix = workerMatch[1] ?? '';
+		const fileDir = posix.dirname(normalizedFile);
 		const canonicalLogEventPaths = new Set([
-			repoRoot === ''
-				? 'packages/worker-observability/log-event.js'
-				: posix.join(repoRoot, 'packages/worker-observability/log-event.js'),
-			repoRoot === ''
-				? 'packages/worker-observability/log-event.ts'
-				: posix.join(repoRoot, 'packages/worker-observability/log-event.ts')
+			posix.normalize(`${repoPrefix}packages/worker-observability/log-event.js`),
+			posix.normalize(`${repoPrefix}packages/worker-observability/log-event.ts`)
 		]);
 
 		const reported = new Set<ESTree.Node>();
