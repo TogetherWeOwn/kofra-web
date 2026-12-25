@@ -199,6 +199,15 @@ describe('/start replace', () => {
 		expect(result.created).toMatchObject({ secret: 'NEWsecret', replaced: true });
 	});
 
+	it('finds the key after an empty page whose cursor moved', async () => {
+		const { revoke, event: e } = event(fields, { listed });
+		const list = vi.mocked(e.locals.api!.keys.list);
+		list.mockResolvedValueOnce({ data: [], next_cursor: 'moved' });
+		expect(((await replace(e)) as Result).created).toMatchObject({ replaced: true });
+		expect(revoke).toHaveBeenCalledExactlyOnceWith({ key_id: 'KFKEY000000001' });
+		expect(list.mock.calls).toEqual([[{ limit: 200 }], [{ limit: 200, cursor: 'moved' }]]);
+	});
+
 	it('goes on when the key is already gone', async () => {
 		const { create, event: e } = event(fields, {
 			listed,
