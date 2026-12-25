@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { dropReads } from './drop-connection';
 import { emptyDemoBuckets } from './empty-demo';
 import { typeEarly } from './type-early';
 
@@ -216,6 +217,15 @@ test('create an access key: the secret is shown once, then revoke it with confir
 	await page.getByRole('button', { name: 'Revoke key' }).click();
 	await expect(page).toHaveURL(new RegExp(`/keys\\?revoked=${id}$`));
 	await expect(page.getByRole('row', { name: /e2e-key/ })).toHaveCount(0);
+});
+
+test('a lost connection does not take away the secret of a new access key', async ({ page }) => {
+	await page.goto('/keys/new');
+	await ready(page);
+	await page.getByLabel('projects').selectOption('read');
+	await dropReads(page);
+	await page.getByRole('button', { name: 'Create access key' }).click();
+	await expect(page.locator('#key-secret')).toHaveText(/^[A-Za-z0-9]{40}$/);
 });
 
 test('the server refuses destructive actions without confirmation', async ({ page, request }) => {

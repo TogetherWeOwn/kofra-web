@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import smokePages from '../release-smoke-pages.json' with { type: 'json' };
+import { dropReads } from './drop-connection';
 import { emptyDemoBuckets } from './empty-demo';
 import { typeEarly } from './type-early';
 
@@ -347,6 +348,84 @@ test('removing the only passkey hides the revealed recovery codes', async ({ pag
 	await page.getByRole('button', { name: 'Remove passkey' }).click();
 	await expect(page.getByText('No passkeys yet.')).toBeVisible();
 	await expect(page.locator('pre.code-block')).toHaveCount(0);
+});
+
+test('a lost connection does not take away a new API token', async ({ page }) => {
+	await login(page, 'recovery@example.com');
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	await page.goto('/tokens/new');
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	await page.getByLabel('Name').fill('Connection check');
+	await page.getByLabel('View buckets').check();
+	await dropReads(page);
+	await page.getByRole('button', { name: 'Create token' }).click();
+	await expect(page.locator('#api-token')).toHaveText(/.+/);
+});
+
+test('a lost connection does not take away the codes of a new authenticator app', async ({
+	page
+}) => {
+	const twoStep = page.getByRole('region', { name: 'Two-step verification' });
+	await login(page, 'recovery@example.com');
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	await page.goto('/account');
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	await twoStep.getByRole('button', { name: 'Set up' }).click();
+	await page.locator('#totp-code').fill('123456');
+	await page.locator('#totp-password').fill(existingPassword);
+	const reconnect = await dropReads(page);
+	await twoStep.getByRole('button', { name: 'Confirm setup' }).click();
+	await expect(twoStep.locator('pre.code-block')).toBeVisible();
+	await expect(twoStep.getByText('On', { exact: true })).toBeVisible();
+	await reconnect();
+
+	await page.goto(`/confirm-identity?${new URLSearchParams({ next: '/account?disable=1' })}`);
+	await page.getByLabel('Password').fill(existingPassword);
+	await page.getByLabel('Code').fill('123456');
+	await page.getByRole('button', { name: 'Confirm' }).click();
+	await twoStep.getByRole('button', { name: 'Turn off' }).click();
+	await expect(twoStep.getByText('Off', { exact: true })).toBeVisible();
+});
+
+test('a lost connection does not take away the codes of a first passkey, or newer ones', async ({
+	page
+}) => {
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send('WebAuthn.enable');
+	await cdp.send('WebAuthn.addVirtualAuthenticator', {
+		options: {
+			protocol: 'ctap2',
+			transport: 'internal',
+			hasResidentKey: true,
+			hasUserVerification: true,
+			isUserVerified: true
+		}
+	});
+	const passkeys = page.getByRole('region', { name: 'Passkeys' });
+	const recovery = page.getByRole('region', { name: 'Recovery codes' });
+	await login(page, 'recovery@example.com');
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	await page.goto('/account');
+	await page.getByRole('button', { name: 'Add a passkey' }).click();
+	await page.getByLabel('Passkey name').fill('Connection check');
+	await page.locator('#new-passkey-password').fill(existingPassword);
+	let reconnect = await dropReads(page);
+	await page.getByRole('button', { name: 'Create passkey' }).click();
+	await expect(passkeys.locator('pre.code-block')).toBeVisible();
+	await reconnect();
+
+	await page.reload();
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	reconnect = await dropReads(page);
+	await recovery.getByRole('button', { name: 'Create new codes' }).click();
+	await expect(recovery.locator('pre.code-block')).toBeVisible();
+	await expect(recovery.getByText('10 left')).toBeVisible();
+	await reconnect();
+
+	await page.reload();
+	await page.getByRole('link', { name: 'Remove Connection check' }).click();
+	await page.getByRole('button', { name: 'Remove passkey' }).click();
+	await expect(page.getByText('No passkeys yet.')).toBeVisible();
 });
 
 test('a passkey-only account completes the second step with a recovery code', async ({ page }) => {
