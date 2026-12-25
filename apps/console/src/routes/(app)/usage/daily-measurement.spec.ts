@@ -1,4 +1,5 @@
-import { Kofra } from '@kofra/api';
+import { Kofra, type UsageDay } from '@kofra/api';
+import { DemoApi, emptyState } from '@kofra/api/demo';
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
 import { load } from './+page.server.js';
@@ -6,7 +7,6 @@ import Page from './+page.svelte';
 import { GET } from './export.csv/+server.js';
 import type { PageData } from './$types';
 import { DEMO_WORKSPACE } from '#lib/server/workspace.js';
-import type { UsageDay } from '#lib/usage-days.js';
 
 vi.mock('$app/paths', () => ({ resolve: (route: string) => route.replace('/(app)', '') }));
 
@@ -25,7 +25,7 @@ const row = (
 	...flags
 });
 const mixed = [
-	row('2026-11-15', 4096, 512),
+	row('2026-11-15', 4096, 512, { peak_stored_bytes_measured: true }),
 	row('2026-11-16', 0, 0),
 	row('2026-11-17', 0, 0, { peak_stored_bytes_measured: true, uploaded_bytes_measured: false }),
 	row('2026-11-18', 8192, 256, {
@@ -74,8 +74,19 @@ async function chart(days: UsageDay[], label: string) {
 		)
 	);
 	const line = /<path d="([^"]*)" class="line/.exec(html)?.[1];
-	return { body, html, rows, line };
+	const area = /<path d="([^"]*)" class="area/.exec(html)?.[1];
+	return { body, html, rows, line, area };
 }
+
+/** The left and right edge of each closed shape in a path of absolute M, H and V commands. */
+const spans = (path: string) =>
+	path
+		.split('Z')
+		.filter((shape) => shape.trim())
+		.map((shape) => {
+			const xs = [...shape.matchAll(/[MH](-?[\d.]+)/g)].map(([, x]) => Number(x));
+			return [Math.min(...xs), Math.max(...xs)];
+		});
 
 describe('Daily measurement state', () => {
 	it('charts a measured zero and leaves a gap for unmeasured and unknown days', async () => {
@@ -91,6 +102,38 @@ describe('Daily measurement state', () => {
 		expect(line!.match(/M/g)).toHaveLength(2);
 		expect(html).toContain('aria-valuetext="20 Nov: Not measured"');
 		expect(html).toContain('A gap means the amount was not measured or is unknown.');
+	});
+
+	it('reads Unknown for every day without a flag, whatever its amount', async () => {
+		const { html, rows, line, area } = await chart(
+			[
+				row('2026-11-15', 4096, 512),
+				row('2026-11-16', 0, 0),
+				row('2026-11-17', 8192, 0, { uploaded_bytes_measured: true })
+			],
+			'Stored per day'
+		);
+		expect(rows.map(([, amount]) => amount)).toEqual(['Unknown', 'Unknown', 'Unknown']);
+		expect({ line, area }).toEqual({ line: '', area: '' });
+		expect(html).toContain('aria-valuetext="17 Nov: Unknown"');
+	});
+
+	it('shows an amount for every day of the demo', async () => {
+		const { rows, line } = await chart(new DemoApi(emptyState()).usageDays(), 'Stored per day');
+		expect(rows).toHaveLength(30);
+		for (const [, amount] of rows) expect(amount).toMatch(/^[\d.]+ [KMGT]?B$/);
+		expect(line!.match(/M/g)).toHaveLength(1);
+	});
+
+	it('fills only the days with an amount, never across a gap', async () => {
+		const { line, area } = await chart(mixed, 'Stored per day');
+		const drawn = line!
+			.split('M')
+			.filter(Boolean)
+			.map((part) => spans(`M${part}`)[0]);
+		expect(drawn).toHaveLength(2);
+		expect(spans(area!)).toEqual(drawn);
+		expect(drawn[0]![1]).toBeLessThan(drawn[1]![0]!);
 	});
 
 	it('draws one unbroken line when every day has an amount', async () => {
@@ -116,7 +159,7 @@ describe('Daily measurement state', () => {
 		const res = await GET(usageEvent(mixed) as unknown as Parameters<typeof GET>[0]);
 		expect((await res.text()).split('\r\n')).toEqual([
 			'day,status,peak_stored_bytes,uploaded_bytes,downloaded_bytes,requests_approx,peak_stored_bytes_measured,uploaded_bytes_measured',
-			'2026-11-15,final,4096,512,2048,100,,',
+			'2026-11-15,final,4096,512,2048,100,true,',
 			'2026-11-16,final,0,0,2048,100,,',
 			'2026-11-17,final,0,0,2048,100,true,false',
 			'2026-11-18,final,8192,256,2048,100,true,true',

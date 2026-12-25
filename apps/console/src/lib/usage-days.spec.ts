@@ -8,7 +8,7 @@ describe('storedDay', () => {
 		{ bytes: 0, measured: undefined, value: 'Unknown' },
 		{ bytes: 4096, measured: true, value: 4096 },
 		{ bytes: 4096, measured: false, value: 'Not measured' },
-		{ bytes: 4096, measured: undefined, value: 4096 }
+		{ bytes: 4096, measured: undefined, value: 'Unknown' }
 	])('reads $bytes bytes with measured $measured as $value', ({ bytes, measured, value }) => {
 		const day = {
 			day: '2026-11-20',
