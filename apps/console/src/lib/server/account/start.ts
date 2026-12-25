@@ -17,8 +17,9 @@ export async function afterSignIn(
 		const session = client.withSession(answer.session.token);
 		const me = await session.resolve();
 		if (me.needs === 'workspace' && me.workspaces.length === 0) {
-			// A fixed key: two sign-ins at once share it. When this fails, /welcome sends it again.
-			const key = workspaceKey(cookies, undefined, 'first-workspace');
+			// A fixed key: two sign-ins at once share it, even if an earlier session left a cookie.
+			// When this fails, /welcome sends the same key from the cookie.
+			const key = workspaceKey(cookies, 'first-workspace');
 			await session.createWorkspace(defaultWorkspaceName(me.user.name), key);
 			forgetWorkspaceKey(cookies);
 		}

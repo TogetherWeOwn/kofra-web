@@ -8,15 +8,12 @@ const usable = (key: string | undefined) =>
 	key && /^[\x21-\x7e]{1,255}$/.test(key) ? key : undefined;
 
 /**
- * The key of the workspace being created: the one the form `sent`, else the one an earlier try
- * left in the cookie, else `fresh`. The cookie carries it over a lost answer, when the form is gone.
+ * The key of the workspace being created: the one `sent` by the caller or form, else the one an
+ * earlier try left in the cookie, else a new random key. The cookie carries it over a lost answer,
+ * when the form is gone.
  */
-export function workspaceKey(
-	cookies: Cookies,
-	sent?: string,
-	fresh: string = crypto.randomUUID()
-): string {
-	const key = usable(sent) ?? usable(cookies.get(COOKIE)) ?? fresh;
+export function workspaceKey(cookies: Cookies, sent?: string): string {
+	const key = usable(sent) ?? usable(cookies.get(COOKIE)) ?? crypto.randomUUID();
 	cookies.set(COOKIE, key, { ...options, maxAge: 3600 });
 	return key;
 }

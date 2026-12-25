@@ -3,6 +3,7 @@ import { render } from 'svelte/server';
 import { expect, it, vi } from 'vitest';
 import { AccountClient } from '#lib/server/account/client.js';
 import { createFakeAccount } from '#lib/server/account/fake.js';
+import { clearSession } from '#lib/server/account/session.js';
 import { afterSignIn } from '#lib/server/account/start.js';
 import type { SignInAnswer } from '#lib/server/account/types.js';
 import { actions, load } from './+page.server.js';
@@ -38,12 +39,15 @@ async function visitor() {
 			return answer;
 		}
 	};
+	const cookiesFor = (store: Map<string, string>) =>
+		({
+			get: (name: string) => store.get(name),
+			set: (name: string, value: string) => void store.set(name, value),
+			delete: (name: string) => void store.delete(name),
+			serialize: () => ''
+		}) as unknown as Cookies;
 	const jar = new Map<string, string>();
-	const cookies = {
-		get: (name: string) => jar.get(name),
-		set: (name: string, value: string) => void jar.set(name, value),
-		delete: (name: string) => void jar.delete(name)
-	} as unknown as Cookies;
+	const cookies = cookiesFor(jar);
 	const event = (request: Request) =>
 		({ url, request, cookies, getClientAddress: () => '192.0.2.1' }) as unknown as RequestEvent;
 	const guest = new AccountClient(upstream, event(new Request(url)));
@@ -64,7 +68,9 @@ async function visitor() {
 		/** The save of a request that was lost `late`. */
 		arrive: () => arrive(),
 		withoutKeySupport: () => (ignoreKeys = true),
-		signIn: () => afterSignIn(guest, answer, cookies),
+		clear: () => clearSession(cookies),
+		signIn: (otherJar?: Map<string, string>) =>
+			afterSignIn(guest, answer, otherJar ? cookiesFor(otherJar) : cookies),
 		workspaces: async () => (await account.resolve()).workspaces.map((ws) => ws.name),
 		show,
 		/** Sends the form. Answers what the page then shows, or where it leads. */
@@ -193,6 +199,38 @@ it('makes one first workspace when two sign-ins run at once', async () => {
 	const v = await visitor();
 	expect(await Promise.all([v.signIn(), v.signIn()])).toEqual(['/start', '/start']);
 	expect(await v.workspaces()).toEqual(["New's workspace"]);
+
+	const mixed = await visitor();
+	const stale = new Map([['__Host-kofra_new_workspace', '11111111-1111-1111-1111-111111111111']]);
+	expect(await Promise.all([mixed.signIn(stale), mixed.signIn()])).toEqual(['/start', '/start']);
+	expect(mixed.keys).toEqual(['first-workspace', 'first-workspace']);
+	expect(await mixed.workspaces()).toEqual(["New's workspace"]);
+});
+
+it('clears the workspace key cookie when the session is cleared', async () => {
+	const v = await visitor();
+	await v.show();
+	expect(v.jar.size).toBe(1);
+	v.clear();
+	expect(v.jar.size).toBe(0);
+});
+
+it('reuses a valid key across retries and keeps a valid cookie when the form key is malformed', async () => {
+	const v = await visitor();
+	const longest = 'k'.repeat(255);
+	v.loseNext('after');
+	expect(await v.send(longest)).toMatchObject({ status: 503 });
+	expect(await v.send(longest)).toBe('/welcome');
+	expect(v.keys).toEqual([longest, longest]);
+	expect(await v.workspaces()).toEqual(['Photos']);
+
+	const v2 = await visitor();
+	const shown = await v2.show();
+	v2.loseNext('after');
+	expect(await v2.send('has space')).toMatchObject({ status: 503 });
+	expect(await v2.send('has space')).toBe('/welcome');
+	expect(v2.keys).toEqual([shown, shown]);
+	expect(await v2.workspaces()).toEqual(['Photos']);
 });
 
 it('creates workspaces on an API that does not read the key', async () => {
