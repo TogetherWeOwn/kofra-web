@@ -25,7 +25,19 @@ export function labelIndexes(n: number, band: number, minGap = 64): number[] {
 
 export interface DayValue {
 	day: string;
-	value: number;
+	value: number | 'Not measured' | 'Unknown';
 	provisional: boolean;
 	current?: boolean;
+}
+
+/** Splits the days at each one without an amount, so a line can leave a gap there. */
+export function segments(days: DayValue[]): { from: number; values: number[] }[] {
+	const out: { from: number; values: number[] }[] = [];
+	for (const [i, { value }] of days.entries()) {
+		if (typeof value !== 'number') continue;
+		const last = out.at(-1);
+		if (last && last.from + last.values.length === i) last.values.push(value);
+		else out.push({ from: i, values: [value] });
+	}
+	return out;
 }
