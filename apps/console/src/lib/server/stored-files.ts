@@ -32,8 +32,8 @@ const PAGE = 200;
 /** Not the name used before versions had an id: those confirmations are no longer good. */
 const DELETE = 'delete-version';
 /**
- * A valid version id that storage would only give at time zero with all random digits zero. A file
- * can be made to have it, so it is only ever sent with a new random key.
+ * The version id that storage never deletes for. Storage from before that rule treats it as any
+ * other, so it is only ever sent with a new random key.
  */
 const NO_VERSION = `g_${'0'.repeat(29)}`;
 
@@ -333,8 +333,8 @@ export abstract class StoredFiles implements FileStore {
 
 	/**
 	 * Storage answers a completion sent again from its first result, whatever the name holds by then.
-	 * This asks for proof: storage first looks whether this upload's file is in its place. It would
-	 * then delete only a file with both the new random key and the zero version.
+	 * This asks for proof: storage first looks whether this upload's file is in its place, and then
+	 * deletes nothing, because it never does for the zero version.
 	 */
 	async confirmStored(g: UploadGrant) {
 		const key = `upload-check-${crypto.randomUUID()}`;

@@ -37,10 +37,10 @@
     the name holds by then. So after a lost answer, also for the automatic retries, the console says
     "Uploaded" or "File copied" only once storage confirms that the file of that very upload is in
     its place. It asks with a delete held to that upload (`WhileCopied`), of a new random key at the
-    version of all zeros. That is a valid version, so only a file with both that key and that version
-    could be deleted. Storage would give that version only at time zero. Otherwise the page says
-    "Not confirmed" and to keep the original. That is no proof that the file is gone: storage that
-    was rebuilt forgets the upload, while the file can be there unchanged.
+    version of all zeros, for which storage never deletes. Storage from before that rule would delete
+    a file with both that key and that version. Otherwise the page says "Not confirmed" and to keep
+    the original. That is no proof that the file is gone: storage that was rebuilt forgets the
+    upload, while the file can be there unchanged.
   - Storage has no server-side copy for these links. A copy, move or rename streams through the
     console and counts as one download and one upload.
   - A copy or move gets the content type of its original, letter for letter, and none if that has
