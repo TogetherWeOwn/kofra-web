@@ -70,10 +70,10 @@
 {#if r.deleted || r.skipped || r.unconfirmed}
 	<Notice
 		tone={r.unconfirmed ? 'warning' : r.deleted ? 'success' : 'info'}
-		title={r.deleted ? 'Files deleted' : 'No files deleted'}
+		title={r.deleted ? 'Files deleted' : r.unconfirmed ? 'Not confirmed' : 'No files deleted'}
 		live
 	>
-		<p>{plural(r.deleted, 'file')} deleted.</p>
+		{#if r.deleted || !r.unconfirmed}<p>{plural(r.deleted, 'file')} deleted.</p>{/if}
 		{#if r.skipped}
 			<p>
 				{plural(r.skipped, 'file')} kept: changed after you confirmed, or already gone.
