@@ -5,6 +5,8 @@ export interface BillingState {
 	plan: string | null;
 	status: string;
 	capacity_status: 'awaiting_payment' | 'paid' | 'paused';
+	/** The subscription runs in Stripe without a card. Older APIs do not send this. */
+	card_missing?: boolean;
 	checkout: boolean;
 	checkout_unavailable: boolean;
 	preferred_plan: string | null;
@@ -75,7 +77,9 @@ async function call<T>(fetch: ApiFetch, operation: string, init?: RequestInit): 
 /** The API calls every inactive plan paused, also one whose first payment is not confirmed yet. */
 async function readState(fetch: ApiFetch): Promise<BillingState> {
 	const state = await call<BillingState>(fetch, 'state');
-	return state.status === 'checkout_pending' && state.capacity_status === 'paused'
+	return state.status === 'checkout_pending' &&
+		state.capacity_status === 'paused' &&
+		!state.card_missing
 		? { ...state, capacity_status: 'awaiting_payment' }
 		: state;
 }
