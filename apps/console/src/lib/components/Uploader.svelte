@@ -206,7 +206,7 @@
 			{#if sample}
 				The demo accepts files up to 25 MB and keeps only their names and sizes.
 			{:else}
-				A file with the same name is never replaced: delete it first.
+				Uploads never replace a file. If a name is taken, choose a different name for yours.
 			{/if}
 		</p>
 	</div>

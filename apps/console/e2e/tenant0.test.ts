@@ -185,12 +185,22 @@ test('upload a small and a multipart file; an existing name is never replaced', 
 		buffer: Buffer.from('replacement')
 	});
 	await expect(page.getByText(/Failed: "hello.txt" already exists/)).toBeVisible();
-	const again = await request.get(
-		(await request.get(href!.replace('big.bin', 'hello.txt'), { maxRedirects: 0 })).headers()[
-			'location'
-		]!
-	);
-	expect(await again.text()).toBe('hello there');
+	const bytesOf = async (name: string) => {
+		const link = await request.get(href!.replace('big.bin', name), { maxRedirects: 0 });
+		return (await request.get(link.headers()['location']!)).text();
+	};
+	expect(await bytesOf('hello.txt')).toBe('hello there');
+	const area = page.getByRole('group', { name: 'Upload area' });
+	await expect(area).toContainText('If a name is taken, choose a different name');
+	await expect(area).not.toContainText(/delete/i);
+	await page.locator('input[type="file"]').setInputFiles({
+		name: 'hello-2.txt',
+		mimeType: 'text/plain',
+		buffer: Buffer.from('replacement')
+	});
+	await expect(page.getByText('Uploaded, 11 B')).toBeVisible();
+	expect(await bytesOf('hello-2.txt')).toBe('replacement');
+	expect(await bytesOf('hello.txt')).toBe('hello there');
 });
 
 test('leaving the page during a multipart upload stops it on storage', async ({

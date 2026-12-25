@@ -55,7 +55,7 @@
     is still there, or that nothing was moved: the reader could delete the only copy. The same holds
     where storage does not say what it did. A file at the old name is then no proof: it can be another
     file. The page links both places, in new tabs, and asks to delete neither.
-  - Going back to such a move finds its copy and refuses with `409`. No answer about a taken name may
+  - Going back to such a move finds its copy and refuses with `409`. No text about a taken name may
     advise to delete the stored file. The page links both files and asks for another name.
   - `WhileCopied` works only if the key that signs the delete can read the new place's bucket.
   - This needs a storage release with these fields. Older storage sends no version, so the pages
