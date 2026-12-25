@@ -5,6 +5,7 @@ import { FAKE, FakeStorage } from '../../../../e2e/fake-storage.js';
 import { readTenant0, type Tenant0Config } from '../config.js';
 import { FileError } from '../files.js';
 import { StorageError, createStorageClient } from '../storage/client.js';
+import type { LogEvent } from '../../../../../../packages/worker-observability/log-event.js';
 import { tokenKey } from '../tokens.js';
 import { declaredLength } from '../uploads.js';
 import { LOCAL_TOKEN, Tenant0Api } from './api.js';
@@ -59,8 +60,27 @@ it('keeps the storage provider error text out of the answer and the log', async 
 	const requestId = '0123456789abcdef-AMS';
 	const { storage, tenant, files } = setup(requestId);
 	const signedUrl = 'https://storage.example.test/object?X-Amz-Signature=synthetic-signature';
-	vi.spyOn(storage, 'listBuckets').mockRejectedValue(new StorageError(500, signedUrl));
-	vi.spyOn(storage, 'list').mockRejectedValue(new StorageError(500, signedUrl));
+	const storageErr = new StorageError(500, signedUrl);
+	const typedWithErrorFields = {
+		event: 'tenant0-error' as const,
+		requestId,
+		problemId: 'req_t0_synthetic',
+		status: storageErr.status,
+		name: storageErr.name,
+		code: storageErr.code
+	};
+	// @ts-expect-error A typed variable carrying storage error name/code must not satisfy LogEvent.
+	const refusedVariable: LogEvent = typedWithErrorFields;
+	// @ts-expect-error Spreading a StorageError into a log object must not satisfy LogEvent.
+	const refusedSpread: LogEvent = {
+		event: 'tenant0-error',
+		requestId,
+		problemId: 'req_t0_synthetic',
+		...storageErr
+	};
+	void [refusedVariable, refusedSpread];
+	vi.spyOn(storage, 'listBuckets').mockRejectedValue(storageErr);
+	vi.spyOn(storage, 'list').mockRejectedValue(storageErr);
 	const log = vi.spyOn(console, 'log').mockImplementation(() => {});
 	try {
 		const response = await tenant.fetch('https://api.kofra.app/v1/buckets', {
