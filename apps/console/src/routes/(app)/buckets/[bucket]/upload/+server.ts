@@ -1,6 +1,6 @@
-import { error, json } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import { validKey } from '#lib/paths.js';
-import { FileError } from '#lib/server/files.js';
+import { answer } from '#lib/server/uploads.js';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ locals, params, request, url }) => {
@@ -18,10 +18,5 @@ export const POST: RequestHandler = async ({ locals, params, request, url }) => 
 		error(400, { message: 'That file name or path is not allowed.' });
 	if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0)
 		error(400, { message: 'The size is missing.' });
-	try {
-		return json(await locals.files.startUpload(params.bucket, key, size, type, url.origin));
-	} catch (err) {
-		if (err instanceof FileError) error(err.status, { message: err.message, hint: err.hint });
-		throw err;
-	}
+	return answer(() => locals.files.startUpload(params.bucket, key, size, type, url.origin));
 };

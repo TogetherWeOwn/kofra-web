@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { Kofra } from '@kofra/api';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deleteVersions, GENERATION_HEADER, Generations } from '../../../e2e/fake-storage.js';
+import { POST as startRoute } from '../../routes/(app)/buckets/[bucket]/upload/+server.js';
 import { POST as completeRoute } from '../../routes/(app)/buckets/[bucket]/upload/complete/+server.js';
 import type { WorkspaceSummary } from './account/types.js';
 import { FileError, type MultipartTarget } from './files.js';
@@ -884,8 +885,15 @@ it('marks a taken name, at the start of an upload and at its end', async () => {
 			status: 409,
 			code: 'taken'
 		});
-	const err = await refusal(files.startUpload('two', 'a.bin', 1, '', ORIGIN));
-	expect(err).toMatchObject({ status: 409, code: 'taken' });
+	const request = new Request(`${ORIGIN}/buckets/two/upload`, {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ key: 'a.bin', size: 1 })
+	});
+	const event = { locals: { files }, params: { bucket: 'two' }, request, url: new URL(ORIGIN) };
+	const res = await startRoute(event as unknown as Parameters<typeof startRoute>[0]);
+	expect(res.status).toBe(409);
+	expect(await res.json()).toMatchObject({ message: '"a.bin" already exists.', code: 'taken' });
 });
 
 it('never advises to delete the file at a taken name: it can be the only copy', async () => {

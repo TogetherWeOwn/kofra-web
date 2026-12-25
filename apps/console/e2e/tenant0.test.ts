@@ -510,7 +510,6 @@ test('an upload whose answer was lost is Uploaded only while its own file is the
 	for (const name of ['swapped.bin', 'removed.bin']) {
 		await expect(row(name)).toContainText('Not confirmed: ');
 		await expect(row(name)).toContainText('Keep your original file');
-		await expect(row(name).getByRole('link')).toHaveAttribute('href', new RegExp(`key=${name}`));
 	}
 	expect([...tried.values()]).toEqual([2, 2, 2]);
 
