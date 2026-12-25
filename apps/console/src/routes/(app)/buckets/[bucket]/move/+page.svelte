@@ -11,8 +11,8 @@
 			moved: { tone: 'success', title: 'File moved' },
 			kept: {
 				tone: 'warning',
-				title: 'File copied, original kept',
-				text: 'Another file was stored at the old name during the move, so it was not deleted.'
+				title: 'File copied, another file kept at the old name',
+				text: 'That file was stored there during the move, so it was not deleted. The original itself is gone: the new file may be the only copy.'
 			},
 			'copy-gone': {
 				tone: 'warning',
@@ -96,11 +96,19 @@
 			</label>
 		</div>
 		<p class="muted">
-			If the original is stored again during the move, or the new file is replaced or deleted, the
-			original is kept. The bytes pass through the console, so this counts as one download and one
-			upload.
+			The original is deleted only while it is unchanged and the new file is in its place. Do not
+			change either file before the move has ended. The bytes pass through the console, so this
+			counts as one download and one upload.
 		</p>
 		<CopyProgress {run} size={f.size} doing="Moving" failed="Not moved" />
+		{#if run.failure && run.unsure}
+			<Notice tone="warning" title="The original may already be deleted">
+				<p>
+					The last step got no answer, so the new file may be the only copy. Do not replace or
+					delete it before you have checked both places.
+				</p>
+			</Notice>
+		{/if}
 		<div class="actions">
 			<button class="btn-danger" type="submit" disabled={run.busy}>
 				{run.failure ? 'Move again' : 'Move file'}

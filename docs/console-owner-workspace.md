@@ -50,6 +50,8 @@
   - Asking again is safe. The original already gone and the copy in place means "File moved". The
     copy replaced or gone means nothing was deleted by this step, and the page asks the reader to
     check both places. Where storage does not say what it did, the page says so.
+  - Once an answer of the last step was lost, the original may be gone. No text may then say that it
+    is still there, or that nothing was moved: the reader could delete the only copy.
   - `WhileCopied` works only if the key that signs the delete can read the new place's bucket.
   - This needs a storage release with these fields. Older storage sends no version, so the pages
     refuse a delete or move with `501` before anything happens; it also refuses the fields. While

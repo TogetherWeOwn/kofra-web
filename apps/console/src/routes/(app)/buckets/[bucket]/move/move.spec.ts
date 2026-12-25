@@ -1,5 +1,6 @@
 import { render } from 'svelte/server';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+import type { CopyRun } from '#lib/copy-run.svelte.js';
 import { LiveFiles } from '#lib/server/live-files.js';
 import { POST } from '../copy/+server.js';
 import type { PageProps } from './$types';
@@ -7,13 +8,18 @@ import Page from './+page.svelte';
 
 vi.mock('$app/paths', () => ({ resolve: (path: string) => path }));
 vi.mock('$app/state', () => ({ page: { data: {} } }));
-const run = vi.hoisted(() => ({ done: null as object | null }));
+const run = vi.hoisted(() => ({ done: null as object | null, real: null as object | null }));
 vi.mock('#lib/copy-run.svelte.js', () => ({
-	CopyRun: class {
-		done = run.done;
-		leave() {}
+	// Rendering ends with the page being left, which must not stop the run under test.
+	CopyRun: function () {
+		return Object.create(run.real ?? { done: run.done }, { leave: { value: () => {} } }) as object;
 	}
 }));
+afterEach(() => {
+	run.done = run.real = null;
+	vi.unstubAllGlobals();
+	vi.useRealTimers();
+});
 
 function post(body: object) {
 	const files = Object.create(LiveFiles.prototype) as LiveFiles;
@@ -75,7 +81,7 @@ it.each([
 
 it.each([
 	['moved', 'File moved'],
-	['kept', 'File copied, original kept'],
+	['kept', 'File copied, another file kept at the old name'],
 	['copy-gone', 'Check both places.'],
 	['unconfirmed', 'original not confirmed'],
 	// An answer this page does not know, such as one of another console version.
@@ -86,4 +92,96 @@ it.each([
 	expect(body).toContain(text);
 	expect(body.includes('File moved')).toBe(move === 'moved');
 	expect(body.includes('It was stored at')).toBe(move !== 'copy-gone');
+});
+
+/** What no page may say once an answer of the last step was lost: the original can be gone. */
+const ASSURANCES = /not moved|original (is|was) (still|kept|there|unchanged)|original kept/i;
+
+it.each([
+	[
+		'is replaced or deleted',
+		{ move: 'copy-gone' },
+		'An earlier try may have deleted the original.'
+	],
+	['stays, and another file is at the old name', { move: 'kept' }, 'The original itself is gone'],
+	['stays, and storage cannot say more', { move: 'unconfirmed' }, 'did not confirm']
+])(
+	'never says that the original is there after a lost answer, when the new file %s',
+	async (_, last, says) => {
+		vi.useFakeTimers();
+		vi.stubGlobal('location', new URL('https://console.example/buckets/one/move'));
+		const asked: string[] = [];
+		let lost = true;
+		vi.stubGlobal('fetch', async (url: string) => {
+			const { pathname } = new URL(url, location.origin);
+			asked.push(pathname);
+			if (pathname.endsWith('/one/copy'))
+				return Response.json({
+					method: 'MULTIPART',
+					part_url: 'https://console.example/buckets/two/upload/part?t=x',
+					complete_url: 'https://console.example/buckets/two/upload/complete',
+					abort_url: 'https://console.example/buckets/two/upload/abort',
+					token: 'x',
+					part_size: 10,
+					part_count: 1
+				});
+			if (pathname.endsWith('/upload/copy')) return Response.json({ part: 1, etag: 'e' });
+			// Storage did the last step, and deleted the original, but no answer arrives.
+			if (lost) throw new TypeError('Failed to fetch');
+			return Response.json(last);
+		});
+		const { CopyRun: Real } = await vi.importActual<{ CopyRun: typeof CopyRun }>(
+			'#lib/copy-run.svelte.js'
+		);
+		const real = new Real();
+		run.real = real;
+		const move = { token: 't', confirm: true };
+		const request = { bucket: 'one', key: 'a', etag: '"e"', toBucket: 'two', toKey: 'b', move };
+
+		const first = real.run(request);
+		expect(shown([])).not.toMatch(ASSURANCES);
+		await vi.runAllTimersAsync();
+		await first;
+		const between = shown([]);
+		expect(between).toContain('Not confirmed: The connection dropped.');
+		expect(between).toContain('may be the only copy');
+		expect(between).not.toMatch(ASSURANCES);
+
+		lost = false;
+		const before = asked.length;
+		await real.run(request);
+		const after = shown([]);
+		expect(after).toContain(says);
+		expect(after).not.toMatch(ASSURANCES);
+		await vi.runAllTimersAsync();
+		// The next try asks once, and the page does nothing else by itself.
+		expect(asked.slice(before)).toEqual(['/buckets/two/upload/complete']);
+		expect(asked).not.toContain('/buckets/two/upload/abort');
+	}
+);
+
+it('says that nothing was moved while the last step was not yet asked for', async () => {
+	vi.useFakeTimers();
+	vi.stubGlobal('location', new URL('https://console.example/buckets/one/move'));
+	vi.stubGlobal('fetch', async () => {
+		throw new TypeError('Failed to fetch');
+	});
+	const { CopyRun: Real } = await vi.importActual<{ CopyRun: typeof CopyRun }>(
+		'#lib/copy-run.svelte.js'
+	);
+	const real = new Real();
+	run.real = real;
+	const move = { token: 't', confirm: true };
+	const done = real.run({
+		bucket: 'one',
+		key: 'a',
+		etag: '"e"',
+		toBucket: 'two',
+		toKey: 'b',
+		move
+	});
+	await vi.runAllTimersAsync();
+	await done;
+	expect(shown([])).toContain('Not moved: The connection dropped.');
+	expect(shown([])).not.toContain('may be the only copy');
 });

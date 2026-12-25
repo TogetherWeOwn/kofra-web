@@ -6,6 +6,8 @@ export class CopyRun {
 	sent = $state(0);
 	busy = $state(false);
 	failure = $state<string | null>(null);
+	/** The step that ends the copy or move may have worked: its answer was lost. */
+	unsure = $state(false);
 	done = $state<{ bucket: string; key: string; move: unknown } | null>(null);
 	/** The page was left, which stopped the transfer. */
 	left = false;
@@ -22,14 +24,16 @@ export class CopyRun {
 			this.#made = id;
 			this.sent = 0;
 		}
+		const transfer = this.#transfer;
 		this.busy = true;
 		this.failure = this.done = null;
 		try {
-			const answer = await this.#transfer.run((n) => (this.sent = n));
+			const answer = await transfer.run((n) => (this.sent = n));
 			this.#transfer = null;
 			this.done = { bucket: request.toBucket, key: request.toKey, move: answer.move };
 		} catch (err) {
 			if (this.left) return;
+			this.unsure = transfer.unsure;
 			this.failure = err instanceof Error ? err.message : 'It did not work.';
 		}
 		this.busy = false;

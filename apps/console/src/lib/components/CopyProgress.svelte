@@ -26,7 +26,7 @@
 	{#if run.busy}
 		{doing}{run.sent ? `: ${bytes(run.sent)} of ${bytes(size)}` : ''}. Keep this page open.
 	{:else if run.failure}
-		{failed}: {run.failure}
+		{run.unsure ? 'Not confirmed' : failed}: {run.failure}
 	{/if}
 </p>
 
