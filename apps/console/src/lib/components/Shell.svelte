@@ -172,6 +172,7 @@
 	}
 	.side-acct {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		border: 1px solid var(--color-line);
 		border-radius: var(--radius-md);
 		padding: 10px 12px;
@@ -218,6 +219,9 @@
 		border-top: 1px solid var(--color-line);
 		padding-top: var(--space-3);
 	}
+	.app-main {
+		min-width: 0;
+	}
 	.topbar {
 		display: flex;
 		align-items: center;
@@ -237,6 +241,9 @@
 		min-height: 40px;
 		padding: 0 var(--space-3);
 		cursor: pointer;
+	}
+	.crumbs {
+		min-width: 0;
 	}
 	.crumbs ol {
 		display: flex;
@@ -268,6 +275,7 @@
 	.app-content {
 		padding: var(--space-7);
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-5);
 		align-content: start;
 		max-width: 1280px;

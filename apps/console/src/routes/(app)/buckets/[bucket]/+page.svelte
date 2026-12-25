@@ -124,7 +124,7 @@
 				{#each data.listing.folders as f (f.prefix)}
 					<tr>
 						{#if data.canDelete}<td class="sel"></td>{/if}
-						<th scope="row">
+						<th scope="row" class="wrap-cell">
 							<a class="cell-link" href={bucketHref(b.name, f.prefix)}>
 								<Icon icon={Folder} class="icon" />{f.name}/
 							</a>
