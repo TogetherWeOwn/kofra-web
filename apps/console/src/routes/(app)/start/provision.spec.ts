@@ -150,6 +150,14 @@ describe('/start provision', () => {
 		expect(result.created).toMatchObject({ bucket: 'files-ab12cd' });
 	});
 
+	it('refuses a name longer than 63 characters', async () => {
+		const bucket = 'a'.repeat(64);
+		const { create, event: e } = event({ bucket });
+		const result = (await provision(e)) as Result;
+		expect(result).toMatchObject({ status: 400, data: { bucket, invalid: 'bucket' } });
+		expect(create).not.toHaveBeenCalled();
+	});
+
 	it('still refuses a name that is invalid in any case', async () => {
 		const { create, event: e } = event({ bucket: 'My_Files' });
 		const result = (await provision(e)) as Result;
