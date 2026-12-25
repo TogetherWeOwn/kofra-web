@@ -31,7 +31,10 @@ export const CONFIRM_TTL_S = 30 * 60;
 const PAGE = 200;
 /** Not the name used before versions had an id: those confirmations are no longer good. */
 const DELETE = 'delete-version';
-/** The form of a version id, at a time and with random digits that no version has. */
+/**
+ * A valid version id that storage would only give at time zero with all random digits zero. A file
+ * can be made to have it, so it is only ever sent with a new random key.
+ */
 const NO_VERSION = `g_${'0'.repeat(29)}`;
 
 export const BUCKET_NAME = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
@@ -329,10 +332,9 @@ export abstract class StoredFiles implements FileStore {
 	}
 
 	/**
-	 * For a completion that is sent again. Storage answers it from the first result, whatever the
-	 * name holds by then, so its answer is no proof that the file is stored. This asks for that:
-	 * storage looks whether the file of this very upload is in its place before it looks at the
-	 * version to delete. That version does not exist, so nothing is ever deleted.
+	 * Storage answers a completion sent again from its first result, whatever the name holds by then.
+	 * This asks for proof: storage first looks whether this upload's file is in its place. It would
+	 * then delete only a file with both the new random key and the zero version.
 	 */
 	async confirmStored(g: UploadGrant) {
 		const key = `upload-check-${crypto.randomUUID()}`;
@@ -342,10 +344,11 @@ export abstract class StoredFiles implements FileStore {
 			.then((result) => result.get(key))
 			.catch(() => 'unknown');
 		if (found === 'gone' || found === 'changed') return;
+		// Also the answer once storage was rebuilt and forgot the upload, with the file still there.
 		if (found === 'copy-gone')
 			throw new FileError(
 				409,
-				'The upload ended, but storage does not have its file at this name now. It may have been replaced or deleted.',
+				"Storage cannot confirm that this upload's file is at this name now. It may be there, or it may have been replaced or deleted.",
 				undefined,
 				'replaced'
 			);

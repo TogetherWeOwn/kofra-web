@@ -263,8 +263,8 @@ async function answerOf(files: LiveFiles, bucket: string, body: object) {
 	});
 	const event = { locals: { files }, params: { bucket }, request };
 	const res = await completeRoute(event as unknown as Parameters<typeof completeRoute>[0]);
-	const { move, code } = (await res.json()) as { move?: unknown; code?: string };
-	return { status: res.status, move, code };
+	const { move, code, message } = (await res.json()) as Record<string, unknown>;
+	return { status: res.status, move, code, message };
 }
 async function complete(files: LiveFiles, bucket: string, token: string, parts: object[]) {
 	const { status, move } = await answerOf(files, bucket, { token, parts });
@@ -845,9 +845,55 @@ describe('the last step of an upload, sent again after its answer was lost', () 
 			const again = await lost(world, copied);
 			change(world);
 			const before = all(world);
-			expect(await again()).toEqual({ status: 409, move: undefined, code: 'replaced' });
+			expect(await again()).toMatchObject({ status: 409, move: undefined, code: 'replaced' });
 			expect(all(world)).toEqual(before);
 		}
+	});
+
+	it('claims nothing about the file once storage was rebuilt and forgot the upload', async () => {
+		const world = new World();
+		const again = await lost(world);
+		const before = all(world);
+		world.onStorage = (r) => {
+			if (r.url.includes('op=delete_objects')) world.completed.clear();
+			return undefined;
+		};
+		expect(await again()).toEqual({
+			status: 409,
+			move: undefined,
+			code: 'replaced',
+			message:
+				"Storage cannot confirm that this upload's file is at this name now. It may be there, or it may have been replaced or deleted."
+		});
+		// Its bytes and its version are what they were.
+		expect(all(world)).toEqual(before);
+	});
+
+	it('asks about this very upload, with the zero version of a new random key', async () => {
+		const world = new World();
+		await upload(world.as('owner'), 'two', 'before.bin', big());
+		const again = await lost(world);
+		await upload(world.as('owner'), 'two', 'after.bin', big());
+		const [id] = [...world.completed].find(([, done]) => done.at === 'two/a.bin')!;
+		const sent: { at: string | null; body: Promise<string> }[] = [];
+		world.onStorage = (r) => {
+			const q = new URL(r.url).searchParams;
+			if (q.get('op') === 'delete_objects') sent.push({ at: q.get('at'), body: r.clone().text() });
+			return undefined;
+		};
+		for (let i = 0; i < 2; i++) expect((await again()).status).toBe(200);
+		expect(sent.map((s) => s.at)).toEqual(['two/', 'two/']);
+		const keys = (await Promise.all(sent.map((s) => s.body))).map((body) => {
+			const key = /<Key>(.*?)<\/Key>/.exec(body)![1]!;
+			expect(body).toBe(
+				`<Delete><Quiet>false</Quiet><Object><Key>${key}</Key><Generation>g_00000000000000000000000000000</Generation><WhileCopied><Bucket>two</Bucket><Key>a.bin</Key><UploadId>${id}</UploadId></WhileCopied></Object></Delete>`
+			);
+			expect(key).toMatch(
+				/^upload-check-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+			);
+			return key;
+		});
+		expect(new Set(keys).size).toBe(2);
 	});
 
 	it.each([

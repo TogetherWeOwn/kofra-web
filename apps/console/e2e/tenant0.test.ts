@@ -528,6 +528,38 @@ test('an upload whose answer was lost is Uploaded only while its own file is the
 	).toBe(0);
 });
 
+test('an upload that storage forgot in a rebuild is not said to be gone', async ({
+	page,
+	request
+}) => {
+	test.setTimeout(60_000);
+	await page.goto('/buckets/scratch');
+	await ready(page);
+	const forget = async (route: Route) => {
+		expect((await route.fetch()).ok()).toBe(true);
+		expect((await request.post(`${FAKE}/__test/forget`)).status()).toBe(204);
+		await route.abort();
+	};
+	await page.route(completed, forget, { times: 1 });
+	const file = bigFile('rebuilt.bin');
+	await page.locator('input[type="file"]').setInputFiles(file);
+	const row = page.getByRole('listitem').filter({ hasText: file.name });
+	const announced = page.locator('section', { hasText: 'Upload files' }).getByRole('status');
+	await expect(announced).toHaveText('0 uploaded, 1 not confirmed.', { timeout: 30_000 });
+	await expect(row).toContainText(
+		"Not confirmed: Storage cannot confirm that this upload's file is at this name now. It may be there, or it may have been replaced or deleted. Keep your original file, and check what is stored under this name."
+	);
+	const stored = async () =>
+		(await (await request.get(`/buckets/scratch/download?key=${file.name}`)).body()).equals(
+			file.buffer
+		);
+	expect(await stored()).toBe(true);
+	await page.getByRole('button', { name: `Retry ${file.name}` }).click();
+	await expect(announced).toHaveText('0 uploaded, 1 failed.');
+	await expect(row).toContainText('already exists. Give your file a different name');
+	expect(await stored()).toBe(true);
+});
+
 test('an upload with no answer at all is not confirmed, and Retry finds out', async ({
 	page,
 	request
@@ -548,7 +580,7 @@ test('an upload with no answer at all is not confirmed, and Retry finds out', as
 	await page.unroute(completed);
 	await request.delete(`${FAKE}/__test/object/scratch/silent.bin`);
 	await page.getByRole('button', { name: 'Retry silent.bin' }).click();
-	await expect(row).toContainText('It may have been replaced or deleted');
+	await expect(row).toContainText('or it may have been replaced or deleted');
 	await expect(announced).toHaveText('0 uploaded, 1 not confirmed.');
 	await page.getByRole('button', { name: 'Retry silent.bin' }).click();
 	await expect(announced).toHaveText('1 uploaded.');

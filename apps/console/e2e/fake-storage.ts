@@ -159,6 +159,8 @@ export function deleteVersions(
 export class FakeStorage {
 	/** Storage before version ids: it names none and refuses a delete by one. */
 	old = false;
+	/** Rebuilt since: the files and their versions are back, which upload stored them is not. */
+	forgot = false;
 	#generations = new Generations();
 	#completed = new Map<string, { bucket: string; key: string; object: Obj }>();
 	buckets = new Map<string, Bucket>();
@@ -178,7 +180,7 @@ export class FakeStorage {
 		this.keys.clear();
 		this.calls = [];
 		this.seeded = true;
-		this.old = false;
+		this.old = this.forgot = false;
 		this.#completed.clear();
 		this.pageSize = 1000;
 		const t = Date.UTC(2026, 10, 13, 12);
@@ -506,6 +508,7 @@ export class FakeStorage {
 					generations: this.#generations,
 					at: (bucket, k) => this.buckets.get(bucket)?.objects.get(k),
 					copied: (id, bucket, k) => {
+						if (this.forgot) return undefined;
 						const done = this.#completed.get(id);
 						return done?.bucket === bucket && done.key === k ? done.object : undefined;
 					},
@@ -669,6 +672,11 @@ export function serve(port: number) {
 		}
 		if (req.url === '/__test/old' && req.method === 'POST') {
 			fake.old = true;
+			res.writeHead(204).end();
+			return;
+		}
+		if (req.url === '/__test/forget' && req.method === 'POST') {
+			fake.forgot = true;
 			res.writeHead(204).end();
 			return;
 		}

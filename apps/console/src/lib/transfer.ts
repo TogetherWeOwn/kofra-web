@@ -18,7 +18,7 @@ export class TransferError extends Error {
 	constructor(
 		message: string,
 		readonly status = 0,
-		/** `taken`: the name has a file. `replaced`: the upload ended, but its file is not there now. */
+		/** `taken`: the name has a file. `replaced`: see `confirmStored`. */
 		readonly code?: unknown
 	) {
 		super(message);

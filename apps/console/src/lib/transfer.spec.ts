@@ -177,12 +177,13 @@ it('asks for proof on every try after a lost answer, also when it is run again',
 	expect(start).toHaveBeenCalledTimes(1);
 });
 
-it('is not sure of a file that was replaced or deleted, and then starts a new upload', async () => {
+it('is not sure of a file that storage cannot confirm, and then starts a new upload', async () => {
 	const { t, start } = make(parts, async () => ({ etag: 'e' }));
 	answers = [lost, refused('replaced')];
 	await expect(t.run(() => {})).rejects.toMatchObject({ message: 'No.', code: 'replaced' });
 	expect(t.unsure).toBe(true);
-	// The next upload has lost no answer yet: a taken name is another file for certain.
+	// The next upload has lost no answer yet: a taken name is not its own
+	// file. It can still be that of the upload before.
 	answers = [refused('taken')];
 	await expect(t.run(() => {})).rejects.toMatchObject({ message: 'No.', code: 'taken' });
 	expect(start).toHaveBeenCalledTimes(2);
