@@ -21,7 +21,9 @@
     meanwhile are uploaded at once.
   - A small upload whose answer was lost is sent again and finds a file of that name. The page
     cannot tell whether the first try stored it, so it says "Not confirmed" and shows the new list.
-  - Leaving the page without a connection cannot abort an upload, so its parts stay in storage.
+  - An abort that fails is sent again for about 12 seconds, as long as the page stays open, also
+    after going to another page of the console. The link that can abort is not kept in the browser.
+    So closing the page without a connection leaves the parts of the upload in storage.
     `tenant0` can stop such an upload from the bucket's delete page once it is 13 hours old and the
     bucket holds no files. `live` can neither list nor stop one.
 - `live` uses `LiveFiles`. The API signs one storage link per request (`objects.presign` and

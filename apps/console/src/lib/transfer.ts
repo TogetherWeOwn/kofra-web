@@ -43,7 +43,12 @@ function checked(status: number, body: Answer, fallback: string): Answer {
 	throw new TransferError(typeof body.message === 'string' ? body.message : fallback, status);
 }
 
-export async function post(url: string, csrf: string | undefined, body?: unknown): Promise<Answer> {
+export async function post(
+	url: string,
+	csrf: string | undefined,
+	body?: unknown,
+	keepalive = false
+): Promise<Answer> {
 	// Not cancelled when the page navigates: an upload the server has just started must reach the
 	// page, so it can still be stopped.
 	const res = await fetch(url, {
@@ -53,7 +58,8 @@ export async function post(url: string, csrf: string | undefined, body?: unknown
 			accept: 'application/json',
 			...headers(url, csrf)
 		},
-		body: body === undefined ? undefined : JSON.stringify(body)
+		body: body === undefined ? undefined : JSON.stringify(body),
+		keepalive
 	}).catch(() => {
 		throw new TransferError('The connection dropped.');
 	});
@@ -132,7 +138,8 @@ export class Transfer {
 		this.#waits = waits;
 	}
 
-	async #again<T>(step: () => Promise<T>): Promise<T> {
+	/** `cleanup`: also goes on after the transfer was stopped. */
+	async #again<T>(step: () => Promise<T>, cleanup = false): Promise<T> {
 		for (let i = 0; ; i++) {
 			try {
 				return await step();
@@ -140,7 +147,7 @@ export class Transfer {
 				const wait = this.#waits[i];
 				if (!(err instanceof TransferError && err.passing) || wait === undefined) throw err;
 				await new Promise((done) => setTimeout(done, wait));
-				if (this.#stop.signal.aborted) throw stopped();
+				if (!cleanup && this.#stop.signal.aborted) throw stopped();
 			}
 		}
 	}
@@ -206,13 +213,10 @@ export class Transfer {
 		const target = this.#target;
 		this.#target = null;
 		if (target?.method !== 'MULTIPART') return;
-		// keepalive lets this request finish while the page goes away.
-		fetch(target.abort_url, {
-			method: 'POST',
-			headers: { 'content-type': 'application/json', ...headers(target.abort_url, this.#csrf) },
-			body: JSON.stringify({ token: target.token }),
-			keepalive: true
-		}).catch(() => {});
+		// keepalive lets the first try finish while the page goes away. More tries need the page: the
+		// token opens the upload, so it is never stored in the browser.
+		const { abort_url, token } = target;
+		this.#again(() => post(abort_url, this.#csrf, { token }, true), true).catch(() => {});
 	}
 
 	discard() {

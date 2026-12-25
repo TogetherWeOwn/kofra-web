@@ -112,6 +112,25 @@ it('drops the stored parts when the page is left', async () => {
 	expect(requests.map((r) => r.url)).toEqual([parts.abort_url]);
 });
 
+it('asks again to drop the stored parts when that failed, also after the page is left', async () => {
+	const { t } = make(parts, async (n) => {
+		if (n === 2) t.discard();
+		return { etag: 'e' };
+	});
+	answers = [
+		() => {
+			throw new TypeError('Failed to fetch');
+		},
+		() => Response.json({ message: 'Busy.' }, { status: 503 }),
+		() => Response.json({ aborted: true })
+	];
+	await expect(t.run(() => {})).rejects.toThrow('stopped');
+	await vi.waitFor(() => expect(answers).toEqual([]));
+	expect(requests.map((r) => [r.url, r.body])).toEqual(
+		Array(3).fill([parts.abort_url, { token: 'x' }])
+	);
+});
+
 it('asks the server to move the bytes of a copy, with the exact key', async () => {
 	answers = [
 		() => Response.json({ method: 'PUT', url: `${whole.url}?t=tok` }),
