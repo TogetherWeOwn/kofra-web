@@ -683,6 +683,16 @@ export function serve(port: number) {
 			res.writeHead(204).end();
 			return;
 		}
+		const at = /^\/__test\/object\/([^/]+)\/(.+)$/.exec(req.url ?? '');
+		if (at) {
+			// Someone else stores another file at this name, or deletes the one there.
+			const { objects } = fake.buckets.get(at[1]!)!;
+			const body = new TextEncoder().encode('of someone else');
+			if (req.method === 'DELETE') objects.delete(at[2]!);
+			else objects.set(at[2]!, { body, type: '', etag: '"other"', modified: Date.now() });
+			res.writeHead(204).end();
+			return;
+		}
 		if (req.url === '/__test/uploads') {
 			const open = [...fake.buckets.values()].reduce((n, b) => n + b.uploads.size, 0);
 			res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ open }));

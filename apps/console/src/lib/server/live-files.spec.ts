@@ -254,16 +254,20 @@ async function upload(files: LiveFiles, bucket: string, key: string, bytes: Uint
 	return files.complete(g, parts);
 }
 /** The last step of a multipart transfer as the page sends it, and sends it again. */
-async function complete(files: LiveFiles, bucket: string, token: string, parts: object[]) {
+async function answerOf(files: LiveFiles, bucket: string, body: object) {
 	const request = new Request(`${ORIGIN}/buckets/${bucket}/upload/complete`, {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
-		body: JSON.stringify({ token, parts })
+		body: JSON.stringify(body)
 	});
 	const event = { locals: { files }, params: { bucket }, request };
 	const res = await completeRoute(event as unknown as Parameters<typeof completeRoute>[0]);
-	const body = (await res.json()) as { move?: unknown };
-	return res.ok ? body.move : res.status;
+	const { move, code } = (await res.json()) as { move?: unknown; code?: string };
+	return { status: res.status, move, code };
+}
+async function complete(files: LiveFiles, bucket: string, token: string, parts: object[]) {
+	const { status, move } = await answerOf(files, bucket, { token, parts });
+	return status === 200 ? move : status;
 }
 type Place = [bucket: string, key: string];
 /** A confirmed move with every byte stored, right before its last step. */
@@ -794,6 +798,94 @@ it.each([
 		world.as('owner').confirmMove('one', { key: 'a.txt', toBucket, toKey })
 	);
 	expect(err.status).toBe(status);
+});
+
+describe('the last step of an upload, sent again after its answer was lost', () => {
+	/** An upload that storage finished, while nobody heard of it. */
+	async function lost(world: World, copied = false) {
+		const files = world.as('owner');
+		world.put('one/src.bin', big());
+		const t = (await (copied
+			? files.startCopy(
+					'one',
+					await request(files, ['one', 'src.bin'], ['two', 'a.bin'], false),
+					ORIGIN
+				)
+			: files.startUpload('two', 'a.bin', big().length, '', ORIGIN))) as MultipartTarget;
+		const g = await files.uploadGrant('two', t.token, ['multipart', 'copy']);
+		const parts: object[] = [];
+		for (const n of [1, 2]) {
+			const part = big().slice((n - 1) * PART_SIZE, n * PART_SIZE);
+			const stored = copied ? files.copyPart(g, n) : files.putPart(g, n, stream(part), part.length);
+			parts.push({ part: n, etag: (await stored).etag });
+		}
+		const body = { token: t.token, parts };
+		expect((await answerOf(files, 'two', body)).status).toBe(200);
+		return () => answerOf(files, 'two', { ...body, again: true });
+	}
+	const all = (world: World) => [...world.files].map(([at, f]) => [at, world.generations.of(f)]);
+
+	it.each([false, true])('is a success while its own file is there (copy: %s)', async (copied) => {
+		const world = new World();
+		const again = await lost(world, copied);
+		const before = all(world);
+		for (let i = 0; i < 2; i++) expect(await again()).toMatchObject({ status: 200, move: null });
+		// Asking deletes and stores nothing.
+		expect(all(world)).toEqual(before);
+	});
+
+	it.each([
+		['replaced', (world: World) => world.put('two/a.bin', 'other')],
+		['replaced by the same bytes', (world: World) => world.put('two/a.bin', big())],
+		['deleted', (world: World) => void world.files.delete('two/a.bin')]
+	])('is no success once that file was %s', async (_, change) => {
+		for (const copied of [false, true]) {
+			const world = new World();
+			const again = await lost(world, copied);
+			change(world);
+			const before = all(world);
+			expect(await again()).toEqual({ status: 409, move: undefined, code: 'replaced' });
+			expect(all(world)).toEqual(before);
+		}
+	});
+
+	it.each([
+		['gives no answer', 'down'],
+		['refuses to say', 'refuses'],
+		['has no version ids yet', 'old']
+	])('stays open when storage %s', async (_, how) => {
+		const world = new World();
+		const again = await lost(world);
+		if (how === 'old') world.takes = false;
+		else
+			world.onStorage = (r) => {
+				if (!r.url.includes('op=delete_objects')) return undefined;
+				if (how === 'down') throw new TypeError('network');
+				return xml('<Error><Code>AccessDenied</Code></Error>', 403);
+			};
+		// A passing failure: the page tries again, and offers Retry after that.
+		expect(await again()).toMatchObject({ status: 503, code: undefined });
+	});
+});
+
+it('marks a taken name, at the start of an upload and at its end', async () => {
+	const world = new World();
+	const files = world.as('owner');
+	const t = (await files.startUpload('two', 'a.bin', big().length, '', ORIGIN)) as MultipartTarget;
+	const g = await files.uploadGrant('two', t.token, 'multipart');
+	const parts: object[] = [];
+	for (const n of [1, 2]) {
+		const part = big().slice((n - 1) * PART_SIZE, n * PART_SIZE);
+		parts.push({ part: n, etag: (await files.putPart(g, n, stream(part), part.length)).etag });
+	}
+	world.put('two/a.bin', 'someone else');
+	for (const again of [false, true])
+		expect(await answerOf(files, 'two', { token: t.token, parts, again })).toMatchObject({
+			status: 409,
+			code: 'taken'
+		});
+	const err = await refusal(files.startUpload('two', 'a.bin', 1, '', ORIGIN));
+	expect(err).toMatchObject({ status: 409, code: 'taken' });
 });
 
 it('never advises to delete the file at a taken name: it can be the only copy', async () => {

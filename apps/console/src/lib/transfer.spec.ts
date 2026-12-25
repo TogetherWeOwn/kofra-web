@@ -50,10 +50,9 @@ it('tries a part again after a dropped connection and sends each stored part onc
 	await t.run(() => {});
 	expect(sent).toEqual([1, 2, 3]);
 	expect(requests.map((r) => r.url)).toEqual([parts.complete_url, parts.complete_url]);
-	expect(requests[1]!.body).toEqual({
-		token: 'x',
-		parts: [1, 2, 3].map((n) => ({ part: n, etag: `e${n}` }))
-	});
+	const asked = { token: 'x', parts: [1, 2, 3].map((n) => ({ part: n, etag: `e${n}` })) };
+	expect(requests.map((r) => r.body)).toEqual([asked, { ...asked, again: true }]);
+	expect(t.unsure).toBe(false);
 	expect(requests[1]!.headers.get('x-kofra-csrf')).toBe('csrf');
 });
 
@@ -152,4 +151,47 @@ it('asks the server to move the bytes of a copy, with the exact key', async () =
 		}
 	});
 	expect(requests[1]!.url).toBe('https://console.example.test/buckets/b/upload/copy?t=tok');
+});
+
+const refused =
+	(code: string, status = 409) =>
+	() =>
+		Response.json({ message: 'No.', code }, { status });
+const lost = () => {
+	throw new TypeError('Failed to fetch');
+};
+
+it('asks for proof on every try after a lost answer, also when it is run again', async () => {
+	const { t, start } = make(parts, async () => ({ etag: 'e' }));
+	answers = [lost, lost, lost];
+	await expect(t.run(() => {})).rejects.toThrow('The connection dropped.');
+	expect(t.unsure).toBe(true);
+	await t.run(() => {});
+	expect(requests.map((r) => (r.body as { again?: boolean }).again)).toEqual([
+		undefined,
+		true,
+		true,
+		true
+	]);
+	expect(t.unsure).toBe(false);
+	expect(start).toHaveBeenCalledTimes(1);
+});
+
+it('is not sure of a file that was replaced or deleted, and then starts a new upload', async () => {
+	const { t, start } = make(parts, async () => ({ etag: 'e' }));
+	answers = [lost, refused('replaced')];
+	await expect(t.run(() => {})).rejects.toMatchObject({ message: 'No.', code: 'replaced' });
+	expect(t.unsure).toBe(true);
+	// The next upload has lost no answer yet: a taken name is another file for certain.
+	answers = [refused('taken')];
+	await expect(t.run(() => {})).rejects.toMatchObject({ message: 'No.', code: 'taken' });
+	expect(start).toHaveBeenCalledTimes(2);
+	expect(t.unsure).toBe(false);
+});
+
+it('does not know whose file has the name when an answer was lost before', async () => {
+	const { t } = make(parts, async () => ({ etag: 'e' }));
+	answers = [lost, refused('taken')];
+	await expect(t.run(() => {})).rejects.toThrow('The first try may have finished');
+	expect(t.unsure).toBe(true);
 });

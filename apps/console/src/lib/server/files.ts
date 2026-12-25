@@ -67,7 +67,9 @@ export class FileError extends Error {
 	constructor(
 		readonly status: number,
 		message: string,
-		readonly hint?: string
+		readonly hint?: string,
+		/** For the page that uploads: `taken`, the name has a file; `replaced`, see `confirmStored`. */
+		readonly code?: 'taken' | 'replaced'
 	) {
 		super(message);
 		this.name = 'FileError';

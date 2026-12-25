@@ -184,7 +184,10 @@ test('upload a small and a multipart file; an existing name is never replaced', 
 		mimeType: 'text/plain',
 		buffer: Buffer.from('replacement')
 	});
-	await expect(page.getByText(/Failed: "hello.txt" already exists/)).toBeVisible();
+	await expect(
+		page.getByText('Failed: "hello.txt" already exists. Give your file a different name')
+	).toBeVisible();
+	await expect(page.getByRole('button', { name: /^Retry/ })).toHaveCount(0);
 	const bytesOf = async (name: string) => {
 		const link = await request.get(href!.replace('big.bin', name), { maxRedirects: 0 });
 		return (await request.get(link.headers()['location']!)).text();
@@ -464,6 +467,93 @@ test('a small upload whose answer is lost shows in the list, beside a file left 
 	await expect(list.filter({ hasText: 'later.txt' })).toContainText('Uploaded, 9 B');
 	await expect(row('later.txt')).toBeVisible();
 	await expect(list.filter({ hasText: 'lost.txt' })).toContainText('may have finished');
+});
+
+const completed = (url: URL) => url.pathname === '/buckets/scratch/upload/complete';
+const bigFile = (name: string) => ({
+	name,
+	mimeType: 'application/octet-stream',
+	buffer: Buffer.alloc(16 * 1024 * 1024 + 1, 5)
+});
+
+test('an upload whose answer was lost is Uploaded only while its own file is there', async ({
+	page,
+	request
+}) => {
+	test.setTimeout(60_000);
+	await page.goto('/buckets/scratch');
+	await ready(page);
+	const object = (name: string) => `${FAKE}/__test/object/scratch/${name}`;
+	const change = [
+		async () => {},
+		() => request.post(object('swapped.bin')),
+		() => request.delete(object('removed.bin'))
+	];
+	let lost = 0;
+	const tried = new Map<string, number>();
+	// Storage finishes each upload. Its first answer is lost, and the file changes before the next try.
+	await page.route(completed, async (route) => {
+		const { token } = route.request().postDataJSON() as { token: string };
+		tried.set(token, (tried.get(token) ?? 0) + 1);
+		if (tried.get(token)! > 1) return route.continue();
+		expect((await route.fetch()).ok()).toBe(true);
+		await change[lost++]!();
+		await route.abort();
+	});
+	await page
+		.locator('input[type="file"]')
+		.setInputFiles(['same.bin', 'swapped.bin', 'removed.bin'].map(bigFile));
+	const row = (name: string) => page.getByRole('listitem').filter({ hasText: name });
+	const announced = page.locator('section', { hasText: 'Upload files' }).getByRole('status');
+	await expect(announced).toHaveText('1 uploaded, 2 not confirmed.', { timeout: 30_000 });
+	await expect(row('same.bin')).toContainText('Uploaded, 16');
+	for (const name of ['swapped.bin', 'removed.bin']) {
+		await expect(row(name)).toContainText('Not confirmed: ');
+		await expect(row(name)).toContainText('Keep your original file');
+		await expect(row(name).getByRole('link')).toHaveAttribute('href', new RegExp(`key=${name}`));
+	}
+	expect([...tried.values()]).toEqual([2, 2, 2]);
+
+	// Each starts again as a new upload, which never replaces the file that is there now.
+	lost = 0;
+	change.fill(async () => {});
+	await page.getByRole('button', { name: 'Retry all 2 files' }).click();
+	await expect(announced).toHaveText('1 uploaded, 1 failed.', { timeout: 30_000 });
+	await expect(row('removed.bin')).toContainText('Uploaded, 16');
+	await expect(row('swapped.bin')).toContainText('Give your file a different name');
+	await expect(row('swapped.bin').getByRole('button')).toHaveCount(0);
+	const kept = await request.get('/buckets/scratch/download?key=swapped.bin');
+	expect(await kept.text()).toBe('of someone else');
+	expect(
+		((await (await request.get(`${FAKE}/__test/uploads`)).json()) as { open: number }).open
+	).toBe(0);
+});
+
+test('an upload with no answer at all is not confirmed, and Retry finds out', async ({
+	page,
+	request
+}) => {
+	// The automatic retries alone wait 12 seconds.
+	test.setTimeout(60_000);
+	await page.goto('/buckets/scratch');
+	await ready(page);
+	await page.route(completed, async (route) => {
+		expect((await route.fetch()).ok()).toBe(true);
+		await route.abort();
+	});
+	await page.locator('input[type="file"]').setInputFiles(bigFile('silent.bin'));
+	const row = page.getByRole('listitem').filter({ hasText: 'silent.bin' });
+	const announced = page.locator('section', { hasText: 'Upload files' }).getByRole('status');
+	await expect(announced).toHaveText('0 uploaded, 1 not confirmed.', { timeout: 30_000 });
+	await expect(row).toContainText('Not confirmed: The connection dropped. Keep your original file');
+	await page.unroute(completed);
+	await request.delete(`${FAKE}/__test/object/scratch/silent.bin`);
+	await page.getByRole('button', { name: 'Retry silent.bin' }).click();
+	await expect(row).toContainText('It may have been replaced or deleted');
+	await expect(announced).toHaveText('0 uploaded, 1 not confirmed.');
+	await page.getByRole('button', { name: 'Retry silent.bin' }).click();
+	await expect(announced).toHaveText('1 uploaded.');
+	await expect(row).toContainText('Uploaded, 16');
 });
 
 test('a bucket with files and an unfinished upload offers no stop form', async ({

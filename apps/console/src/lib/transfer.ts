@@ -17,7 +17,9 @@ type Answer = Record<string, unknown>;
 export class TransferError extends Error {
 	constructor(
 		message: string,
-		readonly status = 0
+		readonly status = 0,
+		/** `taken`: the name has a file. `replaced`: the upload ended, but its file is not there now. */
+		readonly code?: unknown
 	) {
 		super(message);
 		this.name = 'TransferError';
@@ -40,7 +42,8 @@ function headers(url: string, csrf: string | undefined): Record<string, string> 
 
 function checked(status: number, body: Answer, fallback: string): Answer {
 	if (status >= 200 && status < 300) return body;
-	throw new TransferError(typeof body.message === 'string' ? body.message : fallback, status);
+	const message = typeof body.message === 'string' ? body.message : fallback;
+	throw new TransferError(message, status, body.code);
 }
 
 export async function post(
@@ -126,6 +129,8 @@ export class Transfer {
 	#target: Target | null = null;
 	#parts: { part: number; etag: string }[] = [];
 	/** A request that may have stored the file got no answer. */
+	#lost = false;
+	/** The last run failed, and nobody can say whether the file is stored. */
 	unsure = false;
 	readonly #stop = new AbortController();
 	readonly #steps: Steps;
@@ -168,14 +173,20 @@ export class Transfer {
 					? await this.#store(() => this.#steps.send(target, null, progress, this.#stop.signal))
 					: await this.#inParts(target, progress);
 			this.#target = null;
+			this.#lost = this.unsure = false;
 			return answer;
 		} catch (err) {
+			const replaced = err instanceof TransferError && err.code === 'replaced';
+			this.unsure = this.#lost || replaced;
+			// That upload is over. Another run starts a new one.
+			if (replaced) this.#lost = false;
 			if (!(err instanceof TransferError && err.passing) || this.#target?.method === 'PUT')
 				this.#drop();
-			if (this.unsure && err instanceof TransferError && [404, 409].includes(err.status))
+			if (this.#lost && err instanceof TransferError && [404, 409].includes(err.status))
 				throw new TransferError(
-					`${err.message} The first try may have finished: check the file list.`,
-					err.status
+					`${err.message} The first try may have finished.`,
+					err.status,
+					err.code
 				);
 			throw err;
 		}
@@ -187,7 +198,7 @@ export class Transfer {
 			try {
 				return await step();
 			} catch (err) {
-				if (err instanceof TransferError && err.passing) this.unsure = true;
+				if (err instanceof TransferError && err.passing) this.#lost = true;
 				throw err;
 			}
 		});
@@ -204,7 +215,12 @@ export class Transfer {
 			this.#parts.push({ part: n, etag: String(r.etag ?? '') });
 		}
 		return this.#store(() =>
-			post(target.complete_url, this.#csrf, { token: target.token, parts: this.#parts })
+			post(target.complete_url, this.#csrf, {
+				token: target.token,
+				parts: this.#parts,
+				// Then the server has storage prove that the file is there: see `confirmStored`.
+				...(this.#lost && { again: true })
+			})
 		);
 	}
 

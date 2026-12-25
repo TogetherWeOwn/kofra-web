@@ -32,7 +32,7 @@
 		message?: string;
 		/** Another try cannot work. */
 		final?: boolean;
-		/** The file is there, but maybe not from this upload: the answer of the first try was lost. */
+		/** Nobody can say whether this file is stored: see `Transfer`. */
 		unsure?: boolean;
 	}
 	let items = $state<Item[]>([]);
@@ -121,6 +121,7 @@
 	async function send() {
 		let ok = 0;
 		let failed = 0;
+		let unsure = 0;
 		announce = 'Uploading.';
 		while (queue.length) {
 			const id = queue.shift()!;
@@ -148,12 +149,18 @@
 				it.message = err instanceof Error ? err.message : 'The upload failed.';
 				if (transfer.unsure) {
 					stale = true;
-					it.unsure = err instanceof TransferError && err.status === 409;
+					it.unsure = true;
+					unsure++;
+				} else {
+					failed++;
+					if (err instanceof TransferError && err.code === 'taken') {
+						it.message += ' Give your file a different name, then upload it again.';
+						it.final = true;
+					}
 				}
-				failed++;
 			}
 		}
-		announce = `${ok} uploaded${failed ? `, ${failed} failed` : ''}.`;
+		announce = `${ok} uploaded${unsure ? `, ${unsure} not confirmed` : ''}${failed ? `, ${failed} failed` : ''}.`;
 	}
 
 	function picked(e: Event) {
@@ -225,8 +232,11 @@
 						{#if it.state === 'done'}Uploaded, {bytes(it.size)}
 						{:else if it.state === 'failed'}
 							{it.unsure ? 'Not confirmed' : 'Failed'}: {it.message}
-							{#if it.unsure && canOpen}
-								<a href={fileHref(bucket, it.key)} target="_blank">Open the file in a new tab</a>
+							{#if it.unsure}
+								Keep your original file, and check what is stored under this name.
+								{#if canOpen}
+									<a href={fileHref(bucket, it.key)} target="_blank">Open the file in a new tab</a>
+								{/if}
 							{/if}
 							{#if !it.final}
 								<button
@@ -250,7 +260,7 @@
 				type="button"
 				onclick={() => retry(retryable.map((i) => i.id))}
 			>
-				Retry all {retryable.length} failed files
+				Retry all {retryable.length} files
 			</button>
 		{/if}
 		{#if !active && behind}

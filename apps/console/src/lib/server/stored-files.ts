@@ -31,6 +31,8 @@ export const CONFIRM_TTL_S = 30 * 60;
 const PAGE = 200;
 /** Not the name used before versions had an id: those confirmations are no longer good. */
 const DELETE = 'delete-version';
+/** The form of a version id, at a time and with random digits that no version has. */
+const NO_VERSION = `g_${'0'.repeat(29)}`;
 
 export const BUCKET_NAME = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
 const isoSeconds = (s: number) => new Date(s * 1000).toISOString().replace('.000Z', 'Z');
@@ -93,7 +95,8 @@ export function storageFailure(err: unknown): never {
 			throw new FileError(
 				409,
 				'A file with this name already exists.',
-				'Choose another name. The stored file may be the only copy.'
+				'Choose another name. The stored file may be the only copy.',
+				'taken'
 			);
 		if (err.code === 'NoSuchBucket') throw new FileError(404, 'There is no such bucket.');
 		if (err.code === 'NoSuchUpload')
@@ -208,7 +211,8 @@ export abstract class StoredFiles implements FileStore {
 			throw new FileError(
 				409,
 				`"${key}" already exists.`,
-				'Choose another name. The stored file may be the only copy.'
+				'Choose another name. The stored file may be the only copy.',
+				'taken'
 			);
 		const key_ = await this.key;
 		const base = `${origin}/buckets/${bucket}/upload`;
@@ -322,6 +326,30 @@ export abstract class StoredFiles implements FileStore {
 		} catch (err) {
 			storageFailure(err);
 		}
+	}
+
+	/**
+	 * For a completion that is sent again. Storage answers it from the first result, whatever the
+	 * name holds by then, so its answer is no proof that the file is stored. This asks for that:
+	 * storage looks whether the file of this very upload is in its place before it looks at the
+	 * version to delete. That version does not exist, so nothing is ever deleted.
+	 */
+	async confirmStored(g: UploadGrant) {
+		const key = `upload-check-${crypto.randomUUID()}`;
+		const whileCopied = { bucket: g.b, key: g.k, uploadId: g.u! };
+		const found = await this.store
+			.deleteVersions(g.b, [{ key, generation: NO_VERSION, whileCopied }])
+			.then((result) => result.get(key))
+			.catch(() => 'unknown');
+		if (found === 'gone' || found === 'changed') return;
+		if (found === 'copy-gone')
+			throw new FileError(
+				409,
+				'The upload ended, but storage does not have its file at this name now. It may have been replaced or deleted.',
+				undefined,
+				'replaced'
+			);
+		throw new FileError(503, 'Storage did not confirm that the file is stored.');
 	}
 
 	async abort(g: UploadGrant) {

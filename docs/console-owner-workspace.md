@@ -33,6 +33,11 @@
     console's traces, and the Worker that holds the service bindings has no way out to the network.
   - The key that seals upload links is derived per workspace.
   - Files are never replaced: uploads and copies are sent with `If-None-Match: *`.
+  - Storage answers the last step of a multipart upload, sent again, from its first result, whatever
+    the name holds by then. So after a lost answer, also for the automatic retries, the console says
+    "Uploaded" or "File copied" only once storage confirms that the file of that very upload is in
+    its place. It asks with a delete held to that upload (`WhileCopied`) and a version that does not
+    exist, which deletes nothing. Otherwise the page says "Not confirmed" and to keep the original.
   - Storage has no server-side copy for these links. A copy, move or rename streams through the
     console and counts as one download and one upload.
   - A copy or move gets the content type of its original, letter for letter, and none if that has

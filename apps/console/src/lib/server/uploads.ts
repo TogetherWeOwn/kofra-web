@@ -24,8 +24,10 @@ export async function answer(step: () => Promise<unknown>) {
 	try {
 		return json((await step()) ?? { ok: true });
 	} catch (err) {
-		if (err instanceof FileError)
-			return json({ message: err.message, hint: err.hint }, { status: err.status });
+		if (err instanceof FileError) {
+			const { message, hint, code, status } = err;
+			return json({ message, hint, code }, { status });
+		}
 		throw err;
 	}
 }
