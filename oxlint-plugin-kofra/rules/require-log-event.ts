@@ -23,6 +23,7 @@ const TYPE_ONLY_DEF_NODES = new Set([
 ]);
 const DUAL_NAMESPACE_DEF_NODES = new Set([
 	'ClassDeclaration',
+	'ClassExpression',
 	'TSEnumDeclaration',
 	'TSModuleDeclaration'
 ]);

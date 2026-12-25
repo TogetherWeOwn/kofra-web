@@ -52,6 +52,18 @@ describe('kofra/require-log-event', () => {
 	);
 
 	rule.valid(
+		'allows a checked log inside a class expression with its own name',
+		`
+      import type { LogEvent as WL } from '../../../packages/worker-observability/log-event.js';
+      export const X = class Other {
+        static m(requestId: string) {
+          console.error({ event: "waitlist_signup_failed", requestId } satisfies WL);
+        }
+      };
+    `
+	);
+
+	rule.valid(
 		'allows computed global lookups whose key variable shares a global name',
 		`
       function read(self: string, window: string) {
@@ -172,6 +184,19 @@ describe('kofra/require-log-event', () => {
         console.error({ event: "payment_provider_refused", requestId, status: err.status, message: err.message } satisfies LogEvent);
       }
       leak();
+    `
+	);
+
+	rule.invalid(
+		'reports a class expression whose name shadows the imported LogEvent alias',
+		`
+      import type { LogEvent as WL } from '../../../packages/worker-observability/log-event.js';
+      export const X = class WL {
+        event = ''; requestId = ''; message = '';
+        static m(requestId: string, err: Error) {
+          console.error({ event: "x", requestId, message: err.message } satisfies WL);
+        }
+      };
     `
 	);
 
