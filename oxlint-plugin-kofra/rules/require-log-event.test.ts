@@ -52,6 +52,19 @@ describe('kofra/require-log-event', () => {
 	);
 
 	rule.valid(
+		'allows computed global lookups whose key variable shares a global name',
+		`
+      function read(self: string, window: string) {
+        const table = globalThis[self];
+        table.console.error(requestId);
+        const { [window]: other } = globalThis;
+        other.console.error(requestId);
+      }
+      void read;
+    `
+	);
+
+	rule.valid(
 		'resolves LogEvent in the type namespace and JSON in the value namespace',
 		`
       ${IMPORT}
@@ -182,6 +195,28 @@ describe('kofra/require-log-event', () => {
 		'reports globalThis.console and destructured globalThis console access',
 		`
       globalThis.console.error("billing:", err.status, err.message);
+    `
+	);
+
+	rule.invalid(
+		'reports console read from globalThis by string key',
+		`
+      globalThis["console"].error("billing:", err.status, err.message);
+    `
+	);
+
+	rule.invalid(
+		'reports console reached through string keys for nested global objects',
+		`
+      globalThis["self"].console.error("billing:", err.status, err.message);
+    `
+	);
+
+	rule.invalid(
+		'reports console destructured from globalThis by string key',
+		`
+      const { ["console"]: c } = globalThis;
+      c.error("billing:", err.status, err.message);
     `
 	);
 

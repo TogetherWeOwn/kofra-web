@@ -148,6 +148,9 @@ const isGlobalMethodCall = (
 			Option.exists(getPropertyName(expression.property), (name) => name === method)
 	);
 
+const getStaticKey = (key: ESTree.Node, computed: boolean): Option.Option<string> =>
+	computed && key.type !== 'Literal' ? Option.none() : getPropertyName(key);
+
 const isPlainProperty = (property: ESTree.ObjectPropertyKind) =>
 	property.type === 'Property' &&
 	!property.computed &&
@@ -329,7 +332,7 @@ export default defineRule({
 							reportOnce(reportTarget);
 							continue;
 						}
-						const name = getPropertyName(property.key);
+						const name = getStaticKey(property.key, property.computed);
 						if (Option.isNone(name)) continue;
 						if (name.value === 'console') {
 							reportOnce(reportTarget);
@@ -373,7 +376,7 @@ export default defineRule({
 					const parent = wrapped.parent;
 					if (!parent) continue;
 					if (parent.type === 'MemberExpression' && parent.object === wrapped) {
-						const name = getPropertyName(parent.property);
+						const name = getStaticKey(parent.property, parent.computed);
 						if (Option.exists(name, (prop) => prop === 'console')) {
 							checkConsoleUsage(parent);
 						} else if (Option.exists(name, (prop) => GLOBAL_OBJECTS.has(prop))) {
