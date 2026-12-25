@@ -1,4 +1,3 @@
-// robots.txt, sitemap.xml, llms.txt and llms-full.txt, generated from the page registry.
 import { ENDPOINT, LARGE_UPLOAD, OBJECT_SIZE_SUMMARY, PROFILE, REGION } from '#lib/content.js';
 import {
 	PAGES,
@@ -10,7 +9,6 @@ import {
 } from '#lib/registry.js';
 import { LLMS_STATUS, SITE } from '#lib/site.js';
 
-/** Crawlers for AI products that honour robots.txt. All are allowed on the production site. */
 export const AI_CRAWLERS = [
 	'GPTBot',
 	'OAI-SearchBot',
@@ -29,7 +27,6 @@ export const AI_CRAWLERS = [
 
 export function robotsTxt(indexable: boolean): string {
 	if (!indexable) {
-		// Staging and previews: nothing may be crawled (pages also carry noindex).
 		return 'User-agent: *\nDisallow: /\n';
 	}
 	return [
@@ -90,7 +87,6 @@ export function llmsTxt(pages: PageEntry[] = PAGES): string {
 	);
 }
 
-/** Every Markdown twin, concatenated, for tools that read one file. */
 export function llmsFullTxt(pages: PageEntry[] = PAGES): string {
 	return pages.map((p) => twinDocument(p).trim()).join('\n\n---\n\n') + '\n';
 }

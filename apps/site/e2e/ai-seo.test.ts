@@ -52,12 +52,10 @@ for (const path of PAGES) {
 		const md = await twin.text();
 		const h1 = (await page.locator('h1').textContent())?.trim();
 		expect(md).toContain(`\n# ${h1}\n`);
-		// Parity: every heading and note the page shows is in the twin (Markdown marks removed).
 		const flat = md
 			.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
 			.replace(/[*`]/g, '')
 			.replace(/\s+/g, ' ');
-		// Illustrations and navigation aids are marked data-twin-skip.
 		const shown = await page
 			.locator(
 				'main :is(h2, h3, [role="note"], p, tr, li:not(:has(p, div, h3, h4, ul, ol))):not([data-twin-skip], [data-twin-skip] *)'
@@ -66,10 +64,15 @@ for (const path of PAGES) {
 				els.map((e) => (e.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean)
 			);
 		for (const text of shown) {
-			// Whitespace-insensitive, because textContent drops the space between adjacent inline
-			// elements. Table pipes are dropped too, so a table row must match a twin row in order.
 			const plain = text.replace(/[*`\s|\\]/g, '');
 			expect.soft(flat.replace(/[\s|\\]/g, ''), `${path}: "${text}"`).toContain(plain);
+		}
+		const hrefs = await page
+			.locator('main a[href]:not([data-twin-skip], [data-twin-skip] *)')
+			.evaluateAll((els) => els.map((e) => e.getAttribute('href')!));
+		for (const href of new Set(hrefs)) {
+			const target = URL.canParse(href) ? href : new URL(href, `${ORIGIN}${path}`).href;
+			expect.soft(md, `${path}: the twin has no link to ${target}`).toContain(`](${target})`);
 		}
 		expect(twin.headers()['link']).toBe(`<${ORIGIN}${path}>; rel="canonical"`);
 		expect(twin.headers()['x-robots-tag']).toBe('noindex');
@@ -88,6 +91,35 @@ for (const path of PAGES) {
 		expect(html.headers()['vary']).toContain('Accept');
 	});
 }
+
+test('homepage recovery evidence links to the measured drill in HTML and Markdown', async ({
+	page,
+	request
+}) => {
+	const path = '/benchmarks#recovery-from-long-term-storage';
+	const result = '30 of 30 objects recovered from long-term storage matched';
+	const label = 'storage recovery drill results';
+	await page.goto('/');
+	const security = page.getByRole('region', { name: 'Security and data integrity' });
+	const proof = security.getByText(result, { exact: false });
+	await expect(proof).toContainText('November 20, 2026');
+	const link = proof.getByRole('link', { name: label });
+	await expect(link).toHaveAttribute('href', path);
+	await link.click();
+	await expect(page).toHaveURL(path);
+	await expect(page.locator('#recovery-from-long-term-storage')).toHaveText(
+		'Recovery from long-term storage'
+	);
+
+	const markdown = await request.get('/index.md');
+	await expect(markdown).toBeOK();
+	const text = await markdown.text();
+	expect(text).toContain(result);
+	expect(text).toContain(`[${label}](${ORIGIN}${path})`);
+	const negotiated = await request.get('/', { headers: { accept: 'text/markdown' } });
+	await expect(negotiated).toBeOK();
+	expect(await negotiated.text()).toBe(text);
+});
 
 test('pricing shows the planned rate and terms while checkout is pending', async ({
 	page,
@@ -140,7 +172,6 @@ test('llms.txt and llms-full.txt are served and every llms.txt link resolves', a
 	const full = await request.get('/llms-full.txt');
 	expect(full.status()).toBe(200);
 	expect(full.headers()['x-robots-tag']).toBe('noindex');
-	// Each page starts with its provenance comment; licence texts may contain "---" lines.
 	const starts = (await full.text()).match(/^<!-- Kofra: https:\/\/kofra\.app/gm) ?? [];
 	expect(starts.length).toBe(PAGES.length);
 });

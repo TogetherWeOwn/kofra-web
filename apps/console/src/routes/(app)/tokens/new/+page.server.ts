@@ -7,8 +7,7 @@ import { scopeGroups } from '#lib/token-scopes.js';
 import type { Actions, PageServerLoad } from './$types';
 
 const scopeNames = new Set(scopeGroups.flatMap(({ scopes }) => Object.keys(scopes)));
-// The API's longest lifetime is 1,000 days (`TokenLifetimeDays`); no token is unlimited.
-const expiries = ['30', '90', '365', '1000'];
+const expiries = { '30': 30, '90': 90, '365': 365, '1000': 1000 } as const;
 
 function checkFresh(locals: App.Locals, roll: string | null) {
 	const path = roll === null ? '/tokens/new' : `/tokens/new?${new URLSearchParams({ roll })}`;
@@ -19,8 +18,6 @@ export const load: PageServerLoad = async (event) => {
 	const roll = event.url.searchParams.get('roll');
 	checkFresh(event.locals, roll);
 	const port = tokensPort(event);
-	// A native form submission can render the action result after replacing
-	// the token. Only the initial view needs to look up its name.
 	const user = event.locals.me?.user.id ?? 'demo';
 	const now = Date.now();
 	const target =
@@ -69,7 +66,7 @@ export const actions: Actions = {
 				field: 'scopes',
 				problem: { message: 'Choose at least one listed scope.' }
 			});
-		if (!expiries.includes(expiry))
+		if (!Object.hasOwn(expiries, expiry))
 			return fail(422, {
 				input,
 				field: 'expiry',
@@ -89,11 +86,10 @@ export const actions: Actions = {
 				scopes,
 				buckets: bucketList.length ? bucketList : undefined,
 				allowed_ips: ipList.length ? ipList : undefined,
-				expires_in_days: Number(expiry)
+				expires_in_days: expiries[expiry as keyof typeof expiries]
 			});
 			return { created };
 		} catch (err) {
-			// A refusal from the API goes back to the form with what was entered.
 			return actionFailed(err, { input });
 		}
 	}

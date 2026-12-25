@@ -1,5 +1,6 @@
 <script lang="ts">
-	import Copy from '@lucide/svelte/icons/copy';
+	import Icon from '#lib/components/Icon.svelte';
+	import { Copy } from '#lib/icons.js';
 
 	let { value, label }: { value: string; label: string } = $props();
 	let feedback = $state('');
@@ -17,9 +18,8 @@
 	}
 </script>
 
-<!-- Needs script (the clipboard API); hidden until the theme script marks html.js. -->
 <button type="button" class="copy btn-plain btn-sm" onclick={copy} aria-label={label}>
-	<Copy class="icon" aria-hidden="true" />Copy
+	<Icon icon={Copy} class="icon" />Copy
 </button>
 <span class="muted" role="status">{feedback}</span>
 

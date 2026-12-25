@@ -194,6 +194,22 @@ describe('live-fake stage gating', () => {
 	it('serves the fake mail endpoint only in live-fake, and only for GET', async () => {
 		const res = await run('/__fake/last-token?email=x', { method: 'POST' });
 		expect(res.status).toBe(404);
+		const account = vi.fn(async () => Response.json({ token: 'leaked' }));
+		const live = makeHandle(() =>
+			readConfig({
+				CONSOLE_DATA: 'live',
+				ASSERTION_KEY: '0a'.repeat(32),
+				ACCOUNT: { fetch: account },
+				API: { fetch: account }
+			})
+		);
+		const url = new URL('https://console.example/__fake/last-token?email=x');
+		const get = await live({
+			event: { ...event(), url, request: new Request(url), route: { id: null } },
+			resolve: async () => new Response('page')
+		} as never);
+		expect(get.status).toBe(404);
+		expect(account).not.toHaveBeenCalled();
 	});
 });
 
@@ -286,6 +302,33 @@ describe('self-serve /start gate', () => {
 		expect(res.status).toBe(303);
 		expect(res.headers.get('location')).toBe('/sign-in?next=%2Fstart');
 	});
+});
+
+it('lets only the open sign-up page load the Turnstile challenge', async () => {
+	const handle = makeHandle(() => ({
+		...readConfig({ CONSOLE_MODE: 'demo' }),
+		mode: 'live',
+		account: { fetch: async () => Response.json({}) },
+		selfServe: { on: true, turnstileSiteKey: 'synthetic-site-key', webdavEndpoint: null }
+	}));
+	const csp = async (path: string) => {
+		const url = new URL(`https://console.example${path}`);
+		const res = await handle({
+			event: {
+				...event(),
+				url,
+				request: new Request(url),
+				getClientAddress: () => '192.0.2.1',
+				route: { id: `/(auth)${path}` }
+			},
+			resolve: async () =>
+				new Response('page', { headers: { 'content-security-policy': "script-src 'self'" } })
+		} as never);
+		return res.headers.get('content-security-policy');
+	};
+	expect(await csp('/signup')).toContain('https://challenges.cloudflare.com');
+	expect(await csp('/sign-in')).toBe("script-src 'self'");
+	expect(await csp('/reset')).toBe("script-src 'self'");
 });
 
 it('sends the /sign-up spelling to the sign-up page with its invite', async () => {

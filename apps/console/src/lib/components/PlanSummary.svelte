@@ -6,7 +6,6 @@
 	const t = $derived(plan.totals);
 </script>
 
-<!-- The API's own dry-run answer: what the action will change, before anything changes. -->
 <div class="plan">
 	<p>{plan.summary}</p>
 	<dl class="kv">

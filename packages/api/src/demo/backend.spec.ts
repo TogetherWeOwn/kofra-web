@@ -46,7 +46,6 @@ const validator = (pointer: string) =>
 
 const NOW = Date.parse('2026-11-20T12:00:00Z');
 
-/** A demo client whose every request and response is checked against the contract. */
 function harness(state: DemoState = emptyState()) {
 	const demo = new DemoApi(state, { now: () => NOW });
 	const problems: string[] = [];
@@ -64,7 +63,6 @@ function harness(state: DemoState = emptyState()) {
 		}
 		covered.add(op.id);
 		const base = `/paths/${ptr(op.template)}/${op.method.toLowerCase()}`;
-		// Requests the demo refused are wrong on purpose; only accepted ones must be valid.
 		if (reqBody && res.ok) {
 			const v = validator(`${base}/requestBody/content/application~1json/schema`);
 			if (!v(JSON.parse(reqBody))) problems.push(`${op.id} request: ${ajv.errorsText(v.errors)}`);
@@ -314,7 +312,6 @@ describe('demo API edge cases', () => {
 			body: { grants: [{ bucket: 'backups', access: 'read' }] }
 		});
 		const grants = names.map((bucket) => ({ bucket, access: 'read_write' as const }));
-		// Fill the cookie with uploads until the demo refuses one.
 		let full = null;
 		for (let i = 0; i < 40 && !full; i++)
 			full = demo.recordUpload('backups', `${'f'.repeat(120)}-${i}`, 1, 'text/plain');
@@ -392,6 +389,25 @@ describe('demo API edge cases', () => {
 		await client.buckets.create({ body: { name: 'short-lived' } });
 		const after = (await client.keys.list()).data.find((k) => k.id === key.id)!;
 		expect(after.grants).toEqual([{ bucket: 'projects', access: 'read' }]);
+	});
+
+	it('leaves no sample key reaching a sample bucket that was deleted and recreated', async () => {
+		const buckets = (await harness().client.buckets.list()).data;
+		const reaching = await Promise.all(
+			buckets.map(async ({ name }) => {
+				const { client } = harness();
+				const refused = await client.buckets.delete({ bucket: name }).then(
+					() => null,
+					(err: unknown) => err
+				);
+				if (refused instanceof KofraError && refused.code === 'bucket_not_empty') return [];
+				expect(refused).toBeNull();
+				await client.buckets.create({ body: { name } });
+				const keys = (await client.keys.list()).data;
+				return keys.filter((k) => k.grants.some((g) => g.bucket === name));
+			})
+		);
+		expect(reaching.flat()).toEqual([]);
 	});
 
 	it('accepts any name the contract allows, including "constructor" and double hyphens', async () => {
@@ -510,7 +526,6 @@ describe('demo state', () => {
 		expect(decodeState(encodeState({ ...s, v: 2 } as unknown as DemoState))).toEqual(emptyState());
 		expect(decodeState(encodeState({ ...s, b: [['a', -1]] }))).toEqual(emptyState());
 		expect(decodeState('x'.repeat(MAX_STATE_BYTES + 1))).toEqual(emptyState());
-		// Only state this code could have written: names, IDs, times and no duplicates.
 		expect(decodeState(encodeState({ ...s, b: [['A', 1]] }))).toEqual(emptyState());
 		expect(decodeState(encodeState({ ...s, d: 9e12 }))).toEqual(emptyState());
 		expect(

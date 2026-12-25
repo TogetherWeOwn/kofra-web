@@ -1,5 +1,3 @@
-// rclone guide: a Kofra remote with the measured upload settings, copy, sync and mount, moving
-// data from another cloud, and checking a copy.
 import type { Block } from '#lib/blocks.js';
 import {
 	ENDPOINT,
@@ -41,12 +39,7 @@ export const RCLONE_BLOCKS: Block[] = [
 		lang: 'sh',
 		code: `rclone config create kofra s3 provider=Other env_auth=true \\\n  endpoint=${ENDPOINT} region=${REGION} force_path_style=true \\\n  upload_cutoff=${M} chunk_size=${M} upload_concurrency=1 \\\n  disable_http2=true no_check_bucket=true`
 	},
-	{
-		type: 'code',
-		title: 'Set the key for this terminal session',
-		lang: 'sh',
-		code: KEY_ENV
-	},
+	...KEY_ENV,
 	{
 		type: 'p',
 		text: 'The remote in `rclone.conf` (`rclone config file` shows where it is) then looks like this:'
@@ -67,12 +60,28 @@ export const RCLONE_BLOCKS: Block[] = [
 		]
 	},
 
+	{ type: 'h2', text: 'Check your destination bucket', id: 'check-bucket' },
+	{
+		type: 'p',
+		text: 'After you [create a bucket and an access key](/docs#start), replace `my-bucket` with your bucket name here and in the copy commands below.'
+	},
+	{
+		type: 'code',
+		title: 'List files in your bucket',
+		lang: 'sh',
+		code: 'rclone lsf kofra:my-bucket'
+	},
+	{
+		type: 'p',
+		text: 'If the bucket is empty, the command succeeds with no output. If rclone reports `directory not found` or `AccessDenied`, check the bucket name and the key’s access to it in the Kofra console. The listing checks read access. To upload, give the key **Read and write** access to the bucket.'
+	},
+
 	{ type: 'h2', text: 'Copy, sync and mount', id: 'use' },
 	{
 		type: 'code',
 		title: 'Many files',
 		lang: 'sh',
-		code: `rclone lsd kofra:\nrclone copy ./projects kofra:my-bucket/projects --transfers ${PROFILE.concurrency} --progress\nrclone sync ./photos kofra:my-bucket/photos --transfers ${PROFILE.concurrency} --dry-run`
+		code: `rclone copy ./projects kofra:my-bucket/projects --transfers ${PROFILE.concurrency} --progress\nrclone sync ./photos kofra:my-bucket/photos --transfers ${PROFILE.concurrency} --dry-run`
 	},
 	{
 		type: 'p',

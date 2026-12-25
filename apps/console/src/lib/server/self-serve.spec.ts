@@ -5,7 +5,6 @@ import {
 	defaultWorkspaceName,
 	firstBucketName,
 	firstUploadKey,
-	isFixtureAddress,
 	markStart,
 	PLAN_COOKIE,
 	planId,
@@ -87,17 +86,6 @@ describe('the plan cookie', () => {
 			options: { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 86_400 }
 		});
 		expect(startMarked(cookies as never)).toBe(true);
-	});
-});
-
-describe('fixture addresses', () => {
-	it('recognises only the operator test domain', () => {
-		expect(isFixtureAddress('journey-1@fixtures.kofra.invalid')).toBe(true);
-		expect(isFixtureAddress(' Smoke@FIXTURES.kofra.invalid ')).toBe(true);
-		expect(isFixtureAddress('ada@example.com')).toBe(false);
-		expect(isFixtureAddress('a@fixtures.kofra.invalid.example.com')).toBe(false);
-		expect(isFixtureAddress('a@sub.fixtures.kofra.invalid')).toBe(false);
-		expect(isFixtureAddress('@fixtures.kofra.invalid')).toBe(false);
 	});
 });
 

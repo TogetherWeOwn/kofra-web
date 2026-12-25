@@ -124,6 +124,9 @@
 					</div>
 				</fieldset>
 				<p id="savings-status" role="status">{initialSavings}</p>
+				<p id="calculator-migration-shortcut" hidden>
+					<Button variant="secondary">{CALCULATOR.migrationLink}</Button>
+				</p>
 				<p>
 					<Link id="calculator-migration-guide" href={CALCULATOR.guideLink.href}>
 						{CALCULATOR.guideLink.label}

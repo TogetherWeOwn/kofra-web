@@ -13,7 +13,6 @@
 	let { tools, heading = 'Works with', headingId, headingLevel = 2 }: Props = $props();
 </script>
 
-<!-- Tool names set in type with a generic icon: no third-party logos. -->
 <div class="strip">
 	<svelte:element this={`h${headingLevel}`} id={headingId} class="h">{heading}</svelte:element>
 	<ul>

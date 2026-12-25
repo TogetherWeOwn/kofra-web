@@ -1,7 +1,8 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { resolve } from '$app/paths';
 	import { bucketConnectHref, bucketHref } from '#lib/links.js';
-	import Download from '@lucide/svelte/icons/download';
+	import { Download } from '#lib/icons.js';
 	import DailyChart from '#lib/charts/DailyChart.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import UsageTile from '#lib/components/UsageTile.svelte';
@@ -10,6 +11,12 @@
 	let { data } = $props();
 	const traffic = $derived(data.ws.features.traffic);
 	const u = $derived(data.usage);
+	const storageAtLimit = $derived(
+		data.ws.kind === 'live' &&
+			data.ws.features.billing &&
+			u.storage_limit_bytes !== null &&
+			u.stored_bytes >= u.storage_limit_bytes
+	);
 	const dl = $derived(u.downloads);
 	const days = $derived(data.days ?? []);
 	const stored = $derived(
@@ -51,17 +58,34 @@
 	{#if data.days}
 		<div class="ph-act">
 			<a class="btn-plain" href={resolve('/(app)/usage/export.csv')} download>
-				<Download class="icon" aria-hidden="true" />Download CSV
+				<Icon icon={Download} class="icon" />Download CSV
 			</a>
 		</div>
 	{/if}
 </div>
 
+{#if data.countsCapped}
+	<Notice tone="warning" title="Incomplete figures">
+		<p>
+			This workspace has more buckets than the console can add up. The stored amounts, file counts
+			and shares below leave some buckets out.
+		</p>
+	</Notice>
+{/if}
 {#if !data.countsComplete}
 	<Notice tone="info" title="Still counting">
 		<p>
 			Stored amounts are being recounted after an update and may be lower than the real figures for
 			a while.
+		</p>
+	</Notice>
+{/if}
+
+{#if storageAtLimit}
+	<Notice tone="warning" title="Storage limit reached">
+		<p>
+			Review your current plan and available storage options in
+			<a href={resolve('/(app)/billing')}>Billing</a>.
 		</p>
 	</Notice>
 {/if}
@@ -104,7 +128,10 @@
 			<p class="tile-l">Files</p>
 			<p class="tile-v">{count(u.object_count)}</p>
 			<p class="tile-s">
-				In {count(data.buckets.length)} bucket{data.buckets.length === 1 ? '' : 's'}
+				In {count(data.buckets.length)}{data.countsCapped ? '+' : ''} bucket{data.buckets.length ===
+				1
+					? ''
+					: 's'}
 			</p>
 		</li>
 	{/if}
@@ -142,7 +169,8 @@
 	<div class="card-bar">
 		<h2 id="pb-h" class="h3">By bucket</h2>
 		<p class="muted">
-			{bytes(totalStored)} in {count(data.buckets.length)} bucket{data.buckets.length === 1
+			{bytes(totalStored)} in {count(data.buckets.length)}{data.countsCapped ? '+' : ''} bucket{data
+				.buckets.length === 1
 				? ''
 				: 's'}
 		</p>

@@ -1,5 +1,5 @@
-// Copy for the home page. The page template and its Markdown twin both read from here.
 import { ENDPOINT, OBJECT_SIZE_SUMMARY, REGION } from '#lib/content.js';
+import { BENCHMARKS, RECOVERY_DRILL } from '#lib/pages/benchmarks.js';
 import { SIGNUP_OPEN } from '#lib/site.js';
 
 export const HOME = {
@@ -30,12 +30,12 @@ export const HOME = {
 	},
 	pricing: {
 		heading: 'Simple, predictable pricing',
-		lead: 'Plan prices will be announced before purchases open.',
-		more: 'Compare plans in detail'
+		lead: 'See how pay-as-you-go billing works and compare prepaid capacity options.'
 	},
 	security: {
 		heading: 'Security and data integrity',
-		lead: 'How Kofra protects and checks your data.'
+		lead: 'How Kofra protects and checks your data.',
+		recoveryProof: `In a production drill on ${RECOVERY_DRILL.date}, ${RECOVERY_DRILL.objectsMatched} objects recovered from long-term storage matched their original size and checksum. See the [storage recovery drill results](${BENCHMARKS.path}#${RECOVERY_DRILL.sectionId}).`
 	},
 	faq: {
 		heading: 'Frequently asked questions',

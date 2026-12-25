@@ -1,12 +1,9 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { resolve } from '$app/paths';
 	import { tick, type Snippet } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
-	import BookOpen from '@lucide/svelte/icons/book-open';
-	import LogIn from '@lucide/svelte/icons/log-in';
-	import LogOut from '@lucide/svelte/icons/log-out';
-	import Menu from '@lucide/svelte/icons/menu';
-	import X from '@lucide/svelte/icons/x';
+	import { BookOpen, LogIn, LogOut, Menu, X } from '#lib/icons.js';
 	import { Logo, ThemeToggle } from '@kofra/ui';
 	import { currentEntry, DOCS_URL, LICENCES_URL, NAV, type Crumb } from '#lib/nav.js';
 	import type { WorkspaceInfo } from '#lib/server/workspace.js';
@@ -18,23 +15,24 @@
 		ws,
 		signedIn = false,
 		workspaceReady = true,
+		canResumeSetup = false,
 		children
 	}: {
 		path: string;
 		crumbs?: Crumb[];
 		workspace: string;
 		ws: WorkspaceInfo;
-		/** A customer signed in through the account service (live modes). */
 		signedIn?: boolean;
-		/** False while the workspace is still being set up: no section links yet. */
 		workspaceReady?: boolean;
+		canResumeSetup?: boolean;
 		children: Snippet;
 	} = $props();
 	const nav = $derived(
 		NAV.filter(
 			(e) =>
 				(ws.features.billing || e.label !== 'Billing') &&
-				(ws.features.apiTokens || e.label !== 'API tokens')
+				(ws.features.apiTokens || e.label !== 'API tokens') &&
+				(canResumeSetup || e.label !== 'Get started')
 		)
 	);
 
@@ -42,8 +40,6 @@
 	let menuButton = $state<HTMLButtonElement>();
 	let side = $state<HTMLElement>();
 
-	// On phones the menu opens above the page: move focus into it, and back to the button
-	// when Escape closes it, so keyboard users never lose their place.
 	async function toggle() {
 		open = !open;
 		if (open) {
@@ -53,7 +49,6 @@
 	}
 	function onKey(e: KeyboardEvent) {
 		if (e.key !== 'Escape' || !open || e.defaultPrevented) return;
-		// Only when focus is in the menu or on its button: Escape elsewhere belongs to the page.
 		const at = document.activeElement;
 		if (at !== menuButton && !(at && side?.contains(at))) return;
 		open = false;
@@ -81,7 +76,7 @@
 					{#each nav as item (item.href)}
 						<li>
 							<a href={item.href} aria-current={current === item ? 'page' : undefined}>
-								<item.icon class="icon" aria-hidden="true" />{item.label}
+								<Icon icon={item.icon} class="icon" />{item.label}
 							</a>
 						</li>
 					{/each}
@@ -90,7 +85,7 @@
 		<ul class="side-foot">
 			<li>
 				<a href={DOCS_URL} rel="external">
-					<BookOpen class="icon" aria-hidden="true" />Documentation
+					<Icon icon={BookOpen} class="icon" />Documentation
 				</a>
 			</li>
 			<li><a href={LICENCES_URL} rel="external">Licences</a></li>
@@ -100,14 +95,14 @@
 						href={resolve('/(app)/account')}
 						aria-current={path === '/account' ? 'page' : undefined}
 					>
-						<LogIn class="icon" aria-hidden="true" />Account
+						<Icon icon={LogIn} class="icon" />Account
 					</a>
 				{:else if ws.features.sample}
-					<a href={resolve('/(auth)/sign-in')}><LogIn class="icon" aria-hidden="true" />Sign in</a>
+					<a href={resolve('/(auth)/sign-in')}><Icon icon={LogIn} class="icon" />Sign in</a>
 				{:else}
 					<!-- Cloudflare Access ends the session at this address on the console's own host. -->
 					<a href="/cdn-cgi/access/logout" rel="external">
-						<LogOut class="icon" aria-hidden="true" />Sign out
+						<Icon icon={LogOut} class="icon" />Sign out
 					</a>
 				{/if}
 			</li>
@@ -123,10 +118,7 @@
 				onclick={toggle}
 				bind:this={menuButton}
 			>
-				{#if open}<X class="icon" aria-hidden="true" />{:else}<Menu
-						class="icon"
-						aria-hidden="true"
-					/>{/if}
+				{#if open}<Icon icon={X} class="icon" />{:else}<Icon icon={Menu} class="icon" />{/if}
 				<span>Menu</span>
 			</button>
 			{#if crumbs.length}
@@ -155,7 +147,6 @@
 	.app {
 		display: grid;
 		grid-template-columns: 248px minmax(0, 1fr);
-		/* The sidebar column keeps its surface below the sticky panel on long pages. */
 		background-image: linear-gradient(
 			to right,
 			var(--color-surface) 247px,
@@ -296,8 +287,6 @@
 			border-right: 0;
 			border-bottom: 1px solid var(--color-line);
 		}
-		/* Once the page is interactive, the menu button shows and hides the navigation;
-		   until then (or without script) the navigation stays open. */
 		:global(html[data-ready]) .side:not(.open) {
 			display: none;
 		}

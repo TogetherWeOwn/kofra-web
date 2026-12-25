@@ -1,7 +1,6 @@
 import { answer, declaredLength, tenantFiles } from '#lib/server/uploads.js';
 import type { RequestHandler } from './$types';
 
-/** One whole file, under a token from the upload route; streamed on to storage. */
 export const PUT: RequestHandler = async ({ locals, params, request, url }) => {
 	const files = tenantFiles(locals);
 	const length = declaredLength(request);

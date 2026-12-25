@@ -1,7 +1,8 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import Plus from '@lucide/svelte/icons/plus';
+	import { Plus } from '#lib/icons.js';
 	import { Button } from '@kofra/ui';
 	import Notice from '#lib/components/Notice.svelte';
 	import CopyField from '#lib/components/CopyField.svelte';
@@ -17,6 +18,9 @@
 	const u = $derived(data.usage);
 	const dl = $derived(u?.downloads);
 	const firstBucket = $derived(data.bucketCount === 0 && !data.moreBuckets);
+	const finishSetup = $derived(
+		data.canResumeSetup && data.countsComplete && !data.countsCapped && u?.object_count === 0
+	);
 	let wasSettingUp = $state(false);
 
 	$effect(() => {
@@ -43,7 +47,6 @@
 				if (!cancel.signal.aborted) timer = setTimeout(checkSetup, 3000);
 				return;
 			}
-			// The status check can fail temporarily without replacing the Overview page.
 			if (!response || response.status === 202 || response.status >= 500)
 				timer = setTimeout(checkSetup, 3000);
 		}
@@ -76,21 +79,34 @@
 		<div>
 			<h1>Overview</h1>
 			<p>
-				Updated {dateTime(u.as_of)}.{#if !data.countsComplete}
+				Updated {dateTime(u.as_of)}.
+				{#if data.countsCapped}
+					Stored amounts and file counts leave some buckets out: this workspace has more buckets
+					than the console can add up.
+				{/if}
+				{#if !data.countsComplete}
 					Stored amounts are still being recounted and may be low for a while.{/if}
 			</p>
 		</div>
 		<div class="ph-act">
 			{#if !firstBucket && !form?.problem}
 				<Button href={resolve('/(app)/buckets?create')}>
-					<Plus aria-hidden="true" />Create bucket
+					<Icon icon={Plus} />Create bucket
 				</Button>
 			{/if}
 			<Button href={resolve('/(app)/keys/new')} variant="secondary">
-				<Plus aria-hidden="true" />Create access key
+				<Icon icon={Plus} />Create access key
 			</Button>
 		</div>
 	</div>
+	{#if finishSetup}
+		<Notice tone="info" title="No files stored yet">
+			<p>
+				Get started walks you through your plan, a bucket with its access key, and a first upload.
+			</p>
+			<p><a href={resolve('/(app)/start')}>Continue to Get started</a></p>
+		</Notice>
+	{/if}
 	{#if firstBucket || form?.problem}<CreateBucketForm {form} {firstBucket} />{/if}
 
 	<ul class="tiles">
@@ -126,10 +142,11 @@
 			<p class="tile-l">Files</p>
 			<p class="tile-v">{count(u.object_count)}</p>
 			<p class="tile-s">
-				In {count(data.bucketCount)}{data.moreBuckets ? '+' : ''} bucket{data.bucketCount === 1
+				In {count(data.bucketCount)}{data.moreBuckets || data.countsCapped ? '+' : ''} bucket{data.bucketCount ===
+				1
 					? ''
 					: 's'}, with
-				{count(data.keyCount)} access key{data.keyCount === 1 ? '' : 's'}
+				{count(data.keyCount)}{data.moreKeys ? '+' : ''} access key{data.keyCount === 1 ? '' : 's'}
 			</p>
 		</li>
 	</ul>
@@ -164,7 +181,9 @@
 		{:else}
 			<section class="card pad" aria-labelledby="recent-h">
 				<h2 id="recent-h">Recent activity</h2>
-				{#if data.recent.length}
+				{#if data.recent === null}
+					<p class="muted">This workspace has too much activity to list the latest here.</p>
+				{:else if data.recent.length}
 					<ul class="events">
 						{#each data.recent as e (e.id)}
 							<li>

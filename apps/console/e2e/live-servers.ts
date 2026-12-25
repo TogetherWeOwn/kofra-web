@@ -1,23 +1,6 @@
-// Starts the console in `live` mode against the real account service and
-// API: the Kofra API Worker from a kofra-api checkout (KOFRA_API_DIR, built
-// with `./build.sh` in workers/kofra-api), on a fresh local D1, reached over
-// the console's ACCOUNT and API service bindings exactly as deployed. Tests
-// only; used by the `live` Playwright project.
-//
-//   node e2e/live-servers.ts <port>
-//
-// Keys are never printed. They go to .dev.vars files next to this run's own
-// generated copies of both Workers' configurations, in the run's state folder
-// (git-ignored, owner-only), which is removed when the run stops; no
-// developer's .dev.vars is ever touched. Mail stays in the API's local outbox
-// table, which the tests read with `wrangler d1 execute`.
-//
-// With KOFRA_E2E_REMOTE_API (the name of a deployed API Worker) the console
-// still runs here, but its bindings reach that deployed Worker (remote
-// bindings) and its database (KOFRA_E2E_REMOTE_D1, read by the tests); the
-// deployed Worker's assertion key comes in KOFRA_E2E_ASSERTION_KEY. Only for a
-// staging copy whose mail for test addresses goes to its outbox, and only with
-// KOFRA_E2E_REMOTE_ACK naming that database.
+// Keys are never printed: they stay in this run's owner-only, git-ignored state folder, removed
+// when the run stops. A remote run needs KOFRA_E2E_REMOTE_ACK naming a staging database whose
+// test mail goes to its outbox; a local run never writes to a deployed database.
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -28,7 +11,6 @@ const port = Number(process.argv[2] ?? 4176);
 const remote = process.env.KOFRA_E2E_REMOTE_API;
 const remoteDb = process.env.KOFRA_E2E_REMOTE_D1;
 const apiRoot = process.env.KOFRA_API_DIR;
-// Local or remote, never a mix: a local run must not write to a deployed database.
 if (remote || remoteDb) {
 	if (!remote || !remoteDb || apiRoot)
 		throw new Error(
@@ -50,16 +32,14 @@ const wrangler = path.join(consoleDir, 'node_modules', '.bin', 'wrangler');
 rmSync(LIVE_STATE, { recursive: true, force: true });
 mkdirSync(LIVE_STATE, { recursive: true, mode: 0o700 });
 let cleaned = false;
-/** Removes every file this run wrote: its configurations, keys and database. */
 const cleanup = () => {
 	if (cleaned) return;
 	cleaned = true;
 	rmSync(LIVE_STATE, { recursive: true, force: true });
 };
-// From here on, every way out removes the keys: a normal or failed exit (an uncaught error
-// included), SIGINT, SIGTERM, SIGHUP (a closed terminal) and SIGQUIT. Only SIGKILL cannot be
-// caught; the folder is owner-only and git-ignored, and the next run removes it first.
 let child: ReturnType<typeof spawn> | undefined = undefined;
+// Every way out removes the keys. Only SIGKILL cannot be caught, so the next run removes
+// the folder first.
 process.on('exit', cleanup);
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT'] as const)
 	process.on(signal, () => {
@@ -73,15 +53,12 @@ const assertionKey = remote ? process.env.KOFRA_E2E_ASSERTION_KEY : hex();
 if (!assertionKey || !/^[a-f0-9]{64}$/.test(assertionKey))
 	throw new Error('KOFRA_E2E_ASSERTION_KEY must hold the deployed API Worker key');
 
-// The API Worker's configuration, copied as it is into the state folder with only its two
-// paths made absolute, and its keys beside it.
 const apiDir = path.join(LIVE_STATE, 'api');
 const apiConfig = path.join(apiDir, 'wrangler.toml');
 if (!remote) {
 	mkdirSync(apiDir, { recursive: true });
 	let toml = readFileSync(path.join(api, 'wrangler.toml'), 'utf8');
 	const absolute = (key: string, value: string) => {
-		// A top-level `key = "…"` or `key = '…'` line, indented or not.
 		const line = new RegExp(`^[ \\t]*${key}[ \\t]*=[ \\t]*(?:"[^"\\n]*"|'[^'\\n]*')`, 'm');
 		if (!line.test(toml)) throw new Error(`the API Worker configuration has no ${key}`);
 		// A replacer function: the path is taken literally (no `$&` patterns).
@@ -97,8 +74,6 @@ if (!remote) {
 	);
 }
 
-// The console as built, in live mode, bound to the API's Console entry point. Its copy goes
-// to the state folder too, with its paths made absolute.
 const gen = path.join(consoleDir, '.svelte-kit/cloudflare/worker/wrangler.json');
 const cfg = JSON.parse(readFileSync(gen, 'utf8'));
 for (const k of ['configPath', 'userConfigPath', 'topLevelName', 'definedEnvironments'])

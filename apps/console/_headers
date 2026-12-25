@@ -1,5 +1,3 @@
-# Static assets. Pages rendered by the Worker get the same headers from src/hooks.server.ts,
-# plus a Content-Security-Policy with a per-response nonce (vite.config.ts).
 /*
   X-Robots-Tag: noindex
   X-Content-Type-Options: nosniff

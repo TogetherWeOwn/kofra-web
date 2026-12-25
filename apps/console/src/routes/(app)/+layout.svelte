@@ -18,6 +18,7 @@
 	ws={data.ws}
 	signedIn={data.mode === 'live' || data.mode === 'live-fake'}
 	workspaceReady={data.workspaceReady}
+	canResumeSetup={data.canResumeSetup}
 >
 	{#if data.ws.features.sample && data.mode === 'demo'}
 		<Notice tone="info" title="Demo workspace">

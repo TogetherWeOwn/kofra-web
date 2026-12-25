@@ -1,4 +1,3 @@
-// Copy for the FAQ, security, early access and licences pages.
 import type { Block } from '#lib/blocks.js';
 import plexSans from '#lib/licences/ibm-plex-sans.txt?raw';
 import plexMono from '#lib/licences/ibm-plex-mono.txt?raw';
@@ -9,13 +8,14 @@ export const FAQ_PAGE = {
 	heading: 'Questions and answers',
 	description:
 		'Answers about Kofra cloud storage: S3 compatibility, supported tools, pricing, downloads, minimum storage duration and data protection.',
-	lead: 'Short answers about Kofra. For setup steps, see the documentation.'
+	lead: 'Short answers about Kofra. For setup steps, see the documentation.',
+	billingLead: 'See [Pricing](/pricing) for plan details and download allowances.'
 };
 
 export const SECURITY_PAGE = {
 	heading: 'Security',
 	description:
-		'How Kofra protects stored data: encryption at rest, HTTPS and checksums on upload. Scoped access keys, two-factor sign-in and audit logs are planned for launch.',
+		'How Kofra protects stored data: encryption at rest, HTTPS, checksums on upload and bucket-scoped access keys.',
 	lead: 'How Kofra protects and checks your data, and how access to it is controlled.',
 	protectionsHeading: 'Protections'
 };
@@ -69,7 +69,6 @@ export const LICENCES = {
 	lead: 'This website uses these open-source works. Their licences are reproduced in full below.'
 };
 
-/** Open-source works used on the site, with their full licence texts (src/lib/licences/). */
 export const LICENCE_WORKS = [
 	{
 		id: 'plex-sans',

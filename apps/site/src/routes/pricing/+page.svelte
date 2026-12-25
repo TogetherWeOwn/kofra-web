@@ -1,15 +1,22 @@
 <script lang="ts">
 	import Check from '@lucide/svelte/icons/check';
 	import { FAQ, Link, PricingTable } from '@kofra/ui';
+	import Blocks from '#lib/components/Blocks.svelte';
 	import PageHead from '#lib/components/PageHead.svelte';
 	import { FAQ_PRICING, FOUNDING_BLOCKS, PRIMARY_CTA, SWITCH_TO_KOFRA } from '#lib/content.js';
 	import { BENCHMARKS } from '#lib/pages/benchmarks.js';
-	import { CALCULATOR } from '#lib/pages/calculator.js';
-	import { PRICING, livePricingFaq, planCards } from '#lib/pages/pricing.js';
+	import {
+		PAYG_START,
+		PAYG_START_BLOCKS,
+		PLAN_COMPARISON,
+		PLAN_COMPARISON_BLOCKS,
+		PRICING,
+		livePricingFaq,
+		planCards
+	} from '#lib/pages/pricing.js';
 
 	let { data } = $props();
 
-	// Live prices come from the API's catalogue; without them the page keeps its announcement.
 	const cards = $derived(
 		data.prices
 			? planCards(data.prices, (plan) =>
@@ -25,6 +32,13 @@
 </script>
 
 <PageHead heading={PRICING.heading} lead={PRICING.lead} />
+
+<section class="sec sec-tight" aria-labelledby={PLAN_COMPARISON.id}>
+	<div class="wrap">
+		<h2 id={PLAN_COMPARISON.id} class="h2-sm">{PLAN_COMPARISON.heading}</h2>
+		<Blocks blocks={PLAN_COMPARISON_BLOCKS} />
+	</div>
+</section>
 
 {#if cards}
 	<section class="sec sec-tight" aria-labelledby="plans-h">
@@ -45,10 +59,15 @@
 				<li><Check size={17} strokeWidth={1.75} aria-hidden="true" />{line}</li>
 			{/each}
 		</ul>
-		<p><Link href="/calculator">{CALCULATOR.label}</Link></p>
 		<p><Link href={SWITCH_TO_KOFRA.href}>{SWITCH_TO_KOFRA.label}</Link></p>
 		<p><Link href={BENCHMARKS.path}>{BENCHMARKS.label}</Link></p>
-		<p><Link href={PRIMARY_CTA.href}>{PRIMARY_CTA.label}</Link></p>
+	</div>
+</section>
+
+<section class="sec sec-tight" aria-labelledby={PAYG_START.id}>
+	<div class="wrap">
+		<h2 id={PAYG_START.id} class="h2-sm">{PAYG_START.heading}</h2>
+		<Blocks blocks={PAYG_START_BLOCKS} />
 	</div>
 </section>
 

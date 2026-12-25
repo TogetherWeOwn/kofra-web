@@ -1,8 +1,16 @@
 import { KofraError } from '@kofra/api';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { actions } from './+page.server.js';
 
 vi.mock('$app/paths', () => ({ resolve: (id: string) => id }));
+
+const T0 = Date.UTC(2026, 11, 5, 12);
+beforeEach(() => {
+	vi.useFakeTimers({ now: T0, toFake: ['Date'] });
+});
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 const provision = actions.provision!;
 const replace = actions.replace!;
@@ -22,12 +30,16 @@ const problem = (status: number, code: string) =>
 		retryable: false
 	});
 
-/** `secret` is the create answer's secret (null: a replay); `listed` the workspace's keys. */
 function event(
 	fields: Record<string, string>,
 	o: {
 		secret?: string | null;
-		listed?: { id: string; grants: { bucket: string; access: string }[] }[];
+		listed?: {
+			id: string;
+			name?: string;
+			created_at?: string;
+			grants: { bucket: string; access: string }[];
+		}[];
 		revokeError?: unknown;
 	} = {}
 ) {
@@ -69,6 +81,32 @@ function event(
 	};
 }
 
+it('keeps the typed bucket name through the identity check for a stale sign-in step', async () => {
+	const { create, event: e } = event({ bucket: 'team-photos' });
+	(e.locals as { me: unknown }).me = {
+		user: { totp: false, passkeys: 0 },
+		session: { step_at: new Date(T0 - 11 * 60_000).toISOString(), level: 1 }
+	};
+	await expect(provision(e)).rejects.toMatchObject({
+		status: 303,
+		location: '/confirm-identity?next=%2Fstart%3Fbucket%3Dteam-photos'
+	});
+	expect(create).not.toHaveBeenCalled();
+});
+
+it('keeps the bucket name through the identity check before replacing a key', async () => {
+	const { revoke, event: e } = event({ bucket: 'team-photos', key_id: 'KFKEY000000001' });
+	(e.locals as { me: unknown }).me = {
+		user: { totp: false, passkeys: 0 },
+		session: { step_at: new Date(T0 - 11 * 60_000).toISOString(), level: 1 }
+	};
+	await expect(replace(e)).rejects.toMatchObject({
+		status: 303,
+		location: '/confirm-identity?next=%2Fstart%3Fbucket%3Dteam-photos'
+	});
+	expect(revoke).not.toHaveBeenCalled();
+});
+
 type Result = {
 	status?: number;
 	created?: Record<string, unknown>;
@@ -77,6 +115,18 @@ type Result = {
 };
 
 describe('/start provision', () => {
+	it('creates nothing before the payment is confirmed', async () => {
+		const { create, event: e } = event({ bucket: 'files-ab12cd' });
+		const locals = e.locals as unknown as {
+			apiFetch: () => Promise<Response>;
+			api: { buckets: { create: () => unknown } };
+		};
+		locals.apiFetch = async () => Response.json({ capacity_status: 'pending' });
+		expect(((await provision(e)) as Result).status).toBe(409);
+		expect(locals.api.buckets.create).not.toHaveBeenCalled();
+		expect(create).not.toHaveBeenCalled();
+	});
+
 	it('creates the key with a stable idempotency key, shows the secret once and keeps no cookie', async () => {
 		const { create, revoke, set, event: e } = event({ bucket: 'files-ab12cd' });
 		const result = (await provision(e)) as Result;
@@ -88,10 +138,48 @@ describe('/start provision', () => {
 		expect(result.created).toMatchObject({ secret: 'EXAMPLEsecret', bucket: 'files-ab12cd' });
 	});
 
+	it('lowercases a capitalized bucket name instead of refusing it', async () => {
+		const { create, event: e } = event({ bucket: ' Files-AB12cd ' });
+		const result = (await provision(e)) as Result;
+		expect(e.locals.api!.buckets.create).toHaveBeenCalledExactlyOnceWith({
+			body: { name: 'files-ab12cd' }
+		});
+		expect(create).toHaveBeenCalledExactlyOnceWith(body, {
+			idempotencyKey: 'first-upload:ws_1:files-ab12cd'
+		});
+		expect(result.created).toMatchObject({ bucket: 'files-ab12cd' });
+	});
+
+	it('still refuses a name that is invalid in any case', async () => {
+		const { create, event: e } = event({ bucket: 'My_Files' });
+		const result = (await provision(e)) as Result;
+		expect(result).toMatchObject({ status: 400, data: { bucket: 'my_files', invalid: 'bucket' } });
+		expect(create).not.toHaveBeenCalled();
+	});
+
 	it('shows a replayed key by ID and revokes nothing on its own', async () => {
 		const { revoke, event: e } = event({ bucket: 'files-ab12cd' }, { secret: null });
 		const result = (await provision(e)) as Result;
 		expect(result).toEqual({ replay: { id: 'KFKEY000000002', bucket: 'files-ab12cd' } });
+		expect(revoke).not.toHaveBeenCalled();
+	});
+
+	it('offers the live key when the replayed one was replaced and revoked', async () => {
+		const first = (id: string, created_at: string, bucket = 'files-ab12cd') => ({
+			id,
+			name: 'First upload',
+			created_at,
+			grants: [{ bucket, access: 'read_write' }]
+		});
+		const listed = [
+			first('KFKEY000000003', '2026-12-02T10:00:00Z'),
+			first('KFKEY000000004', '2026-12-03T10:00:00.5Z'),
+			first('KFKEY000000005', '2026-12-04T10:00:00Z', 'other-bucket'),
+			first('KFKEY000000006', '2026-12-03T10:00:00Z')
+		];
+		const { revoke, event: e } = event({ bucket: 'files-ab12cd' }, { secret: null, listed });
+		const result = (await provision(e)) as Result;
+		expect(result).toEqual({ replay: { id: 'KFKEY000000004', bucket: 'files-ab12cd' } });
 		expect(revoke).not.toHaveBeenCalled();
 	});
 });

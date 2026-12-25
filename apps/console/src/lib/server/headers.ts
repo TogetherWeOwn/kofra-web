@@ -24,10 +24,6 @@ export function catchAllHeaders(text: string): [string, string][] {
 
 export const CONSOLE_HEADERS = catchAllHeaders(raw);
 
-/**
- * Adds the shared headers to a rendered response. Console pages show a workspace's own data,
- * so no shared cache may keep them.
- */
 export function applyHeaders(response: Response): Response {
 	for (const [name, value] of CONSOLE_HEADERS) response.headers.set(name, value);
 	if (!response.headers.has('cache-control'))

@@ -16,7 +16,6 @@
 	const Icon = $derived({ info: Info, warning: TriangleAlert, draft: FilePen }[tone]);
 </script>
 
-<!-- A note beside the main content; the tone is in the words and the icon, never in colour alone. -->
 <div class="callout {tone}" role="note">
 	<Icon class="ic" size={18} strokeWidth={1.75} />
 	<div class="body">

@@ -11,8 +11,10 @@ import { handleLive } from './live.js';
 import { createStorageClient } from './storage/client.js';
 import { LOCAL_TOKEN, Tenant0Api } from './tenant0/api.js';
 import { Tenant0Files } from './tenant0/files.js';
+import { revokeProof } from './tenant0/revoke-proof.js';
 import { tokenKey } from './tokens.js';
 import { DEMO_WORKSPACE, tenant0Workspace } from './workspace.js';
+import type { LogEvent } from '../../../../../packages/worker-observability/log-event.js';
 
 function unavailable(): Response {
 	return applyHeaders(
@@ -23,10 +25,6 @@ function unavailable(): Response {
 	);
 }
 
-/**
- * One verifier per isolate and configuration, so the Access certs are cached between
- * requests. Tests pass their own.
- */
 let cached: { key: string; verify: AccessVerifier } | null = null;
 function verifierFor(cfg: Tenant0Config): AccessVerifier {
 	const key = JSON.stringify(cfg.access);
@@ -47,20 +45,12 @@ export interface HandleOptions {
 	now?: () => number;
 }
 
-/**
- * The console's request hook. "demo" serves per-visitor sample data. "tenant0" serves the
- * operator's own storage account and first checks Cloudflare Access's signed token on every
- * request (gate.ts). Any other configuration refuses every request: a build never serves a
- * workspace without its sign-in. "live" and "live-fake" sign customers in through the
- * account service (live.ts).
- */
 export function makeHandle(getConfig: () => ConsoleConfig, options: HandleOptions = {}): Handle {
 	return async ({ event, resolve }) => {
 		const cfg = getConfig();
 		if (cfg.mode === 'live' && cfg.liveBilling && event.url.pathname === '/webhooks/stripe')
 			return applyHeaders(await forwardStripeWebhook(cfg.api!, event.request));
 		if (cfg.mode === 'live' || cfg.mode === 'live-fake') return handleLive(cfg, event, resolve);
-		// The modes below have no customer sign-in.
 		event.locals.mode = cfg.mode;
 		event.locals.account = null;
 		event.locals.me = null;
@@ -79,30 +69,42 @@ export function makeHandle(getConfig: () => ConsoleConfig, options: HandleOption
 			return applyHeaders(response);
 		}
 		if (cfg.mode !== 'tenant0' || !cfg.tenant0) {
-			console.log(JSON.stringify({ event: 'console-unconfigured', setting: cfg.problem }));
+			console.log(
+				JSON.stringify({
+					event: 'console-unconfigured',
+					requestId: event.locals.requestId,
+					setting: cfg.problem
+				} satisfies LogEvent)
+			);
 			return unavailable();
 		}
 		const t = cfg.tenant0;
 		const gate = await checkRequest(event.request, t, (options.verifier ?? verifierFor)(t));
 		if (!gate.ok) {
-			// The reason only: never the token or a claim.
-			console.log(JSON.stringify({ event: 'access-denied', reason: gate.reason }));
+			console.log(
+				JSON.stringify({
+					event: 'access-denied',
+					requestId: event.locals.requestId,
+					reason: gate.reason
+				} satisfies LogEvent)
+			);
 			return applyHeaders(forbidden());
 		}
 		if (!sameOrigin(event.request, event.url)) return applyHeaders(forbidden());
 		const now = options.now ?? Date.now;
 		const storage = createStorageClient(t.storage, now);
-		const tenant = new Tenant0Api(t, storage, { now });
+		const tenant = new Tenant0Api(t, storage, { now, requestId: event.locals.requestId });
 		event.locals.api = new Kofra({
 			token: LOCAL_TOKEN,
 			baseUrl: 'https://api.kofra.app',
 			fetch: tenant.fetch,
-			// A retried write could repeat it; the transport answers in one go.
 			maxRetries: 0
 		});
-		event.locals.files = new Tenant0Files(tenant, storage, tokenKey(t.storage.secret), now);
+		const key = tokenKey(t.storage.secret);
+		event.locals.files = new Tenant0Files(tenant, storage, key, now);
+		event.locals.revokeProof = revokeProof(key, now);
 		event.locals.workspace = tenant0Workspace(t.workspaceName, t.storage.keyId, t.protectedBuckets);
-		// A failed read is reported by the page's own API call (as busy storage), not here.
+		event.locals.countsCapped = (bucket) => tenant.countsCapped(bucket).catch(() => false);
 		event.locals.countsComplete = () =>
 			tenant.usage().then(
 				(u) => u.seeded,

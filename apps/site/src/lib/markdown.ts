@@ -1,5 +1,3 @@
-// Markdown twins of the structured pages. Prose pages use
-// toMarkdown(blocks) directly. Everything reads the same content modules as the HTML templates.
 import { absolutise, toMarkdown, type Block } from '#lib/blocks.js';
 import { savingsSummary } from '#lib/calculator.js';
 import {
@@ -9,6 +7,7 @@ import {
 	FAQ_PRICING,
 	FEATURES,
 	FOUNDING_BLOCKS,
+	HOME_HERO_ACTIONS,
 	PRIMARY_CTA,
 	SECURITY,
 	SWITCH_TO_KOFRA,
@@ -32,11 +31,16 @@ import {
 } from '#lib/pages/calculator.js';
 import { HOME } from '#lib/pages/home.js';
 import { FAQ_PAGE, LICENCES, SECURITY_BLOCKS, SECURITY_PAGE } from '#lib/pages/misc.js';
-import { PRICING } from '#lib/pages/pricing.js';
+import {
+	PAYG_START,
+	PAYG_START_BLOCKS,
+	PLAN_COMPARISON,
+	PLAN_COMPARISON_BLOCKS,
+	PRICING
+} from '#lib/pages/pricing.js';
 import { SITE } from '#lib/site.js';
 
 const O = SITE.origin;
-/** Absolute URL: site paths get the canonical origin, other hosts pass through. */
 const link = (href: string) => (href.startsWith('/') ? `${O}${href}` : href);
 
 const table = (head: string[], rows: string[][]) =>
@@ -48,7 +52,6 @@ const table = (head: string[], rows: string[][]) =>
 const faq = (items: { q: string; a: string }[], level = '###') =>
 	items.map((f) => `${level} ${f.q}\n\n${f.a}`).join('\n\n');
 
-/** The page title, its lead and the body, as one Markdown document. */
 export const doc = (heading: string, lead: string | undefined, body: string) =>
 	`# ${heading}\n\n${lead ? `${lead}\n\n` : ''}${body.trim()}\n`;
 
@@ -57,12 +60,15 @@ export const prose = (heading: string, lead: string | undefined, blocks: Block[]
 
 export function homeMarkdown(): string {
 	const h = HOME;
+	const actions = HOME_HERO_ACTIONS.map(({ label, href }) => `[${label}](${link(href)})`).join(
+		' · '
+	);
 	return doc(
 		h.hero.heading,
 		h.hero.lead,
 		[
 			h.hero.proof.map((p) => `- ${p}`).join('\n'),
-			`${h.hero.fine ? `_${h.hero.fine}_ ` : ''}[${PRIMARY_CTA.label}](${link(PRIMARY_CTA.href)}) · [Pricing](${O}/pricing)`,
+			`${h.hero.fine ? `_${h.hero.fine}_ ` : ''}${actions}`,
 			`## Works with\n\n${TOOLS.map((t) => `- ${t.name}${t.note ? ` (${t.note})` : ''}`).join('\n')}`,
 			`## ${h.features.heading}\n\n${h.features.lead}\n\n${FEATURES.map((f) => `- **${f.title}:** ${f.body}`).join('\n')}`,
 			`## ${h.s3.heading}\n\n${h.s3.lead}\n\n${h.s3.facts.map(([k, v]) => `- **${k}:** ${v}`).join('\n')}\n\n` +
@@ -71,7 +77,7 @@ export function homeMarkdown(): string {
 				).join('\n\n') +
 				`\n\nFull guides: [documentation](${O}/docs).`,
 			`## ${h.pricing.heading}\n\n${h.pricing.lead}\n\n[View pricing](${O}/pricing)`,
-			`## ${h.security.heading}\n\n${h.security.lead}\n\n${SECURITY.map((s) => `- **${s.title}:** ${s.body}`).join('\n')}`,
+			`## ${h.security.heading}\n\n${h.security.lead}\n\n${SECURITY.map((s) => `- **${s.title}:** ${s.body}`).join('\n')}\n\n${absolutise(h.security.recoveryProof, O)}`,
 			`## ${h.faq.heading}\n\n${faq(FAQ_HOME)}\n\nAll questions: [FAQ](${O}/faq).`,
 			`## ${h.cta.heading}\n\n${h.cta.lead}`
 		].join('\n\n')
@@ -83,14 +89,14 @@ export function pricingMarkdown(): string {
 		PRICING.heading,
 		PRICING.lead,
 		[
+			`## ${PLAN_COMPARISON.heading}\n\n${toMarkdown(PLAN_COMPARISON_BLOCKS, O)}`,
 			`## ${PRICING.how.heading}\n\n${PRICING.how.plannedRate}\n\n${PRICING.how.lines.map((line) => `- ${line}`).join('\n')}`,
+			`## ${PAYG_START.heading}\n\n${toMarkdown(PAYG_START_BLOCKS, O)}`,
 			`## ${PRICING.prepaid.heading}\n\n${PRICING.prepaid.terms} ${PRICING.prepaid.discount}\n\n${PRICING.prepaid.availability}`,
 			`## ${FOUNDING_BLOCKS.heading}\n\n${FOUNDING_BLOCKS.lead}\n\n${FOUNDING_BLOCKS.availability}`,
 			`## ${PRICING.faqHeading}\n\n${faq(FAQ_PRICING)}`,
-			`[${CALCULATOR.label}](${O}/calculator)`,
 			`[${SWITCH_TO_KOFRA.label}](${link(SWITCH_TO_KOFRA.href)})`,
-			`[${BENCHMARKS.label}](${link(BENCHMARKS.path)})`,
-			`[${PRIMARY_CTA.label}](${link(PRIMARY_CTA.href)})`
+			`[${BENCHMARKS.label}](${link(BENCHMARKS.path)})`
 		].join('\n\n')
 	);
 }
@@ -155,7 +161,7 @@ export function faqMarkdown(): string {
 		absolutise(FAQ_PAGE.lead, O),
 		[
 			`## General\n\n${faq(FAQ_GENERAL)}`,
-			`## Pricing and billing\n\n${faq(FAQ_PRICING)}`,
+			`## Pricing and billing\n\n${absolutise(FAQ_PAGE.billingLead, O)}\n\n${faq(FAQ_PRICING)}`,
 			`## Your data\n\n${faq(FAQ_DATA)}`
 		].join('\n\n')
 	);

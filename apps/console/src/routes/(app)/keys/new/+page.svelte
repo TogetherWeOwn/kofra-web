@@ -1,8 +1,9 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import Csrf from '#lib/components/account/Csrf.svelte';
 	import { focusFirstInvalid } from '#lib/forms.js';
 	import { resolve } from '$app/paths';
-	import CircleAlert from '@lucide/svelte/icons/circle-alert';
+	import { CircleAlert } from '#lib/icons.js';
 	import { enhance } from '$app/forms';
 	import { Button } from '@kofra/ui';
 	import KeyReveal from '#lib/components/KeyReveal.svelte';
@@ -26,10 +27,17 @@
 <div class="ph">
 	<div>
 		<h1>Create access key</h1>
-		<p>
-			Give the key only the buckets and access it needs. You can add access later; you cannot narrow
-			it.
-		</p>
+		{#if data.bucket}
+			<p>
+				Choose access for <strong>{data.bucket}</strong>.
+				<a href={resolve('/(app)/keys/new')}>Choose from all buckets</a>
+			</p>
+		{:else}
+			<p>
+				Give the key only the buckets and access it needs. You can add access later; you cannot
+				narrow it.
+			</p>
+		{/if}
 	</div>
 </div>
 
@@ -41,8 +49,9 @@
 		<Notice tone="info">
 			<p>
 				A key that can write needs you to confirm it's you first.
-				<a href="{resolve('/(auth)/confirm-identity')}?next=%2Fkeys%2Fnew">Confirm now</a>, or
-				create a read-only key.
+				<a href={resolve(`/(auth)/confirm-identity?next=${encodeURIComponent(data.next)}`)}>
+					Confirm now
+				</a>, or create a read-only key.
 			</p>
 		</Notice>
 	{/if}
@@ -67,7 +76,7 @@
 					name="name"
 					maxlength="64"
 					autocomplete="off"
-					value={form && 'name' in form ? form.name : ''}
+					defaultValue={form && 'name' in form ? form.name : ''}
 					aria-describedby="name-help{invalid === 'name' ? ' name-err' : ''}"
 					aria-invalid={invalid === 'name' ? 'true' : undefined}
 				/>
@@ -75,7 +84,7 @@
 					A label for you, such as the tool or computer that uses it.
 				</p>
 				{#if invalid === 'name'}<p class="err" id="name-err">
-						<CircleAlert class="icon" aria-hidden="true" />Use at most 64 characters.
+						<Icon icon={CircleAlert} class="icon" />Use at most 64 characters.
 					</p>{/if}
 			</div>{/if}
 		<fieldset
@@ -84,8 +93,7 @@
 		>
 			<legend>Bucket access</legend>
 			<p class="help" id="grants-help">
-				Every bucket starts with no access. Read only lists and downloads; read and write also
-				uploads and deletes files.
+				Read only lists and downloads; read and write also uploads and deletes files.
 			</p>
 			{#if data.buckets.length}
 				<ul class="grants">
@@ -114,7 +122,7 @@
 				</p>
 			{/if}
 			{#if invalid === 'grants'}<p class="err" id="grants-err">
-					<CircleAlert class="icon" aria-hidden="true" />Give the key access to at least one bucket.
+					<Icon icon={CircleAlert} class="icon" />Give the key access to at least one bucket.
 				</p>{/if}
 		</fieldset>
 		<div class="actions">

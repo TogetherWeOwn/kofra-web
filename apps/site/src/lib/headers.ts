@@ -2,10 +2,6 @@ import type { Handle } from '@sveltejs/kit/hooks';
 import raw from '../../_headers?raw';
 import { INDEXABLE } from '#lib/site.js';
 
-/**
- * Headers of the catch-all `/*` rule in a Cloudflare `_headers` file. Comments and other
- * path rules are ignored; a `! Name` line (detach) is not supported and is rejected.
- */
 export function catchAllHeaders(text: string): [string, string][] {
 	const out: [string, string][] = [];
 	let inCatchAll = false;
@@ -25,18 +21,12 @@ export function catchAllHeaders(text: string): [string, string][] {
 	return out;
 }
 
-/**
- * The site-wide headers, from the same `_headers` file that static assets use. An indexable
- * (production) build drops X-Robots-Tag here and in the built `_headers` (scripts/postbuild.mjs).
- */
 export const siteHeaderList = (indexable: boolean) =>
 	catchAllHeaders(raw).filter(([name]) => !indexable || name.toLowerCase() !== 'x-robots-tag');
 
 export const SITE_HEADERS = siteHeaderList(INDEXABLE);
 
 /**
- * Server hook (built with `headersHook(dev)`): responses the Worker renders (404 pages, any dynamic route) get the same
- * headers as static assets and prerendered pages, including `X-Robots-Tag: noindex`.
  * Two framework responses bypass `handle`: `/_app/env.js` and `304 Not Modified`
  * revalidations; neither is indexable content (RFC 9111 §4.3.4 keeps the 200's headers).
  */

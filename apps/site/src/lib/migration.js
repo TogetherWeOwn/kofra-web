@@ -24,8 +24,10 @@ const shellQuote = (argument) => `'${argument.replaceAll("'", "'\"'\"'")}'`;
 export function migrationCommands(source, destination, path, transfers) {
 	const from = shellQuote(`${SOURCE_REMOTE}:${source}${path}`);
 	const to = shellQuote(`${KOFRA_REMOTE}:${destination}${path}`);
+	const copy = `rclone copy ${from} ${to} --checksum --transfers ${transfers} --progress`;
 	return {
-		copy: `rclone copy ${from} ${to} --checksum --transfers ${transfers} --progress`,
+		preview: `${copy} --dry-run`,
+		copy,
 		check: `rclone check ${from} ${to} --one-way`
 	};
 }
@@ -63,6 +65,7 @@ if (form) {
 	const prefix = /** @type {HTMLInputElement} */ (form.querySelector('input[name="prefix"]'));
 	const results = /** @type {HTMLElement} */ (document.querySelector('#migration-output'));
 	const config = /** @type {HTMLElement} */ (document.querySelector('#migration-config'));
+	const previewCommand = /** @type {HTMLElement} */ (document.querySelector('#migration-preview'));
 	const commands = /** @type {HTMLElement} */ (document.querySelector('#migration-script'));
 	const awsOutput = /** @type {HTMLElement} */ (document.querySelector('#migration-aws-output'));
 	const awsCommands = /** @type {HTMLElement} */ (document.querySelector('#migration-aws-script'));
@@ -90,12 +93,13 @@ if (form) {
 		const selected = provider.selectedOptions[0];
 		if (!selected?.dataset.config || !selected.dataset.guide) return;
 		config.textContent = `${selected.dataset.config}\n\n${form.dataset.kofra}`;
-		const { copy, check } = migrationCommands(
+		const { preview, copy, check } = migrationCommands(
 			source.value,
 			destination.value,
 			path,
 			Number(form.dataset.transfers)
 		);
+		previewCommand.textContent = preview;
 		commands.textContent = `${copy} &&\n${check}`;
 		const endpoint = selected.dataset.awsEndpoint;
 		awsOutput.hidden = endpoint === undefined;

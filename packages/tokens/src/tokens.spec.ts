@@ -28,7 +28,7 @@ describe('tokens.json', () => {
 
 	it('keeps every colour hex in step with its sRGB components', () => {
 		const mismatches: string[] = [];
-		// hex is an optional fallback in DTCG 2025.10; when present it must agree.
+		// `hex` is an optional fallback (DTCG Color 2025.10 §4.1).
 		const check = (v: { components: (number | 'none')[]; hex?: string }, where: string) => {
 			if (v.hex === undefined) return;
 			const fromComponents =
@@ -102,16 +102,17 @@ describe('contrast (WCAG 2.2)', () => {
 		['accent', 'bg', 3]
 	];
 
-	for (const mode of ['light', 'dark'] as const) {
-		it(`meets the minimum for every text and control pair in ${mode} mode`, () => {
+	it.each(['light', 'dark'] as const)(
+		'meets the minimum for every text and control pair in %s mode',
+		(mode) => {
 			const c = byMode(mode);
 			const failures = pairs
 				.map(([fg, bg, min]) => ({ fg, bg, min, ratio: contrast(c[fg]!, c[bg]!) }))
 				.filter((p) => p.ratio < p.min)
 				.map((p) => `${p.fg} on ${p.bg}: ${p.ratio.toFixed(2)} < ${p.min}`);
 			expect(failures).toEqual([]);
-		});
-	}
+		}
+	);
 
 	it('computes known ratios', () => {
 		expect(contrast('#000000', '#ffffff')).toBeCloseTo(21, 5);

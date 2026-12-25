@@ -20,14 +20,11 @@ export const actions: Actions = {
 		try {
 			const answer = await client.loginPassword(email, field(form, 'password'));
 			setSession(event.cookies, answer.session);
-			// Someone who chose a plan before confirming their email continues to payment.
 			if (event.locals.selfServe?.on && chosenPlan(event.cookies))
 				next = await afterSignIn(client, answer);
 			else if (answer.state === 'second_step')
 				redirect(303, `/two-factor?${new URLSearchParams({ next })}`);
 		} catch (err) {
-			// An unconfirmed address gets the same answer as a wrong password (the service never
-			// says which), so the hint covers both.
 			return refused(
 				err,
 				'/sign-in',

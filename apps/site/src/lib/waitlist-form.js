@@ -1,5 +1,5 @@
-// This prerendered page has no SvelteKit client runtime. Keep the form in place until
-// Turnstile has populated its response field. The POST still verifies the token server-side.
+// Turnstile fills its cf-turnstile-response field only after the challenge passes; hold the
+// submit until then. The POST verifies the token server-side.
 const form = document.getElementById('waitlist-form');
 const status = document.getElementById('waitlist-challenge-status');
 

@@ -1,7 +1,7 @@
 import { KofraError } from '@kofra/api';
-import { isHttpError } from '@sveltejs/kit';
+import { isHttpError, type RequestEvent } from '@sveltejs/kit';
 import { describe, expect, it } from 'vitest';
-import { liveTokensPort } from './api-tokens.js';
+import { liveTokensPort, tokensPort } from './api-tokens.js';
 
 type Seen = { method: string; path: string; headers: Headers; body: unknown };
 
@@ -50,10 +50,14 @@ describe('API tokens in live mode', () => {
 			Response.json({ ...token('tok_c'), token: 'kofra_tok_secret' }, { status: 201 }),
 			new Response(null, { status: 204 })
 		]);
-		const created = await port.create({ name: 'ci', scopes: ['buckets:read'] });
+		const created = await port.create({
+			name: 'ci',
+			scopes: ['buckets:read'],
+			expires_in_days: 90
+		});
 		expect(created.token).toBe('kofra_tok_secret');
 		expect(seen[0]!.method).toBe('POST');
-		expect(seen[0]!.body).toEqual({ name: 'ci', scopes: ['buckets:read'] });
+		expect(seen[0]!.body).toEqual({ name: 'ci', scopes: ['buckets:read'], expires_in_days: 90 });
 		expect(seen[0]!.headers.get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/);
 		await port.revoke('tok_c');
 		expect(seen[1]).toMatchObject({ method: 'DELETE', path: '/v1/tokens/tok_c' });
@@ -80,7 +84,9 @@ describe('API tokens in live mode', () => {
 				{ status: 403, headers: { 'Kofra-Request-Id': 'req_1' } }
 			)
 		]);
-		const err = await port.create({ name: 'x', scopes: ['keys:write'] }).catch((e: unknown) => e);
+		const err = await port
+			.create({ name: 'x', scopes: ['keys:write'], expires_in_days: 30 })
+			.catch((e: unknown) => e);
 		expect(err).toBeInstanceOf(KofraError);
 		expect((err as KofraError).status).toBe(403);
 		expect((err as KofraError).problem).toMatchObject({
@@ -103,5 +109,26 @@ describe('API tokens in live mode', () => {
 		const rollError = await port.roll('../keys/x').catch((e: unknown) => e);
 		expect(isHttpError(rollError) && rollError.status).toBe(404);
 		expect(seen).toHaveLength(0);
+	});
+});
+
+describe('API tokens in the demo', () => {
+	it('keeps sample tokens in memory for the latest 1,000 visitors only', async () => {
+		const visitors: string[] = [];
+		const port = (visitor?: string) =>
+			tokensPort({
+				locals: { mode: 'demo' },
+				url: new URL('https://console.example/tokens'),
+				cookies: { get: () => visitor, set: (_: string, value: string) => visitors.push(value) }
+			} as unknown as RequestEvent);
+		await Promise.all(
+			Array.from({ length: 1001 }, () =>
+				port().create({ name: 'ci', scopes: ['buckets:read'], expires_in_days: 30 })
+			)
+		);
+		expect(visitors).toHaveLength(1001);
+		expect(await port(visitors[0]).list()).toEqual([]);
+		expect(await port(visitors[1]).list()).toHaveLength(1);
+		expect(await port(visitors[1000]).list()).toHaveLength(1);
 	});
 });

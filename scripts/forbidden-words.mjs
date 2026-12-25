@@ -1,21 +1,9 @@
-// Forbidden-word gate (hard). Fails when tracked files or build output contain a term from the
-// deny-list: back-end vocabulary that must never appear on Kofra surfaces, and internal names.
-//
-// The terms are stored as SHA-256 hashes so this public repository does not itself contain them
-// (search hygiene, not secrecy). Matching is case-insensitive on every substring of every
-// alphanumeric token, so compounds and suffixes are caught too.
-//
-// Usage: node scripts/forbidden-words.mjs [dir ...]
-//   no arguments: every file tracked by git
-//   with directories: every file under them (for build output)
-//   --self-test: proves the matcher finds a planted term
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-/** [term length, sha256(term)] */
 const TERMS = [
 	[6, '0805febed88ee3f114f11b596db509d807297b6b97325446638ae97df6701b3d'],
 	[4, '4bebff23ba85576aa1aae2da796fae9fe7c2ef3d6060f5f210f07b7a062588de'],
@@ -37,7 +25,7 @@ const TERMS = [
 	[9, '21a27eee7361887f9472301251783f71c588e5dec08d785bab5b07546ecf4f86']
 ];
 
-const SELF_TEST = [17, '6262265f2d5bc6cf3a76abb19ecb046fd6a98b6a298f46a13316c109c411f4e2']; // sha256 of "kofraselftestterm"
+const SELF_TEST = [17, '6262265f2d5bc6cf3a76abb19ecb046fd6a98b6a298f46a13316c109c411f4e2'];
 
 const BINARY = /\.(png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|pdf|zip|gz|br)$/i;
 
@@ -54,7 +42,6 @@ const hashLike = (seg) => /[A-Z]/.test(seg) || /[0-9_-]/.test(seg);
 export const stripHashes = (line) =>
 	line.replace(CONTENT_HASH, (m, seg) => (hashLike(seg) ? '' : m));
 
-/** Returns the [line, hash] of every deny-listed substring in the text. */
 export function findTerms(text, terms = TERMS, { build = false } = {}) {
 	const byLength = new Map();
 	for (const [len, hash] of terms) {
@@ -89,7 +76,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
 	const args = process.argv.slice(2);
 	if (args[0] === '--self-test') {
 		const found = findTerms('ok\nsome Kofraselftesttermish text', [SELF_TEST]);
-		// A term inside a content-hashed asset name is ignored; the same term in text is not.
 		const hashTerm = [[8, sha('kofrasel')]];
 		const inHash = findTerms('see _app/x.kOfrasel.js', hashTerm, { build: true });
 		const authored = findTerms('see /guide.kofrasel.js', hashTerm, { build: true });

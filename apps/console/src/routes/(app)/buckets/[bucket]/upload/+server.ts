@@ -3,11 +3,6 @@ import { validKey } from '#lib/paths.js';
 import { FileError } from '#lib/server/files.js';
 import type { RequestHandler } from './$types';
 
-/**
- * Where to send one file: a single PUT address, or a multipart plan, both on this console
- * (the file store decides; see FileStore.startUpload). The address carries a signed token
- * that binds the bucket, name and size.
- */
 export const POST: RequestHandler = async ({ locals, params, request, url }) => {
 	if (!(request.headers.get('content-type') ?? '').startsWith('application/json'))
 		error(415, { message: 'Send JSON.' });

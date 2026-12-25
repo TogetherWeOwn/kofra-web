@@ -5,7 +5,6 @@
 	let { items }: { items: FaqItem[] } = $props();
 </script>
 
-<!-- Native disclosure widgets: keyboard, screen-reader state and find-in-page work without script. -->
 <div class="faq">
 	{#each items as item (item.q)}
 		<details>

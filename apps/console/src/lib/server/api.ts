@@ -6,10 +6,6 @@ import { supportReference } from './support-reference.js';
 
 import type { ShownProblem } from '#lib/types.js';
 
-/**
- * Next steps worded for the console. The API's own hints are written for programs (they
- * name endpoints and headers); a code without an entry here shows no hint.
- */
 const CONSOLE_HINTS: Record<string, string> = {
 	bucket_not_found: 'Check the name in the bucket list; it may have been deleted.',
 	key_not_found: 'The key may already be revoked. Check the list of access keys.',
@@ -20,7 +16,7 @@ const CONSOLE_HINTS: Record<string, string> = {
 	grant_narrowing_refused: 'Create a new key with the narrower access, then revoke this one.',
 	grant_limit_reached: 'Create another key for the remaining buckets.',
 	deletion_already_requested: 'Cancel the pending request first if you want to start again.',
-	account_read_only: 'Your workspace is read-only for now. See Billing.',
+	account_read_only: 'If you need to make changes, contact the workspace owner or Kofra support.',
 	rate_limited: 'Wait a moment, then try again.',
 	service_unavailable: 'Try again in a minute.',
 	internal_error: 'Try again. If it keeps happening, contact support.'
@@ -44,7 +40,6 @@ export function describe(err: unknown): ShownProblem {
 	throw err;
 }
 
-/** For load functions: a refused request becomes the error page, with the API's status. */
 export function loadFailed(err: unknown): never {
 	const shown = describe(err);
 	const status =
@@ -56,7 +51,6 @@ export function loadFailed(err: unknown): never {
 	error(status, shown);
 }
 
-/** For form actions: a refused request goes back to the form as `problem`. */
 export function actionFailed<T extends Record<string, unknown>>(err: unknown, extra: T = {} as T) {
 	const shown = describe(err);
 	const status =

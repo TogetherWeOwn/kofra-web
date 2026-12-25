@@ -1,18 +1,12 @@
-// The tenant0 transport: answers the Kofra API contract (vendor/openapi.json) for the
-// operator's own storage account, from the storage service's admin API and S3 API. The
-// console calls it through the real SDK, exactly as it calls the demo transport; when the
-// Kofra API exists, the SDK is pointed at it and this file is deleted.
-//
-// Where tenant 0 differs from the API, see docs/console-owner-workspace.md, section 4.
 import catalogue from '@kofra/api/errors.json';
 import type { components } from '@kofra/api';
 import type { Tenant0Config } from '../config.js';
 import { StorageError, type KeySummary, type Perm, type StorageClient } from '../storage/client.js';
+import type { LogEvent } from '../../../../../../packages/worker-observability/log-event.js';
 
 type S = components['schemas'];
 type Problem = S['Problem'];
 
-/** The token the console's SDK sends to this transport; it never leaves the Worker. */
 export const LOCAL_TOKEN = 'kofra_tok_tenant0';
 export const WORKSPACE_ID = 'ws_0';
 
@@ -34,7 +28,6 @@ const ERRORS = new Map(
 	(catalogue as { errors: CatalogueEntry[] }).errors.map((e) => [e.code, e] as const)
 );
 
-/** An answer in the contract's error shape. */
 export class HttpProblem extends Error {
 	constructor(
 		readonly code: string,
@@ -51,14 +44,12 @@ const invalid = (pointer: string, detail: string) =>
 		{ pointer, code: 'invalid', detail }
 	]);
 
-/** RFC 3339 in UTC without fractions, as the contract writes timestamps. */
 export const iso = (ms: number) =>
 	new Date(Math.floor(ms / 1000) * 1000).toISOString().replace('.000Z', 'Z');
 
 const fromPerm = (p: Perm): S['Grant']['access'] => (p === 'rw' ? 'read_write' : 'read');
 const toPerm = (a: string): Perm | null => (a === 'read_write' ? 'rw' : a === 'read' ? 'ro' : null);
 
-/** Maps a storage refusal to the contract's codes. Never passes on the service's own words. */
 export function mapStorage(
 	err: unknown,
 	subject: { bucket?: string; key?: string } = {}
@@ -152,8 +143,8 @@ function limitOf(q: URLSearchParams, fallback = 100): number {
 	return n;
 }
 
-/** One page of a list, with an offset cursor (`c<offset>`). */
-function page<T>(all: T[], q: URLSearchParams) {
+/** `cut`: `all` stops at the page cap, so the list has more and the page after it fails. */
+function page<T>(all: T[], q: URLSearchParams, cut = false) {
 	const limit = limitOf(q);
 	const cursor = q.get('cursor');
 	let start = 0;
@@ -161,10 +152,12 @@ function page<T>(all: T[], q: URLSearchParams) {
 		const m = /^c([0-9]{1,9})$/.exec(cursor);
 		if (!m) throw new HttpProblem('invalid_cursor', 'The cursor is not one this list issued.');
 		start = Number(m[1]);
+		if (cut && start >= all.length)
+			throw new HttpProblem('internal_error', 'The rest of this list could not be read.');
 	}
 	const data = all.slice(start, start + limit);
-	const next = start + limit < all.length ? `c${start + limit}` : null;
-	return { data, next_cursor: next };
+	const end = Math.min(start + limit, all.length);
+	return { data, next_cursor: cut || end < all.length ? `c${end}` : null };
 }
 
 const dryRun = (q: URLSearchParams) => {
@@ -218,65 +211,67 @@ function grantsOf(v: unknown, pointer = '/grants'): GrantInput[] {
 	});
 }
 
-/** Oldest bucket creation per isolate, so the layout's account read costs nothing. */
 let createdCache: { at: number; value: string } | null = null;
 const CREATED_TTL_MS = 10 * 60 * 1000;
 
 export interface Tenant0Options {
 	now?: () => number;
+	requestId?: string;
 }
 
 export class Tenant0Api {
 	readonly #cfg: Tenant0Config;
 	readonly #storage: StorageClient;
 	readonly #now: () => number;
-	// One read of each list per request: pages ask for the same lists in parallel.
-	#keys: Promise<KeySummary[]> | null = null;
-	#usage: Promise<{
-		seeded: boolean;
-		buckets: { name: string; live_objects: number; live_bytes: number }[];
-	}> | null = null;
+	readonly #requestId?: string;
+	#keys: ReturnType<StorageClient['listKeys']> | null = null;
+	#ownKey: ReturnType<StorageClient['findKey']> | null = null;
+	#usage: ReturnType<StorageClient['usage']> | null = null;
 	#own: Promise<{ name: string; created: string }[]> | null = null;
 
 	constructor(cfg: Tenant0Config, storage: StorageClient, options: Tenant0Options = {}) {
 		this.#cfg = cfg;
 		this.#storage = storage;
 		this.#now = options.now ?? Date.now;
+		this.#requestId = options.requestId;
 	}
 
 	get consoleKeyId(): string {
 		return this.#cfg.storage.keyId;
 	}
 
-	/** Every access key, read once per request. */
-	keys(): Promise<KeySummary[]> {
+	#readKeys() {
 		return (this.#keys ??= this.#storage.listKeys());
 	}
 
-	/** Live files and bytes per bucket, read once per request. */
 	usage() {
 		return (this.#usage ??= this.#storage.usage());
 	}
 
-	/** Buckets the console's key can open, read once per request. */
+	/** Whether the page cap left out the counts of some buckets, or of the one named. */
+	async countsCapped(bucket?: string): Promise<boolean> {
+		const { capped, buckets } = await this.usage();
+		return capped && !buckets.some((b) => b.name === bucket);
+	}
+
 	connected() {
 		return (this.#own ??= this.#storage.listBuckets());
 	}
 
-	/** Drops the per-request reads after a change, so the next read sees it. */
 	forget() {
 		this.#keys = null;
+		this.#ownKey = null;
 		this.#usage = null;
 		this.#own = null;
 	}
 
-	/** The console key's access per bucket, from its grants. */
 	async consoleAccess(): Promise<Map<string, Perm>> {
-		const own = (await this.keys()).find((k) => k.access_key_id === this.consoleKeyId);
+		const { keys, capped } = await this.#readKeys();
+		let own = keys.find((k) => k.access_key_id === this.consoleKeyId);
+		if (!own && capped) own = await (this.#ownKey ??= this.#storage.findKey(this.consoleKeyId));
 		return new Map((own?.grants ?? []).map((g) => [g.bucket, g.perm] as const));
 	}
 
-	/** A `fetch` for the SDK's `fetch` option. */
 	fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
 		const request = new Request(input, init);
 		const requestId = `req_t0${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
@@ -291,12 +286,13 @@ export class Tenant0Api {
 		} catch (err) {
 			const p = mapStorage(err);
 			if (p.code === 'internal_error')
-				// Provider error names, codes and messages can contain request data.
 				console.log(
 					JSON.stringify({
 						event: 'tenant0-error',
+						requestId: this.#requestId ?? requestId,
+						problemId: requestId,
 						status: err instanceof StorageError ? err.status : undefined
-					})
+					} satisfies LogEvent)
 				);
 			return problemResponse(p, requestId);
 		}
@@ -348,7 +344,8 @@ export class Tenant0Api {
 		if (path === '/v1/keys') {
 			if (m === 'GET') {
 				only(q, ['limit', 'cursor']);
-				return { status: 200, body: page(await this.#keyList(), q) };
+				const { keys, capped } = await this.#keyList();
+				return { status: 200, body: page(keys, q, capped) };
 			}
 			if (m === 'POST')
 				return { status: 201, body: await this.#createKey(await jsonBody(request)) };
@@ -373,7 +370,6 @@ export class Tenant0Api {
 			if (m !== 'GET') throw wrong('GET');
 			only(q, ['after', 'limit', 'cursor']);
 			limitOf(q);
-			// No daily history for this workspace yet.
 			return { status: 200, body: { data: [], next_cursor: null } };
 		}
 		if (path === '/v1/usage/buckets') {
@@ -395,7 +391,6 @@ export class Tenant0Api {
 			if (m !== 'GET') throw wrong('GET');
 			only(q, ['limit', 'cursor']);
 			limitOf(q);
-			// No activity feed for this workspace yet; the cursor stays where it is.
 			return { status: 200, body: { data: [], next_cursor: q.get('cursor') ?? 'c0' } };
 		}
 		if (path === '/v1/objects/presign') {
@@ -433,7 +428,6 @@ export class Tenant0Api {
 				.filter((t) => Number.isFinite(t));
 			if (times.length) value = iso(Math.min(...times));
 		} catch {
-			// The account still answers; the date is only shown on the settings page.
 			return value;
 		}
 		createdCache = { at: now, value };
@@ -492,8 +486,7 @@ export class Tenant0Api {
 		return { name, created_at: iso(this.#now()), stored_bytes: 0, object_count: 0 };
 	}
 
-	/** Every check a bucket delete must pass, in the dry run and in the real call. */
-	async #deletable(name: string): Promise<{ keys: number }> {
+	async #deletable(name: string): Promise<{ keys: number; capped: boolean }> {
 		if (!BUCKET_NAME.test(name))
 			throw new HttpProblem('bucket_not_found', `There is no bucket "${name}".`);
 		if (this.#cfg.protectedBuckets.includes(name))
@@ -513,24 +506,30 @@ export class Tenant0Api {
 		} catch (err) {
 			throw mapStorage(err, { bucket: name });
 		}
-		const keys = (await this.keys()).filter(
+		const { keys, capped } = await this.#readKeys();
+		const using = keys.filter(
 			(k) => k.access_key_id !== this.consoleKeyId && k.grants.some((g) => g.bucket === name)
 		).length;
-		return { keys };
+		return { keys: using, capped };
 	}
 
 	async #deleteBucket(name: string, dry: boolean): Promise<{ status: number; body?: unknown }> {
-		const { keys } = await this.#deletable(name);
+		const { keys, capped } = await this.#deletable(name);
+		const losing = capped
+			? ' Access keys may lose access to it: there are too many to count.'
+			: keys
+				? ` ${keys} access key${keys === 1 ? '' : 's'} lose access to it.`
+				: '';
 		if (dry)
 			return {
 				status: 200,
 				body: {
 					dry_run: true,
 					operation: 'buckets.delete',
-					summary: `Delete the empty bucket ${name}.${keys ? ` ${keys} access key${keys === 1 ? '' : 's'} lose access to it.` : ''}`,
+					summary: `Delete the empty bucket ${name}.${losing}`,
 					reversible: false,
 					effects: [{ resource: 'bucket', id: name, change: 'delete' }],
-					totals: { buckets: 1, objects: 0, stored_bytes: 0, keys }
+					totals: { buckets: 1, objects: 0, stored_bytes: 0, keys: capped ? 0 : keys }
 				} satisfies S['Plan']
 			};
 		try {
@@ -545,7 +544,6 @@ export class Tenant0Api {
 	#toKey(k: KeySummary): S['AccessKey'] {
 		return {
 			id: k.access_key_id,
-			// Names and last use are not recorded for this workspace.
 			name: null,
 			grants: k.grants
 				.filter((g) => BUCKET_NAME.test(g.bucket))
@@ -555,11 +553,15 @@ export class Tenant0Api {
 		};
 	}
 
-	async #keyList(): Promise<S['AccessKey'][]> {
-		return (await this.keys())
-			.filter((k) => k.status === 'active' && KEY_ID.test(k.access_key_id))
-			.map((k) => this.#toKey(k))
-			.sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id));
+	async #keyList(): Promise<{ keys: S['AccessKey'][]; capped: boolean }> {
+		const { keys, capped } = await this.#readKeys();
+		return {
+			keys: keys
+				.filter((k) => k.status === 'active' && KEY_ID.test(k.access_key_id))
+				.map((k) => this.#toKey(k))
+				.sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id)),
+			capped
+		};
 	}
 
 	async #createKey(body: Record<string, unknown>): Promise<S['AccessKeyCreated']> {
@@ -590,12 +592,9 @@ export class Tenant0Api {
 			try {
 				await this.#storage.grant(created.access_key_id, bucket, restPerm);
 			} catch (err) {
-				// A key with only some of its grants is never handed out.
 				try {
 					await this.#storage.revokeKey(created.access_key_id);
-				} catch {
-					/* reported below either way */
-				}
+				} catch {}
 				throw mapStorage(err, { bucket });
 			}
 		}
@@ -612,8 +611,16 @@ export class Tenant0Api {
 	}
 
 	async #findKey(id: string): Promise<KeySummary> {
-		const k = KEY_ID.test(id) ? (await this.keys()).find((x) => x.access_key_id === id) : undefined;
-		if (!k) throw new HttpProblem('key_not_found', `There is no access key "${id}".`);
+		const missing = new HttpProblem('key_not_found', `There is no access key "${id}".`);
+		if (!KEY_ID.test(id)) throw missing;
+		const { keys, capped } = await this.#readKeys();
+		const k = keys.find((x) => x.access_key_id === id);
+		if (!k && capped)
+			throw new HttpProblem(
+				'internal_error',
+				`This workspace has more access keys than the console can read, and it did not find the access key "${id}". It may already be revoked.`
+			);
+		if (!k) throw missing;
 		return k;
 	}
 
@@ -673,7 +680,6 @@ export class Tenant0Api {
 			object_count: buckets.reduce((n, b) => n + Math.max(0, b.live_objects), 0),
 			storage_limit_bytes: null,
 			over_limit: null,
-			// Not measured for this workspace: the pages hide these (features.traffic).
 			upload_24h: {
 				limit_bytes: null,
 				used_bytes: 0,

@@ -26,9 +26,13 @@ describe('key snippets', () => {
 		expect(rcloneConfig(k)).toContain('[kofra]\ntype = s3\nprovider = Other');
 		expect(rcloneConfig(k)).toContain('endpoint = https://s3.kofra.io');
 		expect(rcloneConfig(k)).toContain('force_path_style = true');
-		expect(awsCliCommands(k).split('\n')).toHaveLength(6);
-		expect(awsCliCommands(k)).toContain('s3.addressing_style path');
-		expect(awsCliCommands(k)).toContain('endpoint_url https://s3.kofra.io');
+		expect(awsCliCommands(k).split('\n')).toEqual([
+			'aws configure set aws_access_key_id KFABCDEFGHJKLMNP --profile kofra',
+			'aws configure set region auto --profile kofra',
+			'aws configure set endpoint_url https://s3.kofra.io --profile kofra',
+			'aws configure set s3.addressing_style path --profile kofra',
+			'aws configure --profile kofra'
+		]);
 	});
 });
 
@@ -51,7 +55,6 @@ describe('first upload commands', () => {
 		for (const cmd of [rcloneFirstUpload(f), awsFirstUpload(f)]) {
 			expect(cmd).toContain(SECRET_PROMPT);
 			expect(cmd.endsWith(' )')).toBe(true);
-			// One subshell besides the $(...) substitutions.
 			const bare = cmd.replaceAll(/\$\([^)]*\)/g, '');
 			expect(bare.split('(').length - 1).toBe(1);
 			expect(bare.split(')').length - 1).toBe(1);

@@ -3,17 +3,12 @@ import { validKey } from '#lib/paths.js';
 import { DEMO_MAX_UPLOAD } from '#lib/server/demo.js';
 import type { RequestHandler } from './$types';
 
-// The demo's stand-in for the S3 endpoint: presigned downloads land here and get a short
-// placeholder file; presigned uploads land here and are counted, then discarded. Only the
-// visitor's own demo state changes, so the addresses carry an expiry but no signature.
-
 function checkExpiry(url: URL) {
 	const expires = Number(url.searchParams.get('expires'));
 	if (!Number.isSafeInteger(expires) || expires * 1000 < Date.now())
 		error(403, { message: 'This link has expired.', hint: 'Go back to the bucket and try again.' });
 }
 
-/** Only the demo has these addresses. */
 function demoOf(locals: App.Locals) {
 	if (!locals.demo) error(404, { message: 'Not found.' });
 	return locals.demo;

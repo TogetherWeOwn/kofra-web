@@ -162,7 +162,7 @@ export const PRIVACY = {
 };
 
 const WEB_ANALYTICS_RETENTION =
-	'Cloudflare keeps unsampled measurements for 7 days and makes aggregated data available for up to 6 months.';
+	'Cloudflare keeps the full measurements for 7 days. After that, it keeps a sample, typically about 10% of the measurements, that we can see for up to 6 months.';
 
 const WEB_ANALYTICS_BLOCKS: Block[] = [
 	{
@@ -171,7 +171,7 @@ const WEB_ANALYTICS_BLOCKS: Block[] = [
 	},
 	{
 		type: 'p',
-		text: 'Cloudflare receives the page address and referring page, when available, along with performance timings, browser, operating system, device type and country. Reports can include details about which page elements were slow or shifted during loading. Web Analytics does not log query strings.'
+		text: 'Cloudflare receives the page address and referring page, when available, along with performance timings, browser, operating system, device type and country. Reports can include details about which page elements were slow or shifted during loading. Web Analytics does not log query strings. In the console, the page address can include the name of the bucket you are viewing. Avoid putting personal information in bucket names.'
 	},
 	{
 		type: 'p',
@@ -187,6 +187,10 @@ const WEBSITE_PRIVACY_NOTICE = {
 	updated: '2026-12-04',
 	blocks: [
 		...WEB_ANALYTICS_BLOCKS,
+		{
+			type: 'p',
+			text: 'We rely on our legitimate interest in keeping the site working and fast. Cloudflare processes these measurements for us as our service provider and may do so in the United States under its data-transfer safeguards. You can object at any time by contacting us or by blocking `static.cloudflareinsights.com` in your browser. The site works without the analytics script. You may also complain to your local data protection authority.'
+		},
 		{
 			type: 'p',
 			text: `For privacy questions about website measurement, contact ${seller.SELLER_LEGAL_NAME} at [${seller.SUPPORT_EMAIL}](mailto:${seller.SUPPORT_EMAIL}).`

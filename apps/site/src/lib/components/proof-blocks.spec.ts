@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import type { ProofMetrics } from '#lib/proof.js';
 import ProofBlocks from './ProofBlocks.svelte';
 
-// Test fixtures only: these figures are synthetic and never shown publicly.
 const nulls: ProofMetrics = {
 	checks: null,
 	failed_checks: null,

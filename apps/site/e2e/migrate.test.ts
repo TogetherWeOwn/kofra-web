@@ -10,6 +10,49 @@ test('calculator results and pricing lead to the migration hub', async ({ page }
 	}
 });
 
+test('migration guides lead to account access and a scoped destination key', async ({
+	page,
+	request
+}) => {
+	const signupOpen = process.env.KOFRA_SIGNUP_OPEN === 'true';
+	const accountLabel = signupOpen ? 'Create account' : 'Get early access';
+	const accountHref = signupOpen ? 'https://console.kofra.app/signup' : '/early-access';
+	const signInHref = 'https://console.kofra.app/sign-in';
+
+	for (const [path, heading] of [
+		['/docs/migrate', 'Prepare your Kofra destination'],
+		['/docs/migrate/aws-s3', 'Create a Kofra access key'],
+		['/docs/migrate/google-cloud-storage', 'Create a Kofra access key']
+	] as const) {
+		await page.goto(path);
+		const main = page.getByRole('main');
+		await expect(main.getByRole('heading', { name: heading, level: 2 })).toBeVisible();
+		await expect(main.getByRole('link', { name: accountLabel, exact: true })).toHaveAttribute(
+			'href',
+			accountHref
+		);
+		await expect(main.getByRole('link', { name: 'Sign in', exact: true })).toHaveAttribute(
+			'href',
+			signInHref
+		);
+		await expect(main.getByRole('link', { name: 'View pricing', exact: true })).toHaveAttribute(
+			'href',
+			'/pricing'
+		);
+
+		const response = await request.get(`${path}.md`);
+		await expect(response).toBeOK();
+		const setup = (await response.text()).split(`## ${heading}\n`)[1]?.split('\n## ')[0];
+		expect(setup).toContain(`[${accountLabel}](${new URL(accountHref, 'https://kofra.app')})`);
+		expect(setup).toContain(`[Sign in](${signInHref})`);
+		expect(setup).toContain('create an empty destination bucket');
+		expect(setup).toContain('an S3 key scoped to that bucket');
+		expect(setup).toContain('**Read and write**');
+		expect(setup).toContain('A paid plan or initial payment is required before uploading.');
+		expect(setup).toContain('[View pricing](https://kofra.app/pricing)');
+	}
+});
+
 test('generates and copies provider config and prefix-scoped commands', async ({
 	page,
 	context
@@ -20,6 +63,7 @@ test('generates and copies provider config and prefix-scoped commands', async ({
 	const prefix = page.getByLabel('Object prefix');
 	const generate = page.getByRole('button', { name: 'Generate commands' });
 	const config = page.locator('#migration-config');
+	const preview = page.locator('#migration-preview');
 	const commands = page.locator('#migration-script');
 	const awsOutput = page.getByText('AWS CLI alternative', { exact: true });
 	const awsCommands = page.locator('#migration-aws-script');
@@ -29,6 +73,7 @@ test('generates and copies provider config and prefix-scoped commands', async ({
 	await prefix.fill('reports/../finance');
 	await generate.click();
 	await expect(commands).toBeHidden();
+	await expect(preview).toBeHidden();
 	expect(await prefix.evaluate((field: HTMLInputElement) => field.validity.customError)).toBe(true);
 
 	await prefix.fill('reports/2025/');
@@ -70,8 +115,17 @@ test('generates and copies provider config and prefix-scoped commands', async ({
 		"rclone copy 'migration-source:old.bucket/reports/2025' 'kofra-migration:new-bucket/reports/2025' --checksum"
 	);
 	await expect(commands).toContainText('rclone check');
+	await expect(
+		page.getByRole('region', { name: 'Preview the copy with rclone' })
+	).toHaveAccessibleDescription(
+		'The dry run lists what rclone would copy without writing objects. Your providers may charge for listing and metadata requests.'
+	);
+	await expect(preview).toHaveText(
+		`${(await commands.textContent())?.split(' &&\n')[0]} --dry-run`
+	);
 	for (const [label, output] of [
 		['config', config],
+		['preview command', preview],
 		['commands', commands]
 	] as const) {
 		await page.getByRole('button', { name: `Copy ${label}`, exact: true }).click();
@@ -82,9 +136,13 @@ test('generates and copies provider config and prefix-scoped commands', async ({
 	}
 	await prefix.fill('');
 	await expect(commands).toBeHidden();
+	await expect(preview).toBeHidden();
 	await generate.click();
 	await expect(commands).toContainText(
 		"rclone copy 'migration-source:old.bucket' 'kofra-migration:new-bucket'"
+	);
+	await expect(preview).toHaveText(
+		`${(await commands.textContent())?.split(' &&\n')[0]} --dry-run`
 	);
 
 	await provider.selectOption('aws-s3');

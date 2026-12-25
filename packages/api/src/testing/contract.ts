@@ -1,5 +1,3 @@
-// Test helper: wraps a transport so every request and response is checked against the
-// contract (vendor/openapi.json). For tests only; it pulls in a JSON Schema validator.
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormatsModule from 'ajv-formats';
 import spec from '../../vendor/openapi.json';

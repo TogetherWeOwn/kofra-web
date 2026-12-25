@@ -1,12 +1,20 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { Button } from '@kofra/ui';
+	import { onMount } from 'svelte';
 	import ActionForm from '#lib/components/account/ActionForm.svelte';
 	import Csrf from '#lib/components/account/Csrf.svelte';
 	import Field from '#lib/components/account/Field.svelte';
 	import ProblemNotice from '#lib/components/ProblemNotice.svelte';
 
 	let { data, form } = $props();
+	let formReady = $state(false);
+	let challengePending = $state(false);
 	const TURNSTILE_SCRIPT = 'https://challenges.cloudflare.com/turnstile/v0/api.js';
+
+	onMount(() => {
+		formReady = true;
+	});
 </script>
 
 <svelte:head>
@@ -53,19 +61,45 @@
 		<div class="actions"><Button type="submit">Create account</Button></div>
 	</ActionForm>
 {:else if data.open}
-	{#if data.plan}<p>Next, you choose how to pay. Nothing is charged before Stripe Checkout.</p>{/if}
-	<!-- A full page post: the security check gives one answer per page load. -->
-	<form method="POST" class="form">
+	<p>
+		Creating an account is free. After you confirm your email and sign in, you can choose a storage
+		plan and set up billing in Stripe Checkout before your first upload.
+	</p>
+	<!-- A full page post: a Turnstile token is good for one verification only. -->
+	<form
+		method="POST"
+		class="form"
+		onsubmit={(event) => {
+			challengePending = !new FormData(event.currentTarget).get('cf-turnstile-response');
+			if (challengePending) event.preventDefault();
+		}}
+	>
 		<Csrf />
 		{#if form?.problem && !('field' in form && form.field)}<ProblemNotice
 				problem={form.problem}
 			/>{/if}
 		{@render fields()}
-		{#if data.turnstileSiteKey}
-			<div class="cf-turnstile" data-sitekey={data.turnstileSiteKey} data-action="signup"></div>
-		{/if}
-		<div class="actions"><Button type="submit">Create account</Button></div>
+		<div>
+			{#if data.turnstileSiteKey}
+				<div class="cf-turnstile" data-sitekey={data.turnstileSiteKey} data-action="signup"></div>
+			{/if}
+			<noscript><p class="help">Enable JavaScript to complete the security check.</p></noscript>
+			<div role="status">
+				{#if challengePending}<p class="help">Complete the security check and try again.</p>{/if}
+			</div>
+		</div>
+		<div class="actions">
+			<!-- A disabled default button also stops implicit submission (Enter in a field). -->
+			<Button type="submit" disabled={!formReady}>Create account</Button>
+		</div>
 	</form>
 {:else}
-	<p>Kofra is invite-only for now. Ask the person who invited you for a new link.</p>
+	<p>
+		Kofra is invite-only for now. If you were invited, open the link in your invitation or ask the
+		sender for a new one.
+	</p>
+	<p><a href="https://kofra.app/pricing" rel="external">View pricing</a></p>
+{/if}
+{#if !data.invite}
+	<p>Already have an account? <a href={resolve('/(auth)/sign-in')}>Sign in</a></p>
 {/if}

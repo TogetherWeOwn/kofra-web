@@ -1,4 +1,3 @@
-// AWS Signature Version 4 for S3: header-signed requests and presigned query URLs.
 // Ported from the storage service's file console (MIT), with query presigning added.
 
 export const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
@@ -42,14 +41,12 @@ export function uriEncode(s: string): string {
 	);
 }
 
-/** An object key as a path: every segment encoded, `/` kept. */
 export function encodeKey(key: string): string {
 	return key.split('/').map(uriEncode).join('/');
 }
 
 export type Query = [string, string][];
 
-/** Canonical query string: encoded, then sorted by name and value. */
 export function canonicalQuery(params: Query): string {
 	return params
 		.map(([k, v]) => [uriEncode(k), uriEncode(v ?? '')] as const)
@@ -58,7 +55,6 @@ export function canonicalQuery(params: Query): string {
 		.join('&');
 }
 
-/** The query as sent: the same encoding as signed, in the given order. */
 export const queryString = (params: Query) =>
 	params.length
 		? '?' + params.map(([k, v]) => `${uriEncode(k)}=${uriEncode(v ?? '')}`).join('&')
@@ -89,7 +85,6 @@ async function signature(creds: Credentials, day: string, toSign: string): Promi
 export interface SignInput {
 	method: string;
 	host: string;
-	/** Already encoded (see `encodeKey`). */
 	path: string;
 	query?: Query;
 	headers?: Record<string, string>;
@@ -98,9 +93,8 @@ export interface SignInput {
 }
 
 /**
- * Signs a request with an Authorization header. Every header given is signed, so callers
- * pass only what they send. Returns the headers to send, `host` included: over a service
- * binding the callee sees only the Request's headers, not a Host made from its URL.
+ * Returns the headers to send, `host` included: over a service binding the callee sees only
+ * the Request's headers, not a Host made from its URL.
  */
 export async function signHeaders(
 	creds: Credentials,
@@ -134,10 +128,6 @@ export async function signHeaders(
 	};
 }
 
-/**
- * A presigned URL (query authentication, host the only signed header, unsigned payload).
- * Returns the query to append, in the order AWS documents.
- */
 export async function presignQuery(
 	creds: Credentials,
 	{

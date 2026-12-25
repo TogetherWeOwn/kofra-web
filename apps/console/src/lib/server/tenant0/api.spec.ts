@@ -1,15 +1,22 @@
 import { Kofra, KofraError } from '@kofra/api';
 import { contractChecked } from '@kofra/api/testing';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FAKE, FakeStorage } from '../../../../e2e/fake-storage.js';
 import { readTenant0, type Tenant0Config } from '../config.js';
 import { FileError } from '../files.js';
 import { StorageError, createStorageClient } from '../storage/client.js';
 import { tokenKey } from '../tokens.js';
+import { declaredLength } from '../uploads.js';
 import { LOCAL_TOKEN, Tenant0Api } from './api.js';
 import { PART_SIZE, Tenant0Files } from './files.js';
 
-function setup() {
+const T0 = Date.UTC(2026, 0, 2, 9);
+const freezeClock = () => vi.useFakeTimers({ now: T0, toFake: ['Date'] });
+afterEach(() => {
+	vi.useRealTimers();
+});
+
+function setup(requestId?: string) {
 	const fake = new FakeStorage();
 	const cfg = readTenant0({
 		ACCESS_TEAM_DOMAIN: 'example-team.cloudflareaccess.com',
@@ -25,7 +32,7 @@ function setup() {
 	if (typeof cfg === 'string') throw new Error(cfg);
 	cfg.storage.upstream = { fetch: fake.fetch };
 	const storage = createStorageClient(cfg.storage);
-	const tenant = new Tenant0Api(cfg, storage);
+	const tenant = new Tenant0Api(cfg, storage, { requestId });
 	const checked = contractChecked(tenant.fetch);
 	const api = new Kofra({
 		token: LOCAL_TOKEN,
@@ -48,18 +55,51 @@ async function code(p: Promise<unknown>): Promise<string> {
 	throw new Error('expected a refusal');
 }
 
-it('logs the status without the storage provider error text', async () => {
-	const { storage, api } = setup();
+it('keeps the storage provider error text out of the answer and the log', async () => {
+	const requestId = '0123456789abcdef-AMS';
+	const { storage, tenant, files } = setup(requestId);
 	const signedUrl = 'https://storage.example.test/object?X-Amz-Signature=synthetic-signature';
 	vi.spyOn(storage, 'listBuckets').mockRejectedValue(new StorageError(500, signedUrl));
+	vi.spyOn(storage, 'list').mockRejectedValue(new StorageError(500, signedUrl));
 	const log = vi.spyOn(console, 'log').mockImplementation(() => {});
 	try {
-		expect(await code(api.buckets.list())).toBe('internal_error');
+		const response = await tenant.fetch('https://api.kofra.app/v1/buckets', {
+			headers: { Authorization: `Bearer ${LOCAL_TOKEN}` }
+		});
+		const problem = await response.json<{ code: string; request_id: string }>();
+		expect(problem.code).toBe('internal_error');
+		expect(JSON.stringify(problem)).not.toContain('synthetic-signature');
+		expect(problem.request_id).toMatch(/^req_t0[0-9a-f]{20}$/);
+		expect(response.headers.get('Kofra-Request-Id')).toBe(problem.request_id);
 		expect(log).toHaveBeenCalledExactlyOnceWith(
-			JSON.stringify({ event: 'tenant0-error', status: 500 })
+			JSON.stringify({
+				event: 'tenant0-error',
+				requestId,
+				problemId: problem.request_id,
+				status: 500
+			})
+		);
+		const shown = await files.list('files', '').catch((e: unknown) => e);
+		expect(shown).toBeInstanceOf(FileError);
+		expect(JSON.stringify([(shown as FileError).message, shown])).not.toContain(
+			'synthetic-signature'
 		);
 	} finally {
 		log.mockRestore();
+	}
+});
+
+it('keeps its secrets out of a storage refusal', async () => {
+	const { storage } = setup();
+	const refusals = await Promise.all([
+		storage.grant(FAKE.ownerKeyId, 'no-such-bucket', 'rw').catch((e: unknown) => e),
+		storage.list('no-such-bucket').catch((e: unknown) => e)
+	]);
+	for (const err of refusals) {
+		expect(err).toBeInstanceOf(StorageError);
+		const shown = JSON.stringify([(err as StorageError).message, err]);
+		expect(shown).not.toContain(FAKE.adminToken);
+		expect(shown).not.toContain(FAKE.consoleSecret);
 	}
 });
 
@@ -71,6 +111,38 @@ const stream = (bytes: Uint8Array) =>
 		}
 	});
 
+it('passes storage timeouts as numbers and keeps uploads on the untimed transport', async () => {
+	const { cfg } = setup();
+	const fetchWithTimeout = vi.fn<(request: Request, timeoutMs: number) => Promise<Response>>(
+		async () => new Response(null, { status: 204 })
+	);
+	const fetch = vi.fn(async (request: Request) => {
+		expect(await request.text()).toBe('synthetic file');
+		return new Response(null, { status: 204 });
+	});
+	const localTimeout = vi.spyOn(AbortSignal, 'timeout');
+	const storage = createStorageClient({ ...cfg.storage, upstream: { fetch, fetchWithTimeout } });
+	try {
+		await storage.listBuckets();
+		await storage.listKeys();
+		await storage.deleteBucket('demo-bucket');
+		const data = new TextEncoder().encode('synthetic file');
+		await storage.putNew('demo-bucket', 'fixture.txt', stream(data), data.length, 'text/plain');
+
+		expect(
+			fetchWithTimeout.mock.calls.map(([request, timeoutMs]) => [request.method, timeoutMs])
+		).toEqual([
+			['GET', 20_000],
+			['GET', 20_000],
+			['DELETE', 20_000]
+		]);
+		expect(fetch).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ method: 'PUT' }));
+		expect(localTimeout).not.toHaveBeenCalled();
+	} finally {
+		localTimeout.mockRestore();
+	}
+});
+
 describe('tenant0 transport: the contract over the storage service', () => {
 	it('answers account, buckets, keys, usage and events within the contract', async () => {
 		const { api, problems, fake } = setup();
@@ -81,7 +153,6 @@ describe('tenant0 transport: the contract over the storage service', () => {
 			s3_endpoint: `https://${FAKE.host}`
 		});
 		const buckets = await api.buckets.list();
-		// Only the buckets the console's key can open; nntune is listed elsewhere.
 		expect(buckets.data.map((b) => b.name)).toEqual(['files', 'scratch']);
 		expect(buckets.data[0]!.object_count).toBe(234);
 		const keys = await api.keys.list();
@@ -129,7 +200,6 @@ describe('tenant0 transport: the contract over the storage service', () => {
 		expect(plan).toMatchObject({ dry_run: true, operation: 'buckets.delete', reversible: false });
 		await api.buckets.delete({ bucket: 'scratch' });
 		expect(fake.buckets.has('scratch')).toBe(false);
-		// A bucket with a file, or with an unfinished upload, is refused before any delete.
 		await api.buckets.create({ body: { name: 'busy' } });
 		fake.buckets.get('busy')!.uploads.set('u1', { key: 'k', type: 't', parts: new Map() });
 		expect(await code(api.buckets.delete({ bucket: 'busy', dry_run: true }))).toBe(
@@ -148,7 +218,6 @@ describe('tenant0 transport: the contract over the storage service', () => {
 		expect(err).toBeInstanceOf(KofraError);
 		expect((err as KofraError).code).toBe('bucket_not_empty');
 		expect((err as KofraError).problem.detail).toContain('has held files before');
-		// A bucket the console cannot open is not deleted from here.
 		expect(await code(api.buckets.delete({ bucket: 'nntune-x' }))).toBe('bucket_not_found');
 		expect(problems).toEqual([]);
 	});
@@ -175,7 +244,6 @@ describe('tenant0 transport: the contract over the storage service', () => {
 				{ bucket: 'scratch', access: 'read_write' }
 			])
 		);
-		// More read-write buckets than read ones: created read-write, then the read grant added.
 		await api.buckets.create({ body: { name: 'extra' } });
 		const wide = await api.keys.create({
 			body: {
@@ -186,14 +254,12 @@ describe('tenant0 transport: the contract over the storage service', () => {
 				]
 			}
 		});
-		// One create with the two read-write buckets, then one grant call for the read one.
 		expect(fake.calls.filter((c) => c === `POST /_admin/keys/${wide.id}/grants`)).toHaveLength(1);
 		expect(Object.fromEntries(fake.keys.get(wide.id)!.grants)).toEqual({
 			files: 'ro',
 			scratch: 'rw',
 			extra: 'rw'
 		});
-		// The second grant fails: the key made in the first step is revoked again.
 		fake.buckets.set('fail-grant', {
 			name: 'fail-grant',
 			id: 'b_fail',
@@ -219,7 +285,6 @@ describe('tenant0 transport: the contract over the storage service', () => {
 		expect(
 			await code(api.keys.create({ body: { grants: [{ bucket: 'nope', access: 'read' }] } }))
 		).toBe('bucket_not_found');
-		// Grants only widen.
 		await api.keys.update({
 			key_id: key.id,
 			body: { grants: [{ bucket: 'files', access: 'read_write' }] }
@@ -249,6 +314,17 @@ describe('tenant0 transport: the contract over the storage service', () => {
 		expect(problems).toEqual([]);
 	});
 
+	it('sends no access key ID that is not one', async () => {
+		const { storage, fake } = setup();
+		await expect(storage.revokeKey(`${FAKE.ownerKeyId}/grants`)).rejects.toMatchObject({
+			code: 'NoSuchAccessKey'
+		});
+		await expect(storage.grant(`${FAKE.ownerKeyId}/x`, 'files', 'rw')).rejects.toMatchObject({
+			code: 'NoSuchAccessKey'
+		});
+		expect(fake.calls).toEqual([]);
+	});
+
 	it('refuses to delete the workspace', async () => {
 		const { api } = setup();
 		expect(await code(api.account.delete({ dry_run: true }))).toBe('role_forbidden');
@@ -256,6 +332,7 @@ describe('tenant0 transport: the contract over the storage service', () => {
 	});
 
 	it('presigns downloads the service accepts, and only those', async () => {
+		freezeClock();
 		const { api, fake, problems } = setup();
 		const p = await api.objects.presign({
 			body: { bucket: 'files', key: 'docs/readme.txt', method: 'GET', expires_in_seconds: 300 }
@@ -267,8 +344,7 @@ describe('tenant0 transport: the contract over the storage service', () => {
 		expect(ok.status).toBe(200);
 		expect(await ok.text()).toBe('Read me first.\n');
 		expect((await fake.fetch(new Request(p.url.replace('readme', 'readmf')))).status).toBe(403);
-		const later = Date.now() + 301_000;
-		fake.now = () => later;
+		fake.now = () => T0 + 301_000;
 		expect((await fake.fetch(new Request(p.url))).status).toBe(403);
 		expect(
 			await code(
@@ -296,6 +372,89 @@ describe('tenant0 transport: the contract over the storage service', () => {
 		const { tenant, fake } = setup();
 		fake.seeded = false;
 		expect((await tenant.usage()).seeded).toBe(false);
+	});
+
+	it('never shows a list cut at the page cap as complete', async () => {
+		const { cfg } = setup();
+		let page = 0;
+		const fetch = async (request: Request) =>
+			new URL(request.url).searchParams.has('uploads')
+				? new Response(
+						`<R><IsTruncated>true</IsTruncated><NextKeyMarker>u_${++page}</NextKeyMarker></R>`
+					)
+				: Response.json({
+						seeded: true,
+						buckets: [],
+						next_after: `b_${++page}`,
+						keys: [],
+						next: `k_${page}`
+					});
+		const storage = createStorageClient({
+			...cfg.storage,
+			upstream: { fetch, fetchWithTimeout: fetch }
+		});
+		expect(await storage.usage()).toMatchObject({ seeded: true, capped: true });
+		expect((await storage.openUploads('files', 5)).capped).toBe(true);
+		expect((await storage.listKeys()).capped).toBe(true);
+	});
+
+	it('past the key list cap, does what it can and never passes for complete', async () => {
+		const { api, files, fake, problems } = setup();
+		fake.crowd('keys');
+		expect(await files.access('files')).toBe('read_write');
+		expect(await api.keys.revoke({ key_id: FAKE.ownerKeyId, dry_run: true })).toMatchObject({
+			dry_run: true
+		});
+		expect(await code(api.keys.revoke({ key_id: 'AKVLZZZZZZZZZZZZ0080' }))).toBe('internal_error');
+		const first = await api.keys.list({ limit: 50 });
+		const second = await api.keys.list({ limit: 50, cursor: first.next_cursor! });
+		expect([first.data.length, second.data.length]).toEqual([50, 10]);
+		expect(await code(api.keys.list({ cursor: second.next_cursor! }))).toBe('internal_error');
+		expect(await api.buckets.delete({ bucket: 'scratch', dry_run: true })).toMatchObject({
+			summary: expect.stringContaining('there are too many to count'),
+			totals: { keys: 0 }
+		});
+		expect(problems).toEqual([]);
+	});
+
+	it('past the key list cap, still knows its exact access when its own key was not read', async () => {
+		const { files, fake } = setup();
+		const { grants } = fake.keys.get(FAKE.consoleKeyId)!;
+		grants.set('scratch', 'ro');
+		fake.crowd('first-keys');
+		const neighbour = 'AKVLCONSOLE0000000000';
+		fake.keys.set(neighbour, {
+			id: neighbour,
+			secret: 'neighbour',
+			created: 0,
+			grants: new Map([['nntune', 'rw']])
+		});
+		expect(await files.access('files')).toBe('read_write');
+		expect(await files.access('scratch')).toBe('read');
+		expect(await files.access('nntune')).toBe(null);
+		expect((await files.otherBuckets()).map((b) => b.name)).toEqual(['nntune']);
+		const upload = (bucket: string) =>
+			code(files.startUpload(bucket, 'x.txt', 1, 'text/plain', 'https://console.example'));
+		expect([await upload('scratch'), await upload('nntune')]).toEqual(['file:403', 'file:404']);
+		expect(fake.calls.filter((c) => !c.startsWith('GET'))).toEqual([]);
+
+		await files.connect('files', 'read');
+		await files.connect('scratch', 'read_write');
+		expect(await files.access('scratch')).toBe('read_write');
+		expect(Object.fromEntries(grants)).toEqual({ files: 'rw', scratch: 'rw' });
+		expect(fake.calls.filter((c) => !c.startsWith('GET'))).toEqual([
+			`POST /_admin/keys/${FAKE.consoleKeyId}/grants`
+		]);
+	});
+
+	it('past the usage cap, knows which bucket it did not count', async () => {
+		const { tenant, fake } = setup();
+		expect(await tenant.countsCapped('scratch')).toBe(false);
+		tenant.forget();
+		fake.crowd('buckets');
+		expect(await tenant.countsCapped()).toBe(true);
+		expect(await tenant.countsCapped('files')).toBe(false);
+		expect(await tenant.countsCapped('scratch')).toBe(true);
 	});
 });
 
@@ -327,6 +486,12 @@ describe('tenant0 files', () => {
 		);
 		expect(t.method).toBe('PUT');
 		if (t.method !== 'PUT') return;
+		const unsized = new Request(t.url, {
+			method: 'PUT',
+			body: stream(body),
+			duplex: 'half'
+		} as RequestInit);
+		expect(() => declaredLength(unsized)).toThrow(expect.objectContaining({ status: 411 }));
 		const token = new URL(t.url).searchParams.get('t');
 		const g = await files.uploadGrant('files', token, 'put');
 		expect(await code(files.uploadGrant('scratch', token, 'put'))).toBe('file:403');
@@ -337,7 +502,6 @@ describe('tenant0 files', () => {
 		expect(
 			new TextDecoder().decode(fake.buckets.get('files')!.objects.get('up/hello.txt')!.body)
 		).toBe('hello');
-		// Never replaces a file.
 		expect(
 			await code(files.startUpload('files', 'up/hello.txt', 5, 'text/plain', 'https://c'))
 		).toBe('file:409');
@@ -362,10 +526,15 @@ describe('tenant0 files', () => {
 		const one = await files.putPart(g, 1, stream(new Uint8Array(PART_SIZE).fill(7)), PART_SIZE);
 		const two = await files.putPart(g, 2, stream(new Uint8Array(5).fill(9)), 5);
 		expect(await code(files.complete(g, [{ part: 1, etag: one!.etag }]))).toBe('file:400');
-		await files.complete(g, [
+		const both = [
 			{ part: 1, etag: one!.etag },
 			{ part: 2, etag: two!.etag }
-		]);
+		];
+		const objects = fake.buckets.get('files')!.objects;
+		objects.set('big.bin', { body: new Uint8Array(1), type: 't', etag: '"x"', modified: 0 });
+		expect(await code(files.complete(g, both))).toBe('file:409');
+		objects.delete('big.bin');
+		await files.complete(g, both);
 		expect(fake.buckets.get('files')!.objects.get('big.bin')!.body.length).toBe(size);
 	});
 
@@ -391,7 +560,6 @@ describe('tenant0 files', () => {
 		const c = await files.confirmDelete('files', ['notes.txt', 'docs/readme.txt', 'gone.txt']);
 		expect(c.items.map((i) => i.key)).toEqual(['notes.txt', 'docs/readme.txt']);
 		expect(c.missing).toEqual(['gone.txt']);
-		// A list that differs from the confirmed one is refused whole.
 		expect(
 			await code(
 				files.deleteFiles(
@@ -404,7 +572,6 @@ describe('tenant0 files', () => {
 		expect(await code(files.deleteFiles('files', c.items.slice(0, 1), c.token))).toBe('file:403');
 		expect(await code(files.deleteFiles('scratch', c.items, c.token))).toBe('file:403');
 		expect(fake.buckets.get('files')!.objects.has('notes.txt')).toBe(true);
-		// A file changed after the page was shown is kept.
 		fake.buckets.get('files')!.objects.get('docs/readme.txt')!.etag = '"changed"';
 		const r = await files.deleteFiles('files', c.items, c.token);
 		expect(r).toEqual({ deleted: ['notes.txt'], skipped: ['docs/readme.txt'], failed: [] });
@@ -421,6 +588,7 @@ describe('tenant0 files', () => {
 	});
 
 	it('still aborts a multipart upload after its token expired, and nothing else', async () => {
+		freezeClock();
 		const { files, fake, tenant, storage, cfg } = setup();
 		const t = await files.startUpload(
 			'files',
@@ -434,7 +602,7 @@ describe('tenant0 files', () => {
 			tenant,
 			storage,
 			tokenKey(cfg.storage.secret),
-			() => Date.now() + 13 * 3600_000
+			() => T0 + 13 * 3600_000
 		);
 		expect(await code(later.uploadGrant('files', t.token, 'multipart'))).toBe('file:403');
 		const g = await later.uploadGrant('files', t.token, 'multipart', { expired: true });
@@ -447,6 +615,7 @@ describe('tenant0 files', () => {
 	});
 
 	it('lists and stops exactly the stale unfinished uploads shown', async () => {
+		freezeClock();
 		const { files, fake, api, tenant, storage, cfg } = setup();
 		await api.buckets.create({ body: { name: 'left' } });
 		await files.startUpload(
@@ -456,28 +625,30 @@ describe('tenant0 files', () => {
 			'application/octet-stream',
 			'https://c'
 		);
-		// Just started: may still be sending, so never offered.
-		expect(await files.openUploads('left')).toMatchObject({ stale: 0, recent: 1, empty: true });
-		// 12.5 hours: past the console's own token, but inside the extra hour, so still not stale.
+		expect(await files.openUploads('left')).toMatchObject({
+			stale: 0,
+			recent: 1,
+			capped: false,
+			empty: true
+		});
 		const almost = new Tenant0Files(
 			tenant,
 			storage,
 			tokenKey(cfg.storage.secret),
-			() => Date.now() + 12.5 * 3600_000
+			() => T0 + 12.5 * 3600_000
 		);
 		expect(await almost.openUploads('left')).toMatchObject({ stale: 0, recent: 1 });
 		const later = new Tenant0Files(
 			tenant,
 			storage,
 			tokenKey(cfg.storage.secret),
-			() => Date.now() + 14 * 3600_000
+			() => T0 + 14 * 3600_000
 		);
 		const shown = await later.openUploads('left');
 		expect(shown).toMatchObject({ stale: 1, recent: 0, empty: true });
 		expect(await code(api.buckets.delete({ bucket: 'left', dry_run: true }))).toBe(
 			'bucket_not_empty'
 		);
-		// Another stale upload appeared after the page was shown: nothing is stopped.
 		fake.buckets.get('left')!.uploads.set('old2', { key: 'b.bin', type: 't', parts: new Map() });
 		expect(await code(later.stopOpenUploads('left', shown.token))).toBe('file:409');
 		expect(await code(later.stopOpenUploads('left', 'forged'))).toBe('file:409');
@@ -496,8 +667,40 @@ describe('tenant0 files', () => {
 			dry_run: true
 		});
 		expect(await code(api.buckets.delete({ bucket: 'left' }))).toBe('bucket_not_empty');
-		// A bucket with a file is never "empty", whatever its listing hides.
 		expect((await files.openUploads('files')).empty).toBe(false);
+	});
+
+	it('counts an upload with an unreadable start time as just started', async () => {
+		freezeClock();
+		const { fake, tenant, cfg } = setup();
+		const upload = { key: 'old.bin', type: 't', parts: new Map(), initiated: T0 - 14 * 3600_000 };
+		fake.buckets.get('files')!.uploads.set('u1', upload);
+		const garbled = createStorageClient({
+			...cfg.storage,
+			upstream: {
+				async fetch(request) {
+					const res = await fake.fetch(request);
+					if (request.method !== 'GET' || !new URL(request.url).searchParams.has('uploads'))
+						return res;
+					const xml = (await res.text()).replace(/<Initiated>[^<]*</, '<Initiated>garbled<');
+					return new Response(xml, res);
+				}
+			}
+		});
+		const files = new Tenant0Files(tenant, garbled, tokenKey(cfg.storage.secret));
+		expect(await files.openUploads('files')).toMatchObject({ stale: 0, recent: 1 });
+	});
+
+	it('stops no unfinished upload in a bucket it can only read', async () => {
+		freezeClock();
+		const { files, fake } = setup();
+		await files.connect('nntune', 'read');
+		const upload = { key: 'old.bin', type: 't', parts: new Map(), initiated: T0 - 14 * 3600_000 };
+		fake.buckets.get('nntune')!.uploads.set('u1', upload);
+		const shown = await files.openUploads('nntune');
+		expect(shown.stale).toBe(1);
+		expect(await code(files.stopOpenUploads('nntune', shown.token))).toBe('file:403');
+		expect(fake.buckets.get('nntune')!.uploads.size).toBe(1);
 	});
 
 	it('confirms and deletes 25 files with long paths', async () => {

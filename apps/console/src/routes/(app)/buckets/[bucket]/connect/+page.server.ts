@@ -4,10 +4,6 @@ import { bucketHref } from '#lib/links.js';
 import { FileError, type ConsoleAccess } from '#lib/server/files.js';
 import type { Actions, PageServerLoad } from './$types';
 
-/**
- * Lets the console open a bucket of this workspace it has no access to yet, or widen
- * read-only access. Access is only ever widened, never narrowed.
- */
 export const load: PageServerLoad = async ({ locals, params }) => {
 	const files = locals.files;
 	if (!files.otherBuckets || !files.connect) error(404, { message: 'Not found.' });

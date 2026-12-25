@@ -1,7 +1,8 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import Csrf from '#lib/components/account/Csrf.svelte';
 	import { focusFirstInvalid } from '#lib/forms.js';
-	import CircleAlert from '@lucide/svelte/icons/circle-alert';
+	import { CircleAlert } from '#lib/icons.js';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { Button } from '@kofra/ui';
@@ -55,7 +56,7 @@
 				autocomplete="off"
 				autocapitalize="none"
 				spellcheck="false"
-				value={form?.name ?? ''}
+				defaultValue={form?.name ?? ''}
 				aria-describedby="name-help{fieldProblem ? ' name-err' : ''}"
 				aria-invalid={fieldProblem ? 'true' : undefined}
 			/>
@@ -65,7 +66,7 @@
 			</p>
 			{#if fieldProblem && form?.problem}
 				<p class="err" id="name-err">
-					<CircleAlert class="icon" aria-hidden="true" />{form.problem.message}
+					<Icon icon={CircleAlert} class="icon" />{form.problem.message}
 				</p>
 				<CopyField value={form.problem.requestId} />
 			{/if}

@@ -1,4 +1,3 @@
-// Customer-facing product and documentation copy.
 import type { FaqItem, Feature, FooterColumn, NavItem, Tool } from '@kofra/ui';
 import Archive from '@lucide/svelte/icons/archive';
 import Code from '@lucide/svelte/icons/code';
@@ -26,36 +25,28 @@ import {
 	S3_OBJECT_SIZE_LIMIT
 } from '../../../../packages/storage-policy/upload-limits.js';
 
-/** The S3 endpoint every example uses. */
 export const ENDPOINT = 'https://s3.kofra.io';
 export const ENDPOINT_HOST = 's3.kofra.io';
 export const REGION = 'auto';
 
-/** The WebDAV address. */
 export const WEBDAV_URL = 'https://dav.kofra.io';
 export const WEBDAV_HOST = 'dav.kofra.io';
 
 const AWS_CLI_DEFAULT_PART_MIB = 8;
 const RCLONE_DEFAULT_PART_MIB = 5;
 
-/**
- * The small-file batch settings use 16 MiB parts and up to 16 concurrent requests.
- */
 export const PROFILE = {
 	partMiB: 16,
 	maxParts: MULTIPART_LIMITS.maxParts,
 	concurrency: 16,
-	/** Largest single upload request (PutObject or UploadPart). */
 	maxRequestMiB: MULTIPART_LIMITS.maxRequestMiB,
 	awsCliDefaultPartMiB: AWS_CLI_DEFAULT_PART_MIB,
 	rcloneDefaultPartMiB: RCLONE_DEFAULT_PART_MIB,
 	rcloneDefaultCutoffMiB: 200,
-	/** Exact limit when the part size stays at the AWS CLI default. */
 	maxObjectFixedAwsCliPartsGiB: (MULTIPART_LIMITS.maxParts * AWS_CLI_DEFAULT_PART_MIB * MiB) / GiB,
-	/** Rounded-down limit with the default rclone part size. */
 	maxObjectFixedRclonePartsGiB:
 		Math.floor((10 * MULTIPART_LIMITS.maxParts * RCLONE_DEFAULT_PART_MIB * MiB) / GiB) / 10,
-	/** Largest file a WebDAV client can upload (one request per file). */
+	/** WebDAV clients send each file as one PUT, so the request cap is the file cap. */
 	webdavMaxUploadMiB: 99
 } as const;
 
@@ -74,10 +65,14 @@ export const RCLONE_SIZE_GUIDANCE = `With stock rclone settings, known-size mult
 
 export const EARLY_ACCESS = '/early-access';
 
-/** The main call to action: create an account once sign-ups open, early access until then. */
 export const PRIMARY_CTA: NavItem = SIGNUP_OPEN
 	? { label: 'Create account', href: SIGN_UP_URL }
 	: { label: 'Get early access', href: EARLY_ACCESS };
+
+export const PRICING_CTA = { label: 'View pricing', href: '/pricing' };
+export const HOME_HERO_ACTIONS = SIGNUP_OPEN
+	? ([PRIMARY_CTA, PRICING_CTA] as const)
+	: ([PRICING_CTA, PRIMARY_CTA] as const);
 
 export const SWITCH_TO_KOFRA = { label: 'Switch to Kofra', href: '/docs/migrate' } as const;
 
@@ -134,15 +129,11 @@ export const FOOTER: FooterColumn[] = [
 	}
 ];
 
-/* ---------------- Prices ---------------- */
-
 export const FOUNDING_BLOCKS = {
 	heading: 'Founding Storage Blocks',
 	lead: 'The Founders plan is a prepaid storage block with a limited number of spots.',
 	availability: 'Founders capacity and pricing will be announced before purchase opens.'
 };
-
-/* ---------------- Features, security, tools ---------------- */
 
 export const FEATURES: Feature[] = [
 	{
@@ -168,7 +159,7 @@ export const FEATURES: Feature[] = [
 	{
 		icon: KeyRound,
 		title: 'Scoped access keys',
-		body: 'Planned for launch: keys that can only read, only write, or only reach one bucket.'
+		body: 'Limit each access key to the buckets it needs, with read-only or read-and-write access per bucket.'
 	},
 	{
 		icon: HardDrive,
@@ -191,7 +182,7 @@ export const SECURITY: Feature[] = [
 	{
 		icon: KeyRound,
 		title: 'Least-privilege keys',
-		body: 'Planned for launch: keys limited to one bucket, read-only or write-only, and revoked at any time.'
+		body: 'Grant read-only or read-and-write access per bucket. Revoke a key when you no longer need it.'
 	},
 	{
 		icon: Smartphone,
@@ -219,7 +210,6 @@ export const TOOLS: Tool[] = [
 	{ name: 'Any S3 SDK', icon: Code }
 ];
 
-/** Quick-start examples on the home page; the full steps are on /docs. */
 export const TOOL_EXAMPLES: {
 	id: string;
 	name: string;
@@ -257,8 +247,6 @@ export const TOOL_EXAMPLES: {
 	}
 ];
 
-/* ---------------- Questions ---------------- */
-
 export const FAQ_GENERAL: FaqItem[] = [
 	{
 		q: 'What is Kofra?',
@@ -294,7 +282,7 @@ export const FAQ_PRICING: FaqItem[] = [
 	},
 	{
 		q: 'Do downloads or API requests cost extra?',
-		a: `Plan details and download allowances will be published before purchases open.`
+		a: 'API requests are free. Plans include a monthly download allowance. Extra downloads are charged per GB.'
 	},
 	{
 		q: 'Is there a minimum storage duration?',
@@ -313,7 +301,6 @@ export const FAQ_DATA: FaqItem[] = [
 	}
 ];
 
-/** The short list on the home page; /faq has all of them. */
 export const FAQ_HOME: FaqItem[] = [
 	FAQ_GENERAL[0]!,
 	FAQ_GENERAL[2]!,

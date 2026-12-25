@@ -10,18 +10,26 @@ async function bucketNames(locals: App.Locals) {
 	const names: string[] = [];
 	const list = (a: { limit?: number; cursor?: string }) => locals.api.buckets.list(a);
 	for await (const b of paginate(list, { limit: 200 })) names.push(b.name);
-	// A key can also reach buckets the console itself has not opened (tenant0).
 	if (locals.files.otherBuckets)
 		for (const b of await locals.files.otherBuckets()) names.push(b.name);
 	return [...new Set(names)].sort();
 }
 
-export const load: PageServerLoad = async ({ locals }) => {
+async function bucketChoices(locals: App.Locals, url: URL) {
+	const names = await bucketNames(locals);
+	const requested = url.searchParams.get('bucket');
+	const bucket = requested && names.includes(requested) ? requested : null;
+	return {
+		bucket,
+		buckets: bucket ? [bucket] : names,
+		next: bucket ? `${url.pathname}?${new URLSearchParams({ bucket })}` : url.pathname
+	};
+}
+
+export const load: PageServerLoad = async ({ locals, url }) => {
 	try {
 		return {
-			buckets: await bucketNames(locals),
-			// Shown before the form, so a key that can write is not typed and then lost
-			// to the confirm-identity step.
+			...(await bucketChoices(locals, url)),
 			writeNeedsStep: !hasFreshStep(locals),
 			crumbs: [
 				{ label: 'Access keys', href: resolve('/(app)/keys') },
@@ -34,25 +42,22 @@ export const load: PageServerLoad = async ({ locals }) => {
 };
 
 export const actions: Actions = {
-	default: async ({ locals, request }) => {
+	default: async ({ locals, request, url }) => {
 		const form = await request.formData();
 		const name = String(form.get('name') ?? '').trim();
-		let names: string[];
+		let choices;
 		try {
-			names = await bucketNames(locals);
+			choices = await bucketChoices(locals, url);
 		} catch (err) {
 			return actionFailed(err, { name });
 		}
-		const grants = grantsFromForm(form, names);
-		// A key that can write is a credential change: it needs a fresh step.
-		if (grants.some((g) => g.access !== 'read')) requireFreshStep(locals, '/keys/new');
+		const grants = grantsFromForm(form, choices.buckets);
+		if (grants.some((g) => g.access !== 'read')) requireFreshStep(locals, choices.next);
 		const chosen = Object.fromEntries(grants.map((g) => [g.bucket, g.access]));
 		if (name.length > 64) return fail(400, { name, chosen, invalid: 'name' as const });
 		if (grants.length === 0) return fail(400, { name, chosen, invalid: 'grants' as const });
 		try {
 			const key = await locals.api.keys.create({ body: { ...(name ? { name } : {}), grants } });
-			// The only time the secret exists outside the API: this one response. It is neither
-			// stored nor logged; the page shows it and the hook marks the response no-store.
 			return {
 				created: {
 					id: key.id,

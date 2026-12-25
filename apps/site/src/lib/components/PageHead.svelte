@@ -4,7 +4,6 @@
 	type Props = {
 		heading: string;
 		lead?: string;
-		/** Content under the lead, for example a note. */
 		children?: Snippet;
 	};
 

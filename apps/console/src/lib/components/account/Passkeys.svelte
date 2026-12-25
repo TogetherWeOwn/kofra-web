@@ -24,10 +24,8 @@
 		result
 	}: {
 		recoveryCodesLeft: number;
-		/** Another card issued recovery codes: hide any set shown here. */
 		codesReplaced?: boolean;
 		passkeys: Passkey[];
-		/** No second factor yet: the first one needs the current password. */
 		needsPassword: boolean;
 		defaultName: string;
 		removeId: string | null;

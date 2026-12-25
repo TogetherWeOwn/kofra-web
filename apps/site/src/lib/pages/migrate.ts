@@ -1,5 +1,5 @@
 import type { Block } from '#lib/blocks.js';
-import { ENDPOINT, PROFILE, REGION, SWITCH_TO_KOFRA } from '#lib/content.js';
+import { ENDPOINT, PRIMARY_CTA, PROFILE, REGION, SWITCH_TO_KOFRA } from '#lib/content.js';
 import {
 	AWS_CLI_MIN_VERSION,
 	KOFRA_REMOTE,
@@ -9,7 +9,7 @@ import {
 } from '#lib/migration.js';
 import { EARLY_NOTE } from '#lib/pages/docs.js';
 import { kofraRcloneConfig } from '#lib/pages/rclone.js';
-import { CONSOLE_ORIGIN } from '#lib/site.js';
+import { SIGN_IN_URL } from '#lib/site.js';
 
 const SOURCE_KEYS =
 	'env_auth = false\naccess_key_id = YOUR_SOURCE_KEY_ID\nsecret_access_key = YOUR_SOURCE_SECRET';
@@ -92,6 +92,25 @@ export function migrationConfig(source: MigrationProvider) {
 
 export { KOFRA_CONFIG };
 
+const DESTINATION_SETUP: Block[] = [
+	{
+		type: 'p',
+		text: `New to Kofra? [${PRIMARY_CTA.label}](${PRIMARY_CTA.href}).`
+	},
+	{
+		type: 'ol',
+		items: [
+			`[Sign in](${SIGN_IN_URL}) to the Kofra console and create an empty destination bucket.`,
+			'Under **Access keys**, create an S3 key scoped to that bucket. Choose **Read and write** so you can copy and verify the objects.',
+			'Save the key ID and secret. The console shows the secret only once.'
+		]
+	},
+	{
+		type: 'p',
+		text: 'A paid plan or initial payment is required before uploading. [View pricing](/pricing).'
+	}
+];
+
 export const MIGRATION_BLOCKS: Block[] = [
 	...EARLY_NOTE,
 	{ type: 'h2', text: 'Choose your source', id: 'providers' },
@@ -99,11 +118,13 @@ export const MIGRATION_BLOCKS: Block[] = [
 		type: 'ul',
 		items: MIGRATION_PROVIDERS.map(({ name, slug }) => `[${name}](${migrationPath(slug)})`)
 	},
+	{ type: 'h2', text: 'Prepare your Kofra destination', id: 'destination' },
+	...DESTINATION_SETUP,
 	{ type: 'h2', text: 'Plan the move' },
 	{
 		type: 'ol',
 		items: [
-			'Create an empty bucket and an S3 access key in Kofra. Copy a small prefix first to test the setup.',
+			'Copy a small prefix first to test the setup.',
 			'Copy the current objects, then verify them with `rclone check`. Review source download and request charges before the transfer.',
 			'Catch up on writes, switch your application to the Kofra endpoint and keep the source available during the rollback window.'
 		]
@@ -115,7 +136,10 @@ export const MIGRATION_BLOCKS: Block[] = [
 ];
 
 const EXAMPLES = { source: 'source-bucket', destination: 'destination-bucket' };
-const { copy, check } = migrationCommands(
+export const MIGRATION_PREVIEW_NOTICE =
+	'The dry run lists what rclone would copy without writing objects. Your providers may charge for listing and metadata requests.';
+
+const { preview, copy, check } = migrationCommands(
 	EXAMPLES.source,
 	EXAMPLES.destination,
 	'',
@@ -127,14 +151,7 @@ export function migrationGuide(provider: MigrationProvider) {
 	const blocks: Block[] = [
 		...EARLY_NOTE,
 		{ type: 'h2', text: 'Create a Kofra access key' },
-		{
-			type: 'ol',
-			items: [
-				`Sign in to the [Kofra console](${CONSOLE_ORIGIN}) and create an empty destination bucket.`,
-				'Under **Access keys**, create an S3 key with access to list, write and read objects in the destination bucket.',
-				'Save the key ID and secret. The console shows the secret only once.'
-			]
-		},
+		...DESTINATION_SETUP,
 		{ type: 'h2', text: 'Configure rclone' },
 		{ type: 'p', text: provider.setup },
 		{
@@ -142,15 +159,18 @@ export function migrationGuide(provider: MigrationProvider) {
 			text: `Find your local config with \`rclone config file\`. Add these sections and replace the uppercase placeholders locally. If a remote name is already in use, choose a new one and update the commands to match. Keep the file private and use [rclone config encryption](https://rclone.org/docs/#configuration-encryption) if it holds secrets. [Source setup reference](${provider.reference}), checked 4 December 2026.`
 		},
 		{ type: 'code', title: 'rclone.conf', lang: 'ini', code: migrationConfig(provider) },
-		{ type: 'h2', text: 'Copy the objects' },
+		{ type: 'h2', text: 'Preview the copy' },
 		{
 			type: 'p',
-			text: `Run this in a POSIX shell with your two bucket names. To copy a folder, append the same path, such as \`/reports/2025\`, to both bucket paths. Keep the quotes or use the [command generator](${SWITCH_TO_KOFRA.href}#command-generator).`
+			text: `Run the commands in a POSIX shell with your two bucket names. To copy a folder, append the same path, such as \`/reports/2025\`, to both bucket paths in each command. Keep the quotes or use the [command generator](${SWITCH_TO_KOFRA.href}#command-generator).`
 		},
+		{ type: 'p', text: MIGRATION_PREVIEW_NOTICE },
+		{ type: 'code', lang: 'sh', code: preview },
+		{ type: 'h2', text: 'Copy the objects' },
 		{ type: 'code', lang: 'sh', code: copy },
 		{
 			type: 'p',
-			text: 'Add `--dry-run` to preview the copy. `copy` can overwrite changed objects and leaves extra destination objects in place. Start with an empty destination. These commands copy current objects. Plan separately for version history and for any bucket policies, notifications or other settings your app needs.'
+			text: '`copy` can overwrite changed objects and leaves extra destination objects in place. Start with an empty destination. These commands copy current objects. Plan separately for version history and for any bucket policies, notifications or other settings your app needs.'
 		},
 		...(provider.aws !== null ? awsAlternative(provider) : []),
 		{ type: 'h2', text: 'Verify the copy' },

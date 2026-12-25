@@ -1,4 +1,3 @@
-/** Every console page. A new route must be added here, so the axe and page checks cover it. */
 export const PAGES = [
 	'/',
 	'/buckets',

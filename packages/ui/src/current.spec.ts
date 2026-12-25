@@ -36,10 +36,12 @@ describe('isCurrent', () => {
 
 	it('stays fast on hostile input with many slashes', () => {
 		const slashes = `/docs${'/'.repeat(200_000)}x`;
+		/* oxlint-disable kofra/no-wall-clock-in-tests -- elapsed time is the property: a backtracking /\/+$/ takes about 11 s on this input, the loop about 1 ms. */
 		const start = performance.now();
 		expect(isCurrent('/docs', slashes)).toBe(true);
 		expect(isCurrent('/', '/'.repeat(200_000))).toBe(true);
 		expect(performance.now() - start).toBeLessThan(250);
+		/* oxlint-enable kofra/no-wall-clock-in-tests */
 	});
 });
 

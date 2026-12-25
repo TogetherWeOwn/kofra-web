@@ -1,6 +1,14 @@
 import { error, fail, redirect } from '@sveltejs/kit';
+import type { LogEvent } from '../../../../../../packages/worker-observability/log-event.js';
 import { BillingError, getBilling, requestBillingAction } from '#lib/server/billing.js';
-import { dollars, labelPlan, liveAction, readCheckout } from '#lib/server/checkout.js';
+import {
+	checkoutRetry,
+	checkoutReturnState,
+	dollars,
+	labelPlan,
+	liveAction,
+	readCheckout
+} from '#lib/server/checkout.js';
 import { chosenPlan, startMarked } from '#lib/server/self-serve.js';
 import { loadFailed } from '#lib/server/api.js';
 import { bytes, count, date } from '#lib/format.js';
@@ -12,11 +20,10 @@ const noBilling = (locals: App.Locals) => {
 		error(404, { message: 'There is no billing for this workspace.' });
 };
 
-export const load: PageServerLoad = async ({ locals, url, cookies }) => {
+export const load: PageServerLoad = async ({ locals, url, cookies, depends }) => {
 	noBilling(locals);
 	const b = locals.billing;
 	const checkout = url.searchParams.get('checkout');
-	// Checkout returns here; the self-serve path continues on /start (first bucket and key).
 	if (
 		(checkout === 'done' || checkout === 'cancelled') &&
 		locals.selfServe?.on &&
@@ -25,8 +32,14 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 		redirect(303, `/start?${new URLSearchParams({ checkout })}`);
 	const crumbs = [{ label: 'Billing' }];
 	if (locals.mode === 'live') {
+		const returned = checkout === 'done';
+		if (returned) depends('console:billing');
+		const retry = checkoutRetry(cookies, locals);
 		try {
-			const live = await getBilling(locals.apiFetch!);
+			const live = await getBilling(
+				locals.apiFetch!,
+				returned ? AbortSignal.timeout(5000) : undefined
+			);
 			const { stored_bytes, stored_gb_month, requests } = live.usage;
 			return {
 				live: { ...live, options: live.options.map(labelPlan) },
@@ -39,14 +52,19 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 					requests: requests === null ? 'Unavailable' : count(requests)
 				},
 				extraDownloadPrice: dollars.format(live.pricing.extra_per_gb),
+				preferredPlan: retry?.plan ?? live.preferred_plan,
+				region: retry?.region,
 				checkout,
+				checkoutReturn: returned ? checkoutReturnState(live) : null,
 				crumbs
-			};
+			} as const;
 		} catch (err) {
 			if (!(err instanceof BillingError)) throw err;
+			if (returned && err.status !== 404) return { checkoutReturn: 'unavailable' as const, crumbs };
 			error(err.status === 404 ? 404 : 503, {
 				message: 'Billing is temporarily unavailable.',
-				requestId: err.requestId
+				requestId: err.requestId,
+				checkoutRecovery: err.status !== 404 && retry ? 'billing' : undefined
 			});
 		}
 	}
@@ -71,9 +89,13 @@ function unavailable(message: string) {
 	return fail(503, { problem: { message, hint: 'Billing opens with the first release.' } });
 }
 
-function stripeFailed(err: unknown) {
+function stripeFailed(err: unknown, requestId: string | undefined) {
 	if (!(err instanceof StripeError)) throw err;
-	console.error('billing: payment provider refused the request', err.status);
+	console.error({
+		event: 'payment_provider_refused',
+		requestId,
+		status: err.status
+	} satisfies LogEvent);
 	return fail(502, {
 		problem: { message: 'The payment page could not be opened.', hint: 'Try again in a minute.' }
 	});
@@ -97,7 +119,7 @@ async function customerAction(locals: App.Locals, action: 'cancel' | 'withdraw')
 export const actions: Actions = {
 	cancel: ({ locals }) => customerAction(locals, 'cancel'),
 	withdraw: ({ locals }) => customerAction(locals, 'withdraw'),
-	checkout: async ({ locals, url, request }) => {
+	checkout: async ({ locals, url, request, cookies }) => {
 		noBilling(locals);
 		if (locals.mode === 'live') {
 			const selection = readCheckout(await request.formData());
@@ -105,7 +127,7 @@ export const actions: Actions = {
 				return fail(400, {
 					problem: { message: 'Choose a plan and confirm renewal before continuing.' }
 				});
-			return liveAction(locals, 'checkout', selection);
+			return liveAction(locals, 'checkout', selection, cookies);
 		}
 		const b = locals.billing;
 		if (!b.enabled || !b.secretKey || !b.priceId)
@@ -124,7 +146,7 @@ export const actions: Actions = {
 				)
 			).url;
 		} catch (err) {
-			return stripeFailed(err);
+			return stripeFailed(err, locals.requestId);
 		}
 		redirect(303, target, { external: ['https://checkout.stripe.com'] });
 	},
@@ -132,8 +154,6 @@ export const actions: Actions = {
 		noBilling(locals);
 		if (locals.mode === 'live') return liveAction(locals, 'portal');
 		const b = locals.billing;
-		// One configured test customer serves the demo only; a live workspace's billing
-		// account comes with the billing integration.
 		if (locals.mode !== 'demo') return unavailable('Billing is not connected yet.');
 		if (!b.enabled || !b.secretKey) return unavailable(b.reason ?? 'Billing is not connected yet.');
 		if (!b.portalCustomer) return unavailable('There is no billing account to manage yet.');
@@ -146,7 +166,7 @@ export const actions: Actions = {
 				)
 			).url;
 		} catch (err) {
-			return stripeFailed(err);
+			return stripeFailed(err, locals.requestId);
 		}
 		redirect(303, target, { external: ['https://billing.stripe.com'] });
 	}

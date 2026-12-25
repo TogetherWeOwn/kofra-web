@@ -45,7 +45,7 @@ export interface CheckoutSelection {
 	auto_renew_consent: boolean;
 	terms_revision: string;
 	start_now: boolean;
-	tax_region: string;
+	tax_region: 'EU' | 'UK' | 'other';
 }
 
 type ApiFetch = NonNullable<App.Locals['apiFetch']>;
@@ -72,7 +72,21 @@ async function call<T>(fetch: ApiFetch, operation: string, init?: RequestInit): 
 	}
 }
 
-export const getBilling = (fetch: ApiFetch) => call<BillingState>(fetch, 'state');
+export async function getBilling(fetch: ApiFetch, signal?: AbortSignal): Promise<BillingState> {
+	if (!signal) return call<BillingState>(fetch, 'state');
+	if (signal.aborted) throw new BillingError(503);
+
+	// Workerd service bindings can reject a serialized AbortSignal. Bound the wait
+	// for this read, including JSON parsing, in the console Worker instead.
+	const deadline = Promise.withResolvers<never>();
+	const onAbort = () => deadline.reject(new BillingError(503));
+	signal.addEventListener('abort', onAbort, { once: true });
+	try {
+		return await Promise.race([call<BillingState>(fetch, 'state'), deadline.promise]);
+	} finally {
+		signal.removeEventListener('abort', onAbort);
+	}
+}
 
 export async function openBilling(
 	fetch: ApiFetch,
@@ -90,10 +104,6 @@ export async function openBilling(
 	return url;
 }
 
-/**
- * Whether the workspace has stored its first object (self-serve /start). The API counts the
- * funnel's first_put step once per workspace, the first time this answers true.
- */
 export async function firstPutStored(fetch: ApiFetch): Promise<boolean> {
 	const { stored } = await call<{ stored: unknown }>(fetch, 'first-put', { method: 'POST' });
 	return stored === true;

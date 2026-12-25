@@ -5,7 +5,6 @@
 	import ReceiptText from '@lucide/svelte/icons/receipt-text';
 	import Settings from '@lucide/svelte/icons/settings';
 
-	// Sample data for the illustration only.
 	const buckets = [
 		{ name: 'family-photos', size: '1.42 TB', objects: '48,210', access: 'Private' },
 		{ name: 'laptop-backups', size: '612.4 GB', objects: '9,844', access: 'Private' },
@@ -21,7 +20,6 @@
 	];
 </script>
 
-<!-- A static picture of the console's buckets screen, drawn in HTML. Inert: one image to assistive technology. -->
 <div
 	data-twin-skip
 	class="shot"

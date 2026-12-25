@@ -1,0 +1,52 @@
+{
+	"$schema": "https://unpkg.com/knip@6/schema.json",
+	"rules": { "types": "off", "nsTypes": "off" },
+	"ignoreExportsUsedInFile": true,
+	"workspaces": {
+		".": {
+			"project": ["*.{js,mjs,cjs,ts,mts,cts}", "scripts/**/*.{mjs,ts}"],
+			// CodeRabbit loads its configuration by filename.
+			"entry": [".coderabbit.config.ts", "scripts/*.{mjs,ts}"]
+		},
+		"apps/console": {
+			"entry": ["scripts/*.mjs", "e2e/**/*.ts"],
+			"project": ["src/**/*.{js,ts,svelte}!", "!src/lib/csp.ts!", "!src/lib/server/testing/**!"],
+			// `cloudflare:workers` is a Workers runtime module, not an npm package. The font
+			// files load from CSS url()s; icons.spec.ts resolves icon sources by path.
+			"ignoreDependencies": ["cloudflare", "@fontsource/ibm-plex-mono", "@lucide/svelte"]
+		},
+		"apps/site": {
+			"entry": ["scripts/*.mjs", "e2e/**/*.ts", "src/params.ts"],
+			"project": [
+				"src/**/*.{js,ts,svelte}!",
+				"!src/lib/schema-check.ts!",
+				"!src/lib/turnstile-csp.js!",
+				"!src/lib/server/testing/**!"
+			],
+			"ignoreDependencies": ["cloudflare", "@fontsource/ibm-plex-mono", "@lhci/cli"],
+			"ignoreIssues": {
+				"src/lib/{negotiate,waitlist-purge}.js": ["exports"],
+				"src/lib/server/{plans,proof,waitlist}.ts": ["exports"]
+			}
+		},
+		"packages/api": {
+			"entry": ["scripts/*.mjs"],
+			"ignore": ["vendor/**"],
+			"project": ["**/*.{js,mjs,ts}", "!scripts/**!"]
+		},
+		"packages/tokens": {
+			"entry": ["scripts/*.ts"],
+			"project": ["**/*.ts", "!scripts/**!", "!src/{contrast,css}.ts!"]
+		},
+		"packages/ui": {
+			"project": ["src/**/*.{ts,svelte}!", "!src/test/**!"],
+			"ignoreDependencies": ["@kofra/tokens"]
+		},
+		"packages/*": {
+			"entry": ["scripts/*.{mjs,ts}"]
+		},
+		"oxlint-plugin-kofra": {
+			"project": ["**/*.ts!", "!test/**!"]
+		}
+	}
+}

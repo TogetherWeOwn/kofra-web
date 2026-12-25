@@ -1,5 +1,3 @@
-// @kofra/api: the Kofra API client for the web apps. The SDK itself is vendored unchanged from
-// the kofra-api repository (vendor/sdk, see vendor/VENDOR.json and scripts/sync.mjs).
 export { Kofra, KofraError, paginate } from '../vendor/sdk/index.ts';
 export type { CallOptions, ClientOptions, Plan, Problem, components } from '../vendor/sdk/index.ts';
 

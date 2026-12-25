@@ -1,10 +1,4 @@
 <script lang="ts">
-	// One series per day, as a stepped line (a level that holds through the day, such as
-	// stored bytes) or as columns (a daily total, such as downloads). Single series, so no
-	// legend box: the title names it. Provisional days carry a texture band and a word.
-	// Everything is SVG attributes (no inline styles: the console's CSP forbids them), and
-	// the hover readout is drawn in the SVG too. Keyboard: the plot is a slider over days.
-	// The table under the chart holds every value, so nothing depends on hovering.
 	import { byteScale, bytes, shortDay } from '#lib/format.js';
 	import { labelIndexes, ticks, type DayValue } from './scale.js';
 
@@ -23,11 +17,8 @@
 		description: string;
 		days: DayValue[];
 		kind: 'step' | 'columns';
-		/** Column header in the table view. */
 		valueLabel: string;
-		/** A horizontal reference line, such as the plan's storage limit. */
 		reference?: { value: number; label: string } | null;
-		/** Columns only: names for the current and context colours. */
 		legend?: { current: string; context: string } | null;
 	} = $props();
 
@@ -59,7 +50,6 @@
 		days.length ? `${stepPath} V${y(0).toFixed(1)} H${x(0).toFixed(1)} Z` : ''
 	);
 
-	/** A column with a 4 px rounded top and a square base. */
 	function column(i: number, v: number): string {
 		const w = colW;
 		const cx = x(i) + band / 2;
@@ -219,7 +209,6 @@
 					<text x={tip.left + 8} y={16}>{tip.text}</text>
 				</g>
 			{/if}
-			<!-- The hit area spans the whole plot; the pointer only has to be over a day. -->
 			<rect
 				class="hit"
 				x={m.left}

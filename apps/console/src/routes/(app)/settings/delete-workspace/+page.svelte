@@ -1,7 +1,8 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import Csrf from '#lib/components/account/Csrf.svelte';
 	import { resolve } from '$app/paths';
-	import CircleAlert from '@lucide/svelte/icons/circle-alert';
+	import { CircleAlert } from '#lib/icons.js';
 	import PlanSummary from '#lib/components/PlanSummary.svelte';
 	import ProblemNotice from '#lib/components/ProblemNotice.svelte';
 
@@ -48,7 +49,7 @@
 			aria-invalid={mismatch ? 'true' : undefined}
 		/>
 		{#if mismatch}<p class="err" id="confirm-err">
-				<CircleAlert class="icon" aria-hidden="true" />The ID you typed does not match.
+				<Icon icon={CircleAlert} class="icon" />The ID you typed does not match.
 			</p>{/if}
 	</div>
 	<div class="actions">

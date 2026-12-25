@@ -11,8 +11,6 @@ export const load: PageServerLoad = async (event) => {
 	account(event);
 	const invite = Boolean(event.url.searchParams.get('invite'));
 	const selfServe = event.locals.selfServe;
-	// Open sign-up (no invite) exists only on the self-serve path, and only with the
-	// Turnstile challenge, which the API requires for it (unset while sign-up is invite-only).
 	const open = !invite && openSignup(selfServe);
 	return {
 		invite,
@@ -61,8 +59,6 @@ export const actions: Actions = {
 			);
 		}
 		if (selfServe && plan) setPlan(event.cookies, plan);
-		// Confirming invites allow immediate sign-in. Older invites still need an email link,
-		// and confirmed invitees can retry sign-in if the account service is temporarily down.
 		if (invite) {
 			let next: string | null;
 			try {

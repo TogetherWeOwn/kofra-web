@@ -1,17 +1,8 @@
-// Cloudflare Access JWT verification (RS256 against the team's certs).
 // Ported from the storage service's file console (`apps/console/src/access.js`,
 // MIT), unchanged in behaviour.
-//
-// Every request must carry `Cf-Access-Jwt-Assertion`. The token is accepted
-// only if its signature verifies under a key of the team's certs endpoint,
-// `iss` is the team domain, `aud` holds the application's AUD tag, it is
-// inside its validity window and its email is allowed. Anything else,
-// including a configuration gap or a certs fetch failure, is a refusal.
 
 const LEEWAY_S = 30;
 const CERTS_TTL_MS = 10 * 60 * 1000;
-// An unknown `kid` forces a certs refresh at most this often, so forged
-// tokens cannot make every request fetch the certs.
 const REFRESH_MIN_INTERVAL_MS = 60 * 1000;
 const INFLIGHT_MAX_MS = 6000;
 const TEAM_DOMAIN_RE = /^[a-z0-9][a-z0-9-]{0,62}\.cloudflareaccess\.com$/;
@@ -53,7 +44,6 @@ function decodeJson(part: string | undefined): Record<string, unknown> {
 	}
 }
 
-/** Parses the comma-separated allow list into lower-case emails. */
 export function parseEmails(list: unknown): string[] {
 	return String(list ?? '')
 		.split(',')
@@ -72,7 +62,6 @@ export interface AccessVerifierOptions {
 	aud: string | undefined;
 	allowedEmails: string[];
 	fetchCerts?: (url: string) => Promise<Response>;
-	/** Milliseconds. */
 	now?: () => number;
 }
 
@@ -102,7 +91,6 @@ export function createAccessVerifier({
 	let keys = new Map<string, CryptoKey>();
 	let fetchedAt = -Infinity;
 	let lastRefresh = -Infinity;
-	// When a refresh last actually failed (not merely was abandoned).
 	let lastFailure = -Infinity;
 
 	async function refresh(): Promise<void> {
@@ -140,17 +128,14 @@ export function createAccessVerifier({
 					['verify']
 				);
 				next.set(k.kid, key);
-			} catch {
-				// A key that does not import is skipped, never trusted.
-			}
+			} catch {}
 		}
 		if (next.size === 0) deny('certs-empty');
 		keys = next;
 		fetchedAt = clock();
 	}
 
-	// One certs fetch at a time; concurrent requests wait for it. A fetch
-	// started by a request that was then cancelled may never settle; after
+	// A fetch started by a request that was then cancelled may never settle; after
 	// INFLIGHT_MAX_MS it is no longer waited on.
 	let inflight: Promise<void> | null = null;
 	let inflightAt = 0;
@@ -171,7 +156,6 @@ export function createAccessVerifier({
 		return inflight;
 	}
 
-	// Each wait has its own bound, whoever started the fetch.
 	function waitFor(p: Promise<void>): Promise<void> {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const limit = new Promise<never>((_, reject) => {
@@ -183,7 +167,6 @@ export function createAccessVerifier({
 	async function keyFor(kid: string): Promise<CryptoKey> {
 		if (clock() - fetchedAt > CERTS_TTL_MS) {
 			if (inflight && clock() - inflightAt <= INFLIGHT_MAX_MS) await waitFor(inflight);
-			// The last attempt failed, and recently: refuse without fetching again.
 			else if (lastFailure > fetchedAt && clock() - lastFailure < REFRESH_MIN_INTERVAL_MS) {
 				deny('certs-unavailable');
 			} else await waitFor(refreshOnce());
@@ -201,7 +184,6 @@ export function createAccessVerifier({
 		return key;
 	}
 
-	/** Returns the verified claims, or throws `AccessDenied`. */
 	return async function verify(token) {
 		if (!configured) deny('not-configured');
 		if (typeof token !== 'string' || token.length === 0) deny('missing');

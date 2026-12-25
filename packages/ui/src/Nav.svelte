@@ -34,7 +34,6 @@
 	</ul>
 {/snippet}
 
-<!-- One top bar. Desktop shows the links inline; phones get a native disclosure, so the menu needs no script. -->
 <header class="hd">
 	<div class="in">
 		<Logo href={homeHref} />

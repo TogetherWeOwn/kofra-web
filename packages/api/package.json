@@ -19,8 +19,8 @@
 		}
 	},
 	"scripts": {
-		"check": "tsc --noEmit",
-		"test:unit": "vitest --run",
+		"typecheck": "tsc --noEmit",
+		"test": "vitest --run",
 		"sync": "node scripts/sync.mjs"
 	},
 	"devDependencies": {

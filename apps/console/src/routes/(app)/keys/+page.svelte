@@ -1,12 +1,14 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { resolve } from '$app/paths';
 	import { keyRevokeHref } from '#lib/links.js';
-	import Plus from '@lucide/svelte/icons/plus';
+	import { Plus } from '#lib/icons.js';
 	import { Button } from '@kofra/ui';
 	import CopyField from '#lib/components/CopyField.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import { ago, count, date } from '#lib/format.js';
 	import { grantSummary } from '#lib/grants.js';
+	import { DOCS_URL } from '#lib/nav.js';
 	import { REGION } from '#lib/snippets.js';
 
 	let { data } = $props();
@@ -33,7 +35,7 @@
 			<Button disabled>Create access key</Button>
 		{:else}
 			<Button href={resolve('/(app)/keys/new')}>
-				<Plus aria-hidden="true" />Create access key
+				<Icon icon={Plus} />Create access key
 			</Button>
 		{/if}
 	</div>
@@ -42,6 +44,14 @@
 {#if data.revoked}
 	<Notice tone="success" title="Key revoked" live>
 		<p>Requests signed with {data.revoked} are refused from now on.</p>
+	</Notice>
+{/if}
+{#if data.more}
+	<Notice tone="info" title="Not every key is shown">
+		<p>
+			This workspace has more access keys than this page can list. A key that is missing here still
+			works unless you revoked it.
+		</p>
 	</Notice>
 {/if}
 {#if full}
@@ -54,13 +64,24 @@
 	<h2 id="ep-h" class="sr-only">Connection details</h2>
 	<CopyField id="endpoint" label="S3 endpoint" value={data.endpoint} />
 	<CopyField id="region" label="Region" value={REGION} />
+	{#if data.mode === 'live' || data.mode === 'live-fake'}
+		<p class="upload-guide">
+			For your first upload, use a key with write access to the destination bucket and enable
+			path-style addressing in your S3 client. Follow the
+			<a href={`${DOCS_URL}/aws-cli#profile`} rel="external">AWS CLI setup</a>
+			or the
+			<a href={`${DOCS_URL}/rclone#remote`} rel="external">rclone setup</a>.
+		</p>
+	{/if}
 </section>
 
 <section class="card" aria-labelledby="keys-h">
 	<div class="card-bar">
 		<h2 id="keys-h" class="h3">Active keys</h2>
 		<p class="muted">
-			{count(data.keys.length)}{#if f.keyLimit}&nbsp;of {count(data.limit)}{/if}
+			{count(data.keys.length)}{data.more ? '+' : ''}{#if f.keyLimit}&nbsp;of {count(
+					data.limit
+				)}{/if}
 		</p>
 	</div>
 	{#if data.keys.length}
@@ -112,11 +133,11 @@
 				</tbody>
 			</table>
 		</div>
-	{:else}
+	{:else if !data.more}
 		<div class="empty">
 			<p>No access keys yet.</p>
 			<Button href={resolve('/(app)/keys/new')}>
-				<Plus aria-hidden="true" />Create access key
+				<Icon icon={Plus} />Create access key
 			</Button>
 		</div>
 	{/if}
@@ -130,6 +151,9 @@
 	}
 	.conn > :global(*) {
 		margin-top: 0 !important;
+	}
+	.upload-guide {
+		flex-basis: 100%;
 	}
 	.empty {
 		padding: var(--space-8) var(--space-4);

@@ -1,5 +1,3 @@
-// S3 compatibility reference: what the API supports today, its limits and its errors.
-// Keep this page true to the service as deployed; it is what tools and AI assistants rely on.
 import type { Block } from '#lib/blocks.js';
 import {
 	AWS_CLI_SIZE_GUIDANCE,
@@ -11,7 +9,9 @@ import {
 	REGION
 } from '#lib/content.js';
 import { EARLY_NOTE } from '#lib/pages/docs.js';
+import { supportPath } from '../../../../../packages/billing-policy/seller.js';
 
+// Keep this page true to the service as deployed; tools and AI assistants rely on it.
 export const S3 = {
 	heading: 'S3 compatibility',
 	description: `Which S3 API operations Kofra supports, its limits and its error codes. Endpoint ${ENDPOINT}, region ${REGION}, path-style requests, Signature Version 4.`,
@@ -124,7 +124,7 @@ export const S3_BLOCKS: Block[] = [
 	{ type: 'h2', text: 'Error codes', id: 'errors' },
 	{
 		type: 'p',
-		text: 'Errors use the standard S3 XML error body with a `Code`, a `Message` and a `RequestId`. Quote the request ID when you contact support.'
+		text: `Errors use the standard S3 XML error body with a \`Code\`, a \`Message\` and a \`RequestId\`. See [S3 request reference](${supportPath}#s3-request-reference) for what to send to Kofra support.`
 	},
 	{
 		type: 'table',

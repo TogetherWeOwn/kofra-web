@@ -1,8 +1,10 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { resolve } from '$app/paths';
 	import Csrf from '#lib/components/account/Csrf.svelte';
 	import CheckoutForm from '#lib/components/CheckoutForm.svelte';
-	import CreditCard from '@lucide/svelte/icons/credit-card';
+	import CheckoutReturn from '#lib/components/CheckoutReturn.svelte';
+	import { CreditCard } from '#lib/icons.js';
 	import Notice from '#lib/components/Notice.svelte';
 	import ProblemNotice from '#lib/components/ProblemNotice.svelte';
 	import { bytes } from '#lib/format.js';
@@ -10,6 +12,7 @@
 	let { data, form } = $props();
 	const l = $derived(data.limits);
 	const live = $derived(data.live);
+	const paymentOverdue = $derived(live?.status === 'past_due' || live?.status === 'unpaid');
 </script>
 
 <svelte:head>
@@ -25,6 +28,9 @@
 </div>
 
 {#if form?.problem}<ProblemNotice problem={form.problem} />{/if}
+{#if data.checkoutReturn}
+	<CheckoutReturn status={data.checkoutReturn} route="/(app)/billing" />
+{/if}
 {#if live && data.usageLabels}
 	{#if form?.received}
 		<Notice
@@ -37,28 +43,25 @@
 			<p>Refresh Billing to check the subscription status.</p>
 		</Notice>
 	{/if}
-	{#if data.checkout === 'done' && live.status !== 'active'}
-		<Notice tone="info" title="Checkout returned" live>
-			<p>Stripe is confirming your subscription. Refresh this page to check its status.</p>
-		</Notice>
-	{:else if data.checkout === 'cancelled'}
-		<Notice tone="info" title="Checkout cancelled" live><p>Nothing was charged.</p></Notice>
+	{#if data.checkout === 'cancelled'}
+		<Notice tone="info" title="Checkout cancelled" live />
 	{/if}
 	<div class="two">
 		<section class="card pad" aria-labelledby="live-plan-h">
 			<h2 id="live-plan-h">Plan</h2>
 			<p class="big">{live.plan ?? 'No paid plan'}</p>
-			<p>{live.status.replaceAll('_', ' ')}</p>
+			<p>{paymentOverdue ? 'Payment overdue' : live.status.replaceAll('_', ' ')}</p>
 			{#if live.plan && live.capacity_status === 'awaiting_payment'}
 				<p>Storage access starts after your payment is confirmed.</p>
 			{:else if live.plan && live.capacity_status === 'paused'}
-				<p>Paid storage capacity is paused.</p>
+				<p>{paymentOverdue ? 'Uploads are paused.' : 'Paid storage capacity is paused.'}</p>
 			{/if}
-			{#if live.checkout && live.options.length}
+			{#if live.checkout && live.options.length && data.checkoutReturn !== 'pending'}
 				<CheckoutForm
 					{live}
 					extraDownloadPrice={data.extraDownloadPrice}
-					preferredPlan={live.preferred_plan}
+					preferredPlan={data.preferredPlan}
+					initialRegion={data.region}
 					labelledBy="live-plan-h"
 				/>
 			{:else if live.checkout_unavailable && !live.plan}
@@ -85,11 +88,29 @@
 		</section>
 		<section class="card pad" aria-labelledby="live-pay-h">
 			<h2 id="live-pay-h">Payment details</h2>
-			<p class="muted">Stripe hosts payment methods and invoices.</p>
+			{#if paymentOverdue}
+				<p id="payment-help">
+					{#if live.portal}
+						Open Stripe to review your overdue invoices and update your payment method. Return here
+						to check your payment status.
+					{:else}
+						The payment portal is unavailable for this workspace.
+						<a href="https://kofra.app/support">Contact Kofra support</a> for help with your overdue payment.
+					{/if}
+				</p>
+			{:else}
+				<p class="muted">Stripe hosts payment methods and invoices.</p>
+			{/if}
 			{#if live.portal}
 				<form method="POST" action="?/portal" aria-labelledby="live-pay-h">
 					<Csrf />
-					<button class="btn-plain" type="submit">Manage payment details</button>
+					<button
+						class="btn-plain"
+						type="submit"
+						aria-describedby={paymentOverdue ? 'payment-help' : undefined}
+					>
+						{paymentOverdue ? 'Open Stripe payment portal' : 'Manage payment details'}
+					</button>
 				</form>
 			{/if}
 		</section>
@@ -106,12 +127,10 @@
 		</dl>
 	</section>
 {:else if l && data.billing}
-	{#if data.checkout === 'done'}
-		<Notice tone="success" title="Checkout finished" live>
-			<p>This was a test-mode payment: nothing was charged, and the demo plan stays as it is.</p>
-		</Notice>
-	{:else if data.checkout === 'cancelled'}
-		<Notice tone="info" title="Checkout cancelled" live><p>Nothing was charged.</p></Notice>
+	{#if data.checkout === 'done' && data.billing.enabled}
+		<Notice tone="info" title="Returned from test checkout" live />
+	{:else if data.checkout === 'cancelled' && data.billing.enabled}
+		<Notice tone="info" title="Checkout cancelled" live />
 	{/if}
 	{#if data.billing.enabled}
 		<Notice tone="warning" title="Test mode">
@@ -154,7 +173,7 @@
 		</section>
 		<section class="card pad" aria-labelledby="pay-h">
 			<h2 id="pay-h">Payment details</h2>
-			<p class="big"><CreditCard class="icon" aria-hidden="true" />No payment method</p>
+			<p class="big"><Icon icon={CreditCard} class="icon" />No payment method</p>
 			<p class="muted">
 				Cards, invoices, tax details and cancellation are managed on a secure page run by our
 				payment provider. Card numbers never reach Kofra.

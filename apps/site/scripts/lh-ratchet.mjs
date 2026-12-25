@@ -1,17 +1,9 @@
-// Lighthouse ratchet (hard gate on regressions only). Reads the runs that `lhci collect` saved in
-// .lighthouseci/, takes the median of each page's runs, prints a Markdown table, and fails only
-// when a median falls below the committed baseline by more than the noise margin. Missing a
-// target is reported by `lhci assert` as a warning, never here.
-//
-// Usage: node scripts/lh-ratchet.mjs            compare with lighthouse-baseline.json
-//        node scripts/lh-ratchet.mjs --update   write the current medians as the new baseline
 import { readFileSync, readdirSync, writeFileSync, existsSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const DIR = '.lighthouseci';
 const BASELINE = 'lighthouse-baseline.json';
 const CATEGORIES = ['performance', 'accessibility', 'best-practices', 'seo'];
-/** Allowed drop below the baseline before the gate fails, in score points (0-100). */
 export const MARGIN = { performance: 5, accessibility: 0, 'best-practices': 2, seo: 2 };
 
 const median = (xs) => {
@@ -72,13 +64,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
 			`| ${p} | ${r.performance} | ${r.accessibility} | ${r['best-practices']} | ${r.seo} | ${r.lcpMs} ms | ${r.tbtMs} ms | ${r.cls} | ${r.runs} |`
 		);
 		const b = base[p];
-		if (!b) continue; // reported below as an added page
+		if (!b) continue;
 		for (const c of CATEGORIES) {
 			if (r[c] < b[c] - MARGIN[c])
 				regressions.push(`${p} ${c}: ${r[c]} < baseline ${b[c]} - ${MARGIN[c]}`);
 		}
 	}
-	// lhci assert results (warnings and failures), so the summary says what to fix.
 	const asserted = `${DIR}/assertion-results.json`;
 	if (existsSync(asserted)) {
 		const items = JSON.parse(readFileSync(asserted, 'utf8'));
@@ -95,7 +86,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
 	for (const p of missing) regressions.push(`${p}: in the baseline but not measured`);
 	for (const p of added) regressions.push(`${p}: measured but not in the baseline (run --update)`);
 	if (regressions.length) {
-		// stdout feeds the job summary; stderr keeps the reason next to the failing step in the log.
 		console.log('\n**Lighthouse regressions beyond the noise margin:**\n');
 		for (const r of regressions) console.log(`- ${r}`);
 		console.error('\nLighthouse regressions beyond the noise margin:\n' + regressions.join('\n'));

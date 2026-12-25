@@ -1,4 +1,3 @@
-// Pages the waitlist form and confirmation redirect to. Static and noindex; outside the registry.
 export const RESULTS = {
 	sent: {
 		heading: 'Check your email',

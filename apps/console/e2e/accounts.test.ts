@@ -1,6 +1,8 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import smokePages from '../release-smoke-pages.json' with { type: 'json' };
+import { emptyDemoBuckets } from './empty-demo';
+import { typeEarly } from './type-early';
 
 const existingPassword = 'correct horse battery staple';
 const owner = 'owner@example.com';
@@ -31,7 +33,10 @@ async function token(page: Page, email: string) {
 	return encodeURIComponent(data.token);
 }
 
-test('invite, sign-up and workspace setup', async ({ page }) => {
+test('invite, sign-up and workspace setup lead directly to the first bucket', async ({
+	page,
+	baseURL
+}) => {
 	const signup = '/signup?invite=inv-e2e';
 	await page.goto(signup);
 	await axe(page);
@@ -58,21 +63,42 @@ test('invite, sign-up and workspace setup', async ({ page }) => {
 	await expect(page.getByText('The legal documents changed.')).toBeVisible();
 	await page.goto(signup);
 	await submit();
-	// The invite for exactly this address confirms it: the new account is signed in at once.
 	await expect(page.getByLabel('Workspace name')).toHaveValue("New's workspace");
 	await axe(page);
 	const cookie = (await page.context().cookies()).find((c) => c.name === '__Host-kofra_session');
 	expect(cookie).toMatchObject({ secure: true, httpOnly: true, sameSite: 'Lax', path: '/' });
+	await emptyDemoBuckets(page, baseURL!);
 	await page.getByRole('button', { name: 'Create workspace' }).click();
-	await expect(page.getByRole('heading', { name: 'Protect your account' })).toBeVisible();
-	// The release smoke signs in a new account at this same step and reads these pages.
+	await expect(page).toHaveURL('/');
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
 	for (const { path, marker } of smokePages) {
 		const response = await page.request.get(path, { maxRedirects: 0 });
 		expect(response.status(), path).toBe(200);
 		expect(await response.text(), path).toContain(marker);
 	}
-	await page.getByRole('link', { name: 'Not now' }).click();
+	const create = page.getByRole('form', { name: 'Create your first bucket' });
+	await create.getByLabel('Bucket name').fill('first-bucket');
+	await create.getByRole('button', { name: 'Create bucket' }).click();
+	await expect(page).toHaveURL('/buckets/first-bucket?created=1');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('first-bucket');
+});
+
+test('access keys guide signed-in customers to their first S3 upload', async ({ page }) => {
+	await login(page, owner);
 	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	const response = await page.goto('/keys');
+	expect(response?.status()).toBe(200);
+	const connection = page.getByRole('region', { name: 'Connection details' });
+	await expect(connection.getByText('write access', { exact: false })).toBeVisible();
+	await expect(connection.getByText('path-style addressing', { exact: false })).toBeVisible();
+	await expect(connection.getByRole('link', { name: 'AWS CLI setup' })).toHaveAttribute(
+		'href',
+		'https://kofra.app/docs/aws-cli#profile'
+	);
+	await expect(connection.getByRole('link', { name: 'rclone setup' })).toHaveAttribute(
+		'href',
+		'https://kofra.app/docs/rclone#remote'
+	);
 });
 
 test('authenticator sign-in refuses a wrong code and accepts the fake code', async ({ page }) => {
@@ -89,6 +115,19 @@ test('authenticator sign-in refuses a wrong code and accepts the fake code', asy
 	await page.getByLabel('Code', { exact: true }).fill('123456');
 	await page.getByRole('button', { name: 'Continue' }).click();
 	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+});
+
+test('keeps an account name typed before the page is interactive, then shows it as saved', async ({
+	page
+}) => {
+	await login(page, owner);
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	const name = page.getByLabel('Name', { exact: true });
+	await typeEarly(page, '/account', 'Name', '  Typed early  ');
+	await expect(name).toHaveValue('  Typed early  ');
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(page.getByText('Profile saved.')).toBeVisible();
+	await expect(name).toHaveValue('Typed early');
 });
 
 test('account requires CSRF and tokens can be created, rolled, and revoked', async ({
@@ -118,7 +157,7 @@ test('account requires CSRF and tokens can be created, rolled, and revoked', asy
 	await page.getByRole('link', { name: 'Done' }).click();
 	await expect(page.getByText('buckets:read', { exact: true })).toBeVisible();
 	await page.getByRole('link', { name: 'Roll Build scripts' }).click();
-	await page.getByRole('button', { name: 'Roll token' }).click();
+	await page.getByRole('button', { name: 'Roll token' }).dblclick();
 	await expect(page.getByRole('heading', { name: 'Token Build scripts created' })).toBeVisible();
 	const replacement = await page.locator('#api-token').textContent();
 	expect(Boolean(first && replacement && first !== replacement)).toBe(true);
@@ -158,8 +197,7 @@ test('password reset works with standard form submissions', async ({
 	await context.close();
 });
 
-test('registers a passkey and uses it to sign in', async ({ page, browserName }) => {
-	test.skip(browserName !== 'chromium', 'The virtual authenticator uses Chromium CDP.');
+test('registers a passkey and uses it to sign in', async ({ page }) => {
 	const cdp = await page.context().newCDPSession(page);
 	await cdp.send('WebAuthn.enable');
 	await cdp.send('WebAuthn.addVirtualAuthenticator', {
@@ -188,7 +226,6 @@ test('registers a passkey and uses it to sign in', async ({ page, browserName })
 	).toBeVisible();
 	await expect(page.getByText('Save these recovery codes')).toBeVisible();
 	const first = await page.locator('pre.code-block').first().textContent();
-	// Starting the authenticator set-up issues no codes: the reveal stays.
 	await page.getByRole('button', { name: 'Set up', exact: true }).click();
 	await expect(page.getByText('Scan the QR code')).toBeVisible();
 	await expect(page.locator('pre.code-block').first()).toHaveText(first!);
@@ -198,7 +235,6 @@ test('registers a passkey and uses it to sign in', async ({ page, browserName })
 		0
 	);
 	await expect(page.getByRole('button', { name: 'Set up', exact: true })).toBeVisible();
-	// A new set replaces the old one: only the new set is shown.
 	await page.getByRole('button', { name: 'Create new codes' }).click();
 	await expect(page.locator('pre.code-block')).toHaveCount(1);
 	await expect(page.locator('pre.code-block').first()).not.toHaveText(first!);
@@ -210,11 +246,7 @@ test('registers a passkey and uses it to sign in', async ({ page, browserName })
 	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
 });
 
-test('removing the only passkey hides the revealed recovery codes', async ({
-	page,
-	browserName
-}) => {
-	test.skip(browserName !== 'chromium', 'The virtual authenticator uses Chromium CDP.');
+test('removing the only passkey hides the revealed recovery codes', async ({ page }) => {
 	const cdp = await page.context().newCDPSession(page);
 	await cdp.send('WebAuthn.enable');
 	await cdp.send('WebAuthn.addVirtualAuthenticator', {
@@ -241,11 +273,7 @@ test('removing the only passkey hides the revealed recovery codes', async ({
 	await expect(page.locator('pre.code-block')).toHaveCount(0);
 });
 
-test('a passkey-only account completes the second step with a recovery code', async ({
-	page,
-	browserName
-}) => {
-	test.skip(browserName !== 'chromium', 'The virtual authenticator uses Chromium CDP.');
+test('a passkey-only account completes the second step with a recovery code', async ({ page }) => {
 	const cdp = await page.context().newCDPSession(page);
 	await cdp.send('WebAuthn.enable');
 	await cdp.send('WebAuthn.addVirtualAuthenticator', {

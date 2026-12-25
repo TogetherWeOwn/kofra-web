@@ -14,6 +14,11 @@
 	<p>{page.status === 404 ? 'There is nothing at this address.' : page.error?.message}</p>
 	{#if page.error?.hint}<p class="muted">{page.error.hint}</p>{/if}
 	<CopyField value={page.error?.requestId} />
+	{#if page.error?.checkoutRecovery === 'start'}
+		<p><a href={resolve('/(app)/start')}>Return to Get started</a></p>
+	{:else if page.error?.checkoutRecovery === 'billing'}
+		<p><a href={resolve('/(app)/billing')}>Return to Billing</a></p>
+	{/if}
 	<p><a href={resolve('/(app)')}>Go to the overview</a></p>
 </main>
 

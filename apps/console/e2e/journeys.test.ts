@@ -1,12 +1,11 @@
-import { expect, test, type Page } from '@playwright/test';
-
-// Each test starts with a fresh browser context, so a fresh demo workspace.
+import { expect, test, type Page, type Route } from '@playwright/test';
+import { emptyDemoBuckets } from './empty-demo';
+import { typeEarly } from './type-early';
 
 async function main(page: Page) {
 	return page.locator('main');
 }
 
-/** Waits until the page is hydrated, for steps that need its script. */
 async function ready(page: Page) {
 	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
 }
@@ -18,23 +17,7 @@ test.describe('first bucket on Overview', () => {
 		page,
 		baseURL
 	}) => {
-		await page.context().addCookies([
-			{
-				name: 'kofra-demo',
-				value: Buffer.from(
-					JSON.stringify({
-						v: 1,
-						b: [],
-						xb: ['backups', 'family-photos', 'projects', 'media-archive', 'shared-docs'],
-						k: [],
-						xk: [],
-						o: [],
-						d: 0
-					})
-				).toString('base64url'),
-				url: baseURL!
-			}
-		]);
+		await emptyDemoBuckets(page, baseURL!);
 		await page.goto('/');
 		const form = page.getByRole('form', { name: 'Create your first bucket' });
 		const name = form.getByLabel('Bucket name');
@@ -50,12 +33,46 @@ test.describe('first bucket on Overview', () => {
 		await expect(form).toHaveCount(0);
 		await expect(page.getByRole('link', { name: 'Create bucket' })).toBeVisible();
 	});
+
+	test('opens access-key setup for the bucket just created', async ({ page }) => {
+		await page.goto('/buckets?create');
+		await page.getByLabel('Bucket name').fill('first-upload');
+		await page.getByRole('button', { name: 'Create bucket' }).click();
+		await page.getByRole('link', { name: 'access key for this bucket' }).click();
+		await expect(page).toHaveURL(/\/keys\/new\?bucket=first-upload$/);
+		const access = page.getByRole('combobox', { name: 'first-upload' });
+		await expect(page.getByRole('combobox')).toHaveCount(1);
+		await expect(access).toHaveValue('none');
+
+		await page.getByRole('button', { name: 'Create access key' }).click();
+		await expect(page.getByText('Give the key access to at least one bucket.')).toBeVisible();
+		await expect(access).toHaveValue('none');
+		await page.getByRole('link', { name: 'Choose from all buckets' }).click();
+		await expect(page.getByRole('combobox', { name: 'projects' })).toBeVisible();
+
+		await page.goto('/keys/new?bucket=unknown-bucket');
+		await expect(page.getByRole('combobox', { name: 'projects' })).toHaveValue('none');
+		await expect(page.getByRole('combobox', { name: 'unknown-bucket' })).toHaveCount(0);
+
+		await page.goto('/keys/new?bucket=first-upload');
+		await page.getByLabel('Name (optional)').fill('first-upload-key');
+		await access.selectOption('read_write');
+		await page.getByRole('button', { name: 'Create access key' }).click();
+		await expect(page.getByText('Copy the secret now')).toBeVisible();
+		await page.goto('/keys');
+		await expect(page.getByRole('row', { name: /first-upload-key/ })).toContainText(
+			'Read and write: first-upload'
+		);
+	});
+});
+
+test('keeps a bucket name typed before the page is interactive', async ({ page }) => {
+	await typeEarly(page, '/buckets?create', 'Bucket name', 'my-photos');
+	await expect(page.getByLabel('Bucket name')).toHaveValue('my-photos');
 });
 
 test('create a bucket, refuse a wrong confirmation, then delete it', async ({ page }) => {
 	await page.goto('/buckets');
-	// Typing before the page is interactive could be undone by hydration on a slow link.
-	await ready(page);
 	await page.getByRole('link', { name: 'Create bucket' }).first().click();
 	await expect(page).toHaveURL(/\/buckets\?create$/);
 	await page.getByLabel('Bucket name').fill('Bad_Name');
@@ -82,9 +99,23 @@ test('create a bucket, refuse a wrong confirmation, then delete it', async ({ pa
 	).toBeVisible();
 
 	await page.goto('/buckets/e2e-bucket/delete');
+	await ready(page);
 	await page.getByLabel('Type e2e-bucket to confirm').fill('e2e-bucket');
-	await page.getByRole('button', { name: 'Delete bucket' }).click();
+	const posts: string[] = [];
+	const clickedTwice = Promise.withResolvers<void>();
+	await page.route('**/buckets/e2e-bucket/delete', async (route) => {
+		posts.push(route.request().method());
+		await clickedTwice.promise;
+		await route.continue();
+	});
+	const confirm = page.getByRole('button', { name: 'Delete bucket' });
+	await confirm.click({ noWaitAfter: true });
+	await expect.poll(() => posts.length).toBe(1);
+	await page.mouse.down();
+	await page.mouse.up();
+	clickedTwice.resolve();
 	await expect(page).toHaveURL(/\/buckets\?deleted=e2e-bucket$/);
+	expect(posts).toEqual(['POST']);
 	await expect(page.getByText('The bucket e2e-bucket is gone.')).toBeVisible();
 	await expect(
 		(await main(page)).getByRole('link', { name: 'e2e-bucket', exact: true })
@@ -129,24 +160,25 @@ test('leaving the bucket page while an upload is starting sends no file', async 
 	page.on('request', (r) => {
 		if (r.method() === 'PUT') puts.push(r.url());
 	});
-	// Hold the upload-address request until the visitor has left the page.
-	await page.route('**/buckets/projects/upload', async (route) => {
-		await new Promise((r) => setTimeout(r, 1500));
-		await route.continue();
-	});
+	const presign = Promise.withResolvers<Route>();
+	await page.route('**/buckets/projects/upload', presign.resolve);
 	await page.locator('input[type="file"]').setInputFiles({
 		name: 'left-behind.txt',
 		mimeType: 'text/plain',
 		buffer: Buffer.from('never sent')
 	});
+	const route = await presign.promise;
 	await page
 		.getByRole('navigation', { name: 'Console sections' })
 		.getByRole('link', { name: 'Usage' })
 		.click();
 	await expect(page).toHaveURL(/\/usage$/);
-	await page.waitForTimeout(2500);
+	await route.continue();
+	const response = await route.request().response();
+	expect(await response?.json()).toMatchObject({ method: 'PUT' });
+	await page.goBack();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('projects');
 	expect(puts).toEqual([]);
-	await page.goto('/buckets/projects');
 	await expect(page.getByRole('rowheader', { name: 'left-behind.txt' })).toHaveCount(0);
 });
 
@@ -179,7 +211,6 @@ test('create an access key: the secret is shown once, then revoke it with confir
 	await page.getByRole('link', { name: 'Revoke key e2e-key' }).click();
 	await expect(page.getByText(`Revokes access key ${id}`)).toBeVisible();
 	await page.getByRole('button', { name: 'Revoke key' }).click();
-	// The browser refuses an unticked required box; without script the server refuses too.
 	await expect(page).toHaveURL(new RegExp(`/keys/${id}/revoke$`));
 	await page.getByRole('checkbox').check();
 	await page.getByRole('button', { name: 'Revoke key' }).click();

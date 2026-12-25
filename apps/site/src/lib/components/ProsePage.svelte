@@ -8,7 +8,6 @@
 		heading: string;
 		lead?: string;
 		blocks: Block[];
-		/** Show an "On this page" list of the h2 sections beside the text (wide screens) or above it. */
 		toc?: boolean;
 		children?: Snippet;
 	};

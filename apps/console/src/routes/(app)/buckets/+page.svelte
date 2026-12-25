@@ -1,8 +1,8 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { resolve } from '$app/paths';
 	import { bucketConnectHref, bucketDeleteHref, bucketHref, bucketsPageHref } from '#lib/links.js';
-	import Database from '@lucide/svelte/icons/database';
-	import Plus from '@lucide/svelte/icons/plus';
+	import { Database, Plus } from '#lib/icons.js';
 	import { Button } from '@kofra/ui';
 	import CreateBucketForm from '#lib/components/CreateBucketForm.svelte';
 	import Notice from '#lib/components/Notice.svelte';
@@ -27,7 +27,7 @@
 	</div>
 	<div class="ph-act">
 		<Button href={resolve('/(app)/buckets?create')}>
-			<Plus aria-hidden="true" />Create bucket
+			<Icon icon={Plus} />Create bucket
 		</Button>
 	</div>
 </div>
@@ -40,13 +40,22 @@
 	</Notice>
 {/if}
 
+{#if data.countsCapped}
+	<Notice tone="warning" title="Incomplete figures">
+		<p>
+			This workspace has more buckets than the console can add up. Some sizes and file counts below
+			show 0, and some buckets that are not open in the console are missing.
+		</p>
+	</Notice>
+{/if}
+
 <section class="card" aria-labelledby="list-h">
 	<div class="card-bar">
 		<h2 id="list-h" class="h3">All buckets</h2>
 		<p class="muted">
 			{count(data.buckets.length)}{data.next ? '+' : ''} bucket{data.buckets.length === 1
 				? ''
-				: 's'}{#if !data.paged && !data.next}, {bytes(total)} stored{/if}
+				: 's'}{#if !data.paged && !data.next && !data.countsCapped}, {bytes(total)} stored{/if}
 		</p>
 	</div>
 	{#if data.buckets.length}
@@ -66,7 +75,7 @@
 						<tr>
 							<th scope="row">
 								<a class="cell-link" href={bucketHref(b.name)}>
-									<Database class="icon" aria-hidden="true" />{b.name}
+									<Icon icon={Database} class="icon" />{b.name}
 								</a>
 							</th>
 							<td class="num">{bytes(b.stored_bytes)}</td>
@@ -100,7 +109,7 @@
 		<div class="empty">
 			<p>No buckets yet. Create one to start storing files.</p>
 			<Button href={resolve('/(app)/buckets?create')}>
-				<Plus aria-hidden="true" />Create bucket
+				<Icon icon={Plus} />Create bucket
 			</Button>
 		</div>
 	{/if}
@@ -129,7 +138,7 @@
 					{#each data.others as b (b.name)}
 						<tr>
 							<th scope="row">
-								<span class="cell-plain"><Database class="icon" aria-hidden="true" />{b.name}</span>
+								<span class="cell-plain"><Icon icon={Database} class="icon" />{b.name}</span>
 							</th>
 							<td class="num">{bytes(b.stored_bytes)}</td>
 							<td class="num hs">{count(b.object_count)}</td>

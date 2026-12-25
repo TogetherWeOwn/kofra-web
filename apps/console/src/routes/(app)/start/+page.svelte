@@ -1,8 +1,10 @@
 <script lang="ts">
-	import CircleAlert from '@lucide/svelte/icons/circle-alert';
+	import Icon from '#lib/components/Icon.svelte';
+	import { CircleAlert } from '#lib/icons.js';
 	import { resolve } from '$app/paths';
 	import Csrf from '#lib/components/account/Csrf.svelte';
 	import CheckoutForm from '#lib/components/CheckoutForm.svelte';
+	import CheckoutReturn from '#lib/components/CheckoutReturn.svelte';
 	import CopyField from '#lib/components/CopyField.svelte';
 	import FirstUpload from '#lib/components/FirstUpload.svelte';
 	import Notice from '#lib/components/Notice.svelte';
@@ -11,23 +13,32 @@
 	let { data, form } = $props();
 	const created = $derived(form && 'created' in form ? form.created : null);
 	const replay = $derived(form && 'replay' in form ? form.replay : null);
-	const invalid = $derived(form && 'invalid' in form ? form.invalid : null);
-	// Stages that wait on something outside the page reload themselves.
-	const refresh = $derived(
-		created
-			? null
-			: data.stage === 'setting_up' || data.stage === 'confirming'
-				? 3
-				: data.stage === 'waiting'
-					? 10
-					: null
+	const upload = $derived(
+		created ??
+			(replay && data.account && !form?.problem
+				? { ...replay, endpoint: data.account.s3_endpoint }
+				: null)
 	);
+	const invalid = $derived(form && 'invalid' in form ? form.invalid : null);
+	const refresh = $derived(created || replay ? null : data.refresh);
 </script>
 
 <svelte:head>
 	<title>Get started: Kofra console</title>
-	{#if refresh}<meta http-equiv="refresh" content={String(refresh)} />{/if}
+	{#if refresh}<meta http-equiv={refresh.equiv} content={refresh.content} />{/if}
 </svelte:head>
+
+{#snippet stalled(title: string, what: string, billing: boolean)}
+	<Notice tone="warning" {title}>
+		<p>{what}</p>
+		<p>
+			<a href={data.retry ?? resolve('/(app)/start')} data-sveltekit-reload>Check again</a>. If it
+			stays like this, {#if billing}open <a href={resolve('/(app)/billing')}>Billing</a> to see your plan,
+				or
+			{/if}<a href="https://kofra.app/support">contact Kofra support</a>.
+		</p>
+	</Notice>
+{/snippet}
 
 <div class="ph">
 	<div>
@@ -37,43 +48,59 @@
 </div>
 
 {#if form?.problem}<ProblemNotice problem={form.problem} />{/if}
+{#if data.checkoutReturn && !created && !replay}
+	<CheckoutReturn status={data.checkoutReturn} route="/(app)/start" />
+{/if}
 
-{#if created}
-	<FirstUpload {created} webdav={data.stage === 'paid' ? data.webdav : null} />
-{:else if replay}
-	<section class="card pad" aria-labelledby="replay-h">
-		<h2 id="replay-h">Your key for {replay.bucket}</h2>
-		<p>
-			A key for this bucket was already created. If you saved its secret, use it. If not, replace
-			it.
-		</p>
-		<CopyField id="replay-key-id" label="Access key ID" value={replay.id} />
-		<form method="POST" action="?/replace" aria-labelledby="replay-h">
-			<Csrf />
-			<input type="hidden" name="key_id" value={replay.id} />
-			<input type="hidden" name="bucket" value={replay.bucket} />
-			<button class="btn-plain" type="submit">Replace this key</button>
-		</form>
-	</section>
+{#if created || replay}
+	{#if upload}
+		<FirstUpload {upload} webdav={data.stage === 'paid' ? data.webdav : null} />
+	{/if}
+	{#if replay}
+		<section class="card pad" aria-labelledby="replay-h">
+			<h2 id="replay-h">Lost your secret access key?</h2>
+			<p>Replacing the key revokes this one and gives you a new secret.</p>
+			{#if !upload}
+				<CopyField id="replay-key-id" label="Access key ID" value={replay.id} />
+			{/if}
+			<form method="POST" action="?/replace" aria-labelledby="replay-h">
+				<Csrf />
+				<input type="hidden" name="key_id" value={replay.id} />
+				<input type="hidden" name="bucket" value={replay.bucket} />
+				<button class="btn-plain" type="submit">Replace this key</button>
+			</form>
+		</section>
+	{/if}
+{:else if data.stage === 'setting_up' && data.stalled}
+	{@render stalled(
+		'Setting up your workspace is taking longer than expected',
+		'Your workspace is not ready yet, so there is nothing to pay for or upload to. This page stopped reloading itself.',
+		false
+	)}
+{:else if data.stage === 'waiting' && data.stalled}
+	{@render stalled(
+		'Checkout is taking longer than expected',
+		'Your workspace’s storage and billing are not ready yet, so plans are not offered. This page stopped reloading itself.',
+		true
+	)}
 {:else if data.stage === 'setting_up'}
 	<Notice tone="info" title="Setting up your workspace" live>
 		<p>This takes a few seconds. The page continues on its own.</p>
-	</Notice>
-{:else if data.stage === 'confirming'}
-	<Notice tone="info" title="Confirming your payment" live>
-		<p>Stripe is confirming your subscription. The page continues on its own.</p>
 	</Notice>
 {:else if data.stage === 'waiting'}
 	<Notice tone="info" title="Checkout opens in a moment">
 		<p>Your workspace is getting its storage ready. The page continues on its own.</p>
 	</Notice>
 {:else if data.stage === 'billing'}
-	<Notice tone="info" title="Your plan is not active">
-		<p><a href={resolve('/(app)/billing')}>Open Billing</a> to see its status.</p>
-	</Notice>
+	{#if data.hold}
+		<Notice tone="info" title={data.hold.title}>
+			<p>{data.hold.message}</p>
+			<p><a href={resolve('/(app)/billing')}>{data.hold.action}</a></p>
+		</Notice>
+	{/if}
 {:else if data.stage === 'choose'}
 	{#if data.checkout === 'cancelled'}
-		<Notice tone="info" title="Checkout cancelled" live><p>Nothing was charged.</p></Notice>
+		<Notice tone="info" title="Checkout cancelled" live />
 	{/if}
 	<section class="card pad" aria-labelledby="plan-h">
 		<h2 id="plan-h">1. Choose your plan</h2>
@@ -92,36 +119,34 @@
 			<p><a href={resolve('/(app)/buckets')}>Open your buckets</a></p>
 		</Notice>
 	{:else}
-		{#if data.checkout === 'done'}
-			<Notice tone="success" title="Payment received" live>
-				<p>Your plan is active. Next, create a bucket and an access key for it.</p>
-			</Notice>
-		{/if}
 		<section class="card pad" aria-labelledby="bucket-h">
 			<h2 id="bucket-h">2. Create your first bucket and key</h2>
+			{#if data.resumed}<p>
+					You started with <strong>{data.bucket}</strong>. Continue to see its key and upload
+					commands.
+				</p>{/if}
 			<form method="POST" action="?/provision" aria-labelledby="bucket-h">
 				<Csrf />
 				<div class="field">
 					<label for="bucket">Bucket name</label>
 					<input
-						class="input"
+						class="input mono"
 						id="bucket"
 						name="bucket"
 						required
 						minlength="3"
 						maxlength="63"
 						autocomplete="off"
+						autocapitalize="none"
 						spellcheck="false"
-						value={form && 'bucket' in form ? form.bucket : data.bucket}
+						defaultValue={form && 'bucket' in form ? form.bucket : data.bucket}
 						aria-describedby="bucket-help{invalid === 'bucket' ? ' bucket-err' : ''}"
 						aria-invalid={invalid === 'bucket' ? 'true' : undefined}
 					/>
-					<p class="help" id="bucket-help">
-						Lowercase letters, digits and hyphens. The key can read and write this bucket only.
-					</p>
+					<p class="help" id="bucket-help">{data.bucketHelp}</p>
 					{#if invalid === 'bucket'}<p class="err" id="bucket-err">
-							<CircleAlert class="icon" aria-hidden="true" />Use 3 to 63 lowercase letters, digits
-							or hyphens, starting and ending with a letter or digit.
+							<Icon icon={CircleAlert} class="icon" />Use 3 to 63 lowercase letters, digits or
+							hyphens, starting and ending with a letter or digit.
 						</p>{/if}
 				</div>
 				<button class="btn-plain" type="submit">Create bucket and key</button>

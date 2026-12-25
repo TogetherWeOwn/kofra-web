@@ -7,7 +7,6 @@
 	const uid = $props.id();
 </script>
 
-<!-- Renders the prose content model. Every block type has a Markdown twin in blocks.ts. -->
 {#each blocks as b, i (i)}
 	{#if b.type === 'h2'}
 		<h2 id={headingId(b)}><Inline text={b.text} /></h2>

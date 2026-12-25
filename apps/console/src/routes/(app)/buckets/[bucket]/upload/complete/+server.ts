@@ -1,7 +1,6 @@
 import { answer, readJson, tenantFiles } from '#lib/server/uploads.js';
 import type { RequestHandler } from './$types';
 
-/** Finishes a multipart upload: `{ token, parts: [{ part, etag }] }`, parts in order. */
 export const POST: RequestHandler = async ({ locals, params, request }) => {
 	const files = tenantFiles(locals);
 	const body = await readJson(request);

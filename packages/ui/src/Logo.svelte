@@ -2,7 +2,6 @@
 	let { href = '/', size = 24 }: { href?: string; size?: number } = $props();
 </script>
 
-<!-- The Kofra wordmark: a plain square mark plus the name in the page typeface. -->
 <a class="logo" {href} aria-label="Kofra home">
 	<svg
 		class="mark"

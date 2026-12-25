@@ -1,5 +1,3 @@
-// Every page of the site, once. Navigation metadata, <head> tags, structured data, the sitemap,
-// the Markdown twins and llms.txt are all generated from this list.
 import { FOUNDING_BLOCKS, SWITCH_TO_KOFRA } from '#lib/content.js';
 import {
 	calculatorMarkdown,
@@ -46,22 +44,16 @@ export type LlmsSection = 'Docs' | 'Product' | 'Optional';
 
 export interface PageMetadata {
 	path: string;
-	/** Short name for breadcrumbs and llms.txt. */
 	name: string;
-	/** Full document title. */
 	title: string;
 	description: string;
-	/** Last content change (sitemap lastmod, structured data dateModified). */
 	updated: string;
 	kind: PageKind;
-	/** Path of the parent page in the breadcrumb trail (home is implied). */
 	parent?: string;
-	/** Where the page goes in llms.txt, with a one-line note. */
 	llms: { section: LlmsSection; note: string };
 }
 
 export interface PageEntry extends PageMetadata {
-	/** The page as a complete Markdown document. */
 	markdown: () => string;
 }
 
@@ -299,19 +291,15 @@ export function legalPages(config: LegalConfig | null): PageEntry[] {
 
 const BY_PATH = new Map(PAGES.map((p) => [p.path, p]));
 
-/** The entry for a URL path (trailing slash ignored), or undefined for unknown paths. */
 export function pageFor(path: string): PageEntry | undefined {
 	const p = path.length > 1 ? path.replace(/\/+$/, '') : path;
 	return BY_PATH.get(p || '/');
 }
 
-/** URL path of a page's Markdown twin: "/" -> "/index.md", "/docs" -> "/docs.md". */
 export const twinPath = (path: string) => (path === '/' ? '/index.md' : `${path}.md`);
 
-/** Absolute canonical URL of a page. */
 export const canonical = (path: string) => `${SITE.origin}${path === '/' ? '/' : path}`;
 
-/** Markdown twin with a short provenance header, as served at twinPath(). */
 export function twinDocument(entry: PageEntry): string {
 	const body = entry.markdown();
 	const note = `<!-- ${SITE.name}: ${canonical(entry.path)} (Markdown version of this page, updated ${entry.updated}) -->`;

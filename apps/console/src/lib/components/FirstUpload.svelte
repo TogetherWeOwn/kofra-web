@@ -1,6 +1,4 @@
 <script lang="ts">
-	// The self-serve path's last step: the new key, copy-ready commands that upload a first
-	// file with it, and a check that the file arrived. The secret is shown once, here.
 	import { resolve } from '$app/paths';
 	import CopyButton from './CopyButton.svelte';
 	import CopyField from './CopyField.svelte';
@@ -8,12 +6,12 @@
 	import { awsFirstUpload, rcloneFirstUpload, webdavFirstUpload } from '#lib/snippets.js';
 
 	let {
-		created,
+		upload,
 		webdav = null
 	}: {
-		created: {
+		upload: {
 			id: string;
-			secret: string;
+			secret?: string;
 			endpoint: string;
 			bucket: string;
 			replaced?: boolean;
@@ -24,7 +22,7 @@
 	const POLL_MS = 5_000;
 	const POLL_FOR_MS = 10 * 60_000;
 
-	const target = $derived({ id: created.id, endpoint: created.endpoint, bucket: created.bucket });
+	const target = $derived({ id: upload.id, endpoint: upload.endpoint, bucket: upload.bucket });
 	const steps = $derived([
 		{ id: 'rclone', title: 'Upload a test file with rclone', text: rcloneFirstUpload(target) },
 		{ id: 'aws', title: 'Or with the AWS CLI', text: awsFirstUpload(target) },
@@ -68,7 +66,6 @@
 		}
 	}
 
-	// Watch for the first file for ten minutes; the button checks again after that.
 	$effect(() => {
 		const until = Date.now() + POLL_FOR_MS;
 		const timer = setInterval(() => {
@@ -79,21 +76,43 @@
 	});
 </script>
 
-<Notice tone="warning" title="Copy the secret now" live>
-	<p>
-		This is the only time the secret is shown. If you lose it, revoke the key and create a new one.
-		The commands below ask for it, so it stays out of your shell history.
-	</p>
-	{#if created.replaced}
-		<p>The earlier key for this bucket was revoked. Use this one.</p>
-	{/if}
-</Notice>
+{#if upload.secret}
+	<Notice tone="warning" title="Copy the secret now" live>
+		<p>
+			This is the only time the secret is shown. If you lose it, revoke the key and create a new
+			one. The commands below ask for it, so it stays out of your shell history.
+		</p>
+		{#if upload.replaced}
+			<p>The earlier key for this bucket was revoked. Use this one.</p>
+		{/if}
+	</Notice>
+{/if}
 
 <section class="card pad first" aria-labelledby="first-h">
-	<h2 id="first-h">Upload your first file to {created.bucket}</h2>
-	<CopyField id="key-id" label="Access key ID" value={created.id} />
-	<CopyField id="key-secret" label="Secret access key" value={created.secret} />
-	<CopyField id="key-endpoint" label="S3 endpoint" value={created.endpoint} />
+	<h2 id="first-h">Upload your first file to {upload.bucket}</h2>
+	{#if !upload.secret}
+		<p>Use the secret you saved for this key when rclone or the AWS CLI prompts for it.</p>
+	{/if}
+	<CopyField id="key-id" label="Access key ID" value={upload.id} />
+	{#if upload.secret}<CopyField
+			id="key-secret"
+			label="Secret access key"
+			value={upload.secret}
+		/>{/if}
+	<CopyField id="key-endpoint" label="S3 endpoint" value={upload.endpoint} />
+	<p class="muted">
+		Run one command in a macOS, Linux or WSL terminal. Install
+		<a href="https://rclone.org/install/" rel="external">rclone</a>
+		or the
+		<a
+			href="https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html"
+			rel="external"
+		>
+			AWS CLI
+		</a>
+		first.{#if webdav}
+			The WebDAV command needs only curl.{/if}
+	</p>
 	{#each steps as s (s.id)}
 		<div class="snip">
 			<div class="snip-h">
@@ -107,9 +126,13 @@
 		{#if stored}
 			<Notice tone="success" title="Your first file is stored">
 				<p>
-					<a href={resolve('/(app)/buckets/[bucket]', { bucket: created.bucket })}>
-						Open {created.bucket}
-					</a>
+					{#if upload.secret}
+						<a href={resolve('/(app)/buckets/[bucket]', { bucket: upload.bucket })}>
+							Open {upload.bucket}
+						</a>
+					{:else}
+						<a href={resolve('/(app)/buckets')}>Open your buckets</a>
+					{/if}
 				</p>
 			</Notice>
 		{:else if signedOut}
@@ -121,10 +144,10 @@
 		{:else}
 			<p class="muted">This page checks for the file every few seconds.</p>
 			{#if message}<p>{message}</p>{/if}
-			<!-- Without JavaScript this reloads /start, which checks once (the secret is not shown again). -->
 			<form
 				method="GET"
 				action={resolve('/(app)/start')}
+				aria-label="Check for your first file"
 				onsubmit={(e) => {
 					e.preventDefault();
 					void check();

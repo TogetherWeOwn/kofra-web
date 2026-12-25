@@ -1,4 +1,3 @@
-/** Every marketing page. A new route must be added here, so the axe and page checks cover it. */
 export const PAGES = [
 	'/',
 	'/pricing',
@@ -26,7 +25,6 @@ export const PAGES = [
 	'/licences'
 ] as const;
 
-/** Where the waitlist form and the confirmation redirect to. Static and noindex in every build. */
 export const WAITLIST_RESULT_PAGES = [
 	'/early-access/sent',
 	'/early-access/try-again',

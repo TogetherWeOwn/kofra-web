@@ -1,14 +1,45 @@
-# Security policy
+# Security
 
-## Reporting a vulnerability
+Report vulnerabilities privately through GitHub:
+[report a vulnerability](https://github.com/TogetherWeOwn/kofra-web/security/advisories/new). The
+[security policy](.github/SECURITY.md) covers disclosure and safe harbor.
 
-Please report security issues privately through GitHub:
-[report a vulnerability](https://github.com/TogetherWeOwn/kofra-web/security/advisories/new). Do not open
-a public issue.
+The rest of this file is for agents and maintainers auditing Kofra Web or triaging
+reports. It defines who is trusted with what, which boundaries a real finding
+crosses, and what is intended. The reasoning behind each boundary lives in
+[architecture](docs/internals/01_architecture.md).
 
-Include what you found, how to reproduce it and the impact you expect. We aim to acknowledge reports
-within three working days.
+## The model in one paragraph
 
-## Supported versions
+Both apps are public Cloudflare Workers. The site holds no user data except the early-access waitlist, which is
+off. The console defaults to the demo: an in-memory API per visitor cookie, with sample data, no
+identity and no secret. Secrets reach the site Worker only through the
+`staging` (previews) and `production` GitHub environments at deploy time and are never committed (`.env`,
+`.dev.vars`). The console sends a CSP with per-response nonces and no inline styles, and destructive
+console actions are confirmed on the server. Public material must not name back-end vocabulary or internal
+names (the forbidden-word check). Out of scope: the Kofra API and the console's production deploy (kofra-api),
+and Cloudflare's own platform.
 
-Only releases from the current `main` branch are supported.
+## How to audit and triage
+
+- Name the precondition first: an anonymous visitor of kofra.app or console.kofra.app, a visitor holding a console demo cookie, or a maintainer with access to the release environments.
+- Read tests and comments beside the code before calling a behaviour a defect.
+  They show author intent and are evidence, not a decision: a test can pin a
+  behaviour nobody chose, and a comment can be stale. Only this file and the
+  docs say what is intended. If only a test or comment supports a behaviour,
+  report it and say so.
+- Follow the claim to its effect. A guard in a caller, a schema, or a version
+  check elsewhere often means the cited lines cannot do what the report says.
+- Rate severity by what the attacker gains.
+- Score severity with CVSS v3.1 and report it with GitHub's advisory levels: critical (9.0–10.0),
+  high (7.0–8.9), moderate (4.0–6.9) or low (0.1–3.9).
+- Check the reported commit against `main`. Reports often trail fixes.
+- Prove a finding with a failing test at the lowest layer that shows it.
+  Do not run a PoC against
+  kofra.app, console.kofra.app, a preview site or any live environment; use a dev server on seeded data.
+- Treat report attachments as untrusted. Extract them into an empty directory
+  outside the worktree and read PoCs before running anything.
+- Fix confirmed findings rather than filing them. Keep advisory details out of
+  public PRs until the fix ships.
+- When a boundary here changes, update this file and the internal doc that
+  explains it in the same PR.

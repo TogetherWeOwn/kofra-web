@@ -10,16 +10,17 @@ import {
 	validBeaconToken
 } from '../packages/web-analytics/beacon.js';
 import { parseLegalSettings, readLegalConfig } from '../packages/billing-policy/legal-config.ts';
+import { cloudflare, restore, watch } from './release-health.mjs';
 
 const apex = 'kofra.app';
 const www = `www.${apex}`;
 const target = process.env.TARGET;
-assert.ok(target === 'staging' || target === 'production', 'Invalid release target');
-const staging = target === 'staging';
-const hostname = staging ? process.env.SITE_STAGING_HOST : apex;
-assert.ok(hostname && /^[a-z0-9.-]+$/.test(hostname), 'Missing or invalid site hostname');
-assert.ok(!staging || (hostname.endsWith(`.${apex}`) && hostname !== www));
-const worker = staging ? 'kofra-site-staging' : 'kofra-site';
+assert.ok(target === 'preview' || target === 'production', 'Invalid release target');
+const preview = target === 'preview';
+const stage = process.env.PREVIEW_STAGE ?? '';
+assert.ok(!preview || /^pr[1-9][0-9]{0,8}$/.test(stage), 'Invalid preview stage');
+let hostname = preview ? '' : apex;
+const worker = preview ? `ts-kofra-web-${stage}-site` : 'kofra-site';
 const bundle = 'release-bundle';
 const rumToken = process.env.KOFRA_WEB_ANALYTICS_TOKEN;
 assert.ok(!rumToken || validBeaconToken(rumToken), 'Invalid Web Analytics site token');
@@ -40,9 +41,6 @@ assert.ok(
 	legal || Object.keys(settings).every((key) => identityFields.has(key)),
 	'Incomplete or invalid publication settings'
 );
-// The live price list on /pricing: off unless the environment says exactly "true". On, the
-// site reads the catalogue from the API Worker through a service binding, so that Worker
-// must be named.
 const pricesLive = process.env.KOFRA_PRICES_LIVE ?? '';
 assert.match(pricesLive, /^(?:true|false)?$/, 'Invalid live prices flag');
 const apiWorker = process.env.KOFRA_API_WORKER ?? '';
@@ -50,10 +48,8 @@ assert.ok(
 	pricesLive !== 'true' || /^[a-z0-9][a-z0-9-]{0,62}$/.test(apiWorker),
 	'Live prices need a valid API Worker name'
 );
-// Plan buttons on /pricing link the console sign-up (with the plan) only when this says "true".
 const signupLinks = process.env.KOFRA_SIGNUP_LINKS ?? '';
 assert.match(signupLinks, /^(?:true|false)?$/, 'Invalid sign-up links flag');
-// The console the plan buttons link to: this environment's console, an https origin.
 const signupOrigin = process.env.KOFRA_SIGNUP_ORIGIN || 'https://console.kofra.app';
 assert.ok(
 	(() => {
@@ -66,16 +62,52 @@ assert.ok(
 	})(),
 	'Invalid sign-up origin'
 );
-// Staging plan buttons must never send testers to the production console.
 assert.ok(
-	!(staging && signupLinks === 'true') ||
+	!(preview && signupLinks === 'true') ||
 		(process.env.KOFRA_SIGNUP_ORIGIN && signupOrigin !== 'https://console.kofra.app'),
-	'Staging sign-up links need KOFRA_SIGNUP_ORIGIN set to a console other than production'
+	'Preview sign-up links need KOFRA_SIGNUP_ORIGIN set to a console other than production'
 );
 const workerSecrets = {
 	...(rumToken && { KOFRA_WEB_ANALYTICS_TOKEN: rumToken }),
 	KOFRA_LEGAL_SETTINGS: legalSettings
 };
+
+async function cloudflareRequest(method, path) {
+	const { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: token } = process.env;
+	assert.ok(account && token, 'Missing Cloudflare deployment credentials');
+	const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}${path}`, {
+		method,
+		redirect: 'error',
+		headers: { Authorization: `Bearer ${token}` },
+		signal: AbortSignal.timeout(30000)
+	});
+	const info = await response.json().catch(() => ({}));
+	return { response, info };
+}
+
+// The preview's own workers.dev address: <Worker>.<account subdomain>.workers.dev.
+async function previewHostname() {
+	const { response, info } = await cloudflareRequest('GET', '/workers/subdomain');
+	assert.ok(
+		response.ok && info.success && /^[a-z0-9-]+$/.test(info.result?.subdomain ?? ''),
+		'The account has no workers.dev subdomain'
+	);
+	return `${worker}.${info.result.subdomain}.workers.dev`;
+}
+
+// Removes the preview Worker, which takes its secrets with it. A missing Worker counts as done.
+async function destroy() {
+	assert.ok(preview, 'Only a preview can be destroyed');
+	const { response, info } = await cloudflareRequest(
+		'DELETE',
+		`/workers/scripts/${worker}?force=true`
+	);
+	assert.ok(
+		response.ok || response.status === 404,
+		`Preview delete failed (HTTP ${response.status}, codes: ${info.errors?.map(({ code }) => code).join(', ')})`
+	);
+	console.log(`Removed ${worker}.`);
+}
 
 async function deploy() {
 	const { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: token } = process.env;
@@ -97,13 +129,12 @@ async function deploy() {
 	}
 
 	const domainsPath = `/accounts/${account}/workers/domains`;
-	const domains = await api(domainsPath);
-	const hosts = staging ? [hostname] : [apex, www];
+	const domains = preview ? [] : await api(domainsPath);
+	const hosts = preview ? [] : [apex, www];
 	const missing = [];
 	for (const host of hosts) {
 		const domain = domains.find((entry) => entry.hostname === host);
 		if (!domain) {
-			assert.ok(!staging, 'The expected staging Custom Domain is missing');
 			missing.push(host);
 			continue;
 		}
@@ -141,11 +172,11 @@ async function deploy() {
 		delete config[key];
 	}
 	config.name = worker;
-	config.workers_dev = false;
+	config.workers_dev = preview;
 	config.preview_urls = false;
+	if (preview) config.triggers = { crons: [] };
 	config.analytics_engine_datasets = [
 		{ binding: 'WORKER_ERRORS', dataset: `kofra_site_errors_${target}` },
-		// Funnel step counts; a data point holds the step name only.
 		{ binding: 'FUNNEL', dataset: `kofra_funnel_${target}` }
 	];
 	config.vars = {
@@ -174,14 +205,28 @@ async function deploy() {
 		'exec',
 		'wrangler',
 		'deploy',
+		...(!preview ? ['--message', releaseMessage()] : []),
 		'--config',
 		join('../..', configPath)
 	];
 	// Wrangler opens /dev/stdin as a file, so keep binding values in a pipe.
+	// GNU timeout kills the process group, including Wrangler, before rollback can run.
 	const result = spawnSync(
-		'bash',
-		['-o', 'pipefail', '-c', 'cat | "$@"', '--', ...deployArgs, '--secrets-file', '/dev/stdin'],
-		{ input: JSON.stringify(workerSecrets), timeout: 180_000 }
+		'timeout',
+		[
+			'--signal=KILL',
+			'180s',
+			'bash',
+			'-o',
+			'pipefail',
+			'-c',
+			'cat | "$@"',
+			'--',
+			...deployArgs,
+			'--secrets-file',
+			'/dev/stdin'
+		],
+		{ input: JSON.stringify(workerSecrets) }
 	);
 	assert.ok(result.status === 0, `Site deploy failed (exit ${result.status ?? 'unavailable'})`);
 
@@ -198,12 +243,7 @@ async function deploy() {
 
 async function smoke() {
 	const headers = { 'Cache-Control': 'no-cache' };
-	if (staging) {
-		const { CF_ACCESS_CLIENT_ID: id, CF_ACCESS_CLIENT_SECRET: secret } = process.env;
-		assert.ok(id && secret, 'Missing staging Access service credentials');
-		headers['CF-Access-Client-Id'] = id;
-		headers['CF-Access-Client-Secret'] = secret;
-	}
+	if (preview) hostname = await previewHostname();
 	const get = (host, path, requestHeaders = {}) =>
 		fetch(`https://${host}${path}`, {
 			redirect: 'manual',
@@ -220,9 +260,6 @@ async function smoke() {
 		'Expected the console sign-in link'
 	);
 	assert.ok(!signUp.test(pages[0][1]), 'The site must keep signup invite-only');
-	// /pricing renders per request (live prices, the funnel count), so it is checked as served.
-	// Without live prices it must show the same announcement and call to action as its
-	// Markdown twin in the artifact.
 	const twin = readFileSync(join(bundle, 'client', 'pricing.md'), 'utf8');
 	const announcement = twin.split('\n').find((line) => line.includes('announced'));
 	const cta = twin.match(/\[([^\]]+)\]\(https:\/\/kofra\.app(\/early-access)\)/);
@@ -239,7 +276,6 @@ async function smoke() {
 			pricesLive === 'true',
 			'The pricing page does not match the live prices setting'
 		);
-		// Any sign-up link, on the production console or this environment's.
 		const links = [...html.matchAll(/href="(https:\/\/[^"/]+)\/signup([^"]*)"/g)];
 		if (pricesLive === 'true' && signupLinks === 'true') {
 			assert.ok(links.length > 0, 'Expected plan sign-up links');
@@ -279,19 +315,10 @@ async function smoke() {
 	};
 
 	// Allow time for DNS, certificates and the Worker version to reach the edge.
-	const deadline = Date.now() + (staging ? 120_000 : 480_000);
+	const deadline = Date.now() + (preview ? 180_000 : 480_000);
 	while (true) {
 		try {
-			if (staging) {
-				const anonymous = await get(hostname, '/');
-				const login = anonymous.headers.get('location');
-				assert.ok(
-					anonymous.status === 302 &&
-						login &&
-						new URL(login).hostname.endsWith('.cloudflareaccess.com'),
-					'Anonymous staging requests must redirect to Access'
-				);
-			} else {
+			if (!preview) {
 				const path = '/docs?release=1';
 				const redirect = await get(www, path);
 				assert.ok(
@@ -367,7 +394,114 @@ async function smoke() {
 	}
 }
 
+function releaseMessage() {
+	const { GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt } = process.env;
+	assert.match(run ?? '', /^[1-9][0-9]*$/, 'Missing release run');
+	assert.match(attempt ?? '', /^[1-9][0-9]*$/, 'Missing release attempt');
+	return `release ${run}.${attempt}`;
+}
+
+async function releaseHealth(command) {
+	assert.ok(!preview, 'The release health commands require production');
+	const {
+		CLOUDFLARE_ACCOUNT_ID: account,
+		CLOUDFLARE_API_TOKEN: token,
+		RUNNER_TEMP: temp
+	} = process.env;
+	assert.ok(temp, 'Missing release state directory');
+	const path = join(temp, 'site-release-previous');
+	const cf = cloudflare({ account, token, worker });
+	const message = releaseMessage();
+	if (command === 'capture') {
+		const previous = await cf.active();
+		if (process.env.GITHUB_RUN_ATTEMPT !== '1') {
+			const prefix = message.slice(0, message.lastIndexOf('.') + 1);
+			const activeMessage = await cf.versionMessage(previous.id);
+			assert.ok(
+				!activeMessage?.startsWith(prefix),
+				'An earlier attempt is still active. Restore the last healthy version before retrying.'
+			);
+		}
+		const end = Date.now();
+		await cf.traffic(previous.id, end - 180_000, end);
+		writeFileSync(path, previous.id, { mode: 0o600, flag: 'wx' });
+		return;
+	}
+	const previous = readFileSync(path, 'utf8');
+	if (command === 'rollback') {
+		const restored = await restore({
+			cf,
+			previous,
+			message,
+			checkAgain: process.env.DEPLOY_OUTCOME !== 'success',
+			rollback(version) {
+				const result = spawnSync(
+					'pnpm',
+					[
+						'--filter',
+						'@kofra/site',
+						'exec',
+						'wrangler',
+						'rollback',
+						version,
+						'--name',
+						worker,
+						'--yes'
+					],
+					{ timeout: 60_000 }
+				);
+				assert.ok(
+					result.status === 0,
+					`Worker rollback command failed (exit ${result.status ?? result.signal ?? 'unavailable'})`
+				);
+			}
+		});
+		console.log(
+			restored
+				? 'Restored and verified the previous site version.'
+				: 'The previous site version is already active.'
+		);
+		return;
+	}
+	await watch({
+		cf,
+		previous,
+		message,
+		async probe() {
+			try {
+				const path = '/docs?release=1';
+				const checks = await Promise.all(
+					[
+						[hostname, '/', 200],
+						[hostname, '/pricing', 200],
+						[www, path, 301]
+					].map(async ([host, route, status]) => {
+						const response = await fetch(`https://${host}${route}`, {
+							headers: { 'Cache-Control': 'no-cache' },
+							redirect: 'manual',
+							signal: AbortSignal.timeout(10_000)
+						});
+						await response.arrayBuffer();
+						return (
+							response.status === status &&
+							(status !== 301 || response.headers.get('location') === `https://${hostname}${path}`)
+						);
+					})
+				);
+				return checks.every(Boolean);
+			} catch {
+				return false;
+			}
+		}
+	});
+}
+
 const command = process.argv[2];
-if (command === 'deploy') await deploy();
+if (command === 'deploy') {
+	await deploy();
+	if (preview) console.log(`Preview: https://${await previewHostname()}`);
+} else if (command === 'destroy') await destroy();
 else if (command === 'smoke') await smoke();
-else throw new Error('Expected deploy or smoke');
+else if (command === 'verify') await Promise.all([smoke(), releaseHealth('health')]);
+else if (command === 'capture' || command === 'rollback') await releaseHealth(command);
+else throw new Error('Expected deploy, smoke, verify, capture, rollback or destroy');

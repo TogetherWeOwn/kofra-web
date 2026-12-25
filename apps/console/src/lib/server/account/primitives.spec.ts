@@ -1,4 +1,5 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { hasFreshStep } from './actions.js';
 import { mintAssertion } from './assertion.js';
 import { checkCsrf } from './csrf.js';
 import { loopback, nextPath } from './session.js';
@@ -28,6 +29,30 @@ it('compares CSRF values as bytes and refuses a file or a missing value', () => 
 it('refuses when the expected token is empty or short', () => {
 	expect(checkCsrf('', '')).toBe(false);
 	expect(checkCsrf('short', 'short')).toBe(false);
+});
+
+it('compares CSRF values in constant time, over every byte', () => {
+	expect(checkCsrf.toString()).toMatch(/\|=\s*a\[i\]\s*\^\s*b\[i\]/);
+});
+
+const NOW = Date.UTC(2026, 0, 2, 9);
+it.each([
+	['one factor, a minute ago, no second factor', 60_000, false, 0, 1, true],
+	['one factor, a minute ago, with an authenticator app', 60_000, true, 0, 1, false],
+	['one factor, a minute ago, with a passkey', 60_000, false, 1, 1, false],
+	['two factors, ten minutes ago', 600_000, true, 0, 2, true],
+	['two factors, just over ten minutes ago', 600_001, true, 0, 2, false]
+])('wants a fresh sign-in step for sensitive actions: %s', (_, age, totp, passkeys, level, ok) => {
+	vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+	try {
+		const me = {
+			user: { totp, passkeys },
+			session: { level, step_at: new Date(NOW - age).toISOString() }
+		};
+		expect(hasFreshStep({ me } as unknown as App.Locals)).toBe(ok);
+	} finally {
+		vi.useRealTimers();
+	}
 });
 
 it('preserves a local redirect path, query and fragment', () => {

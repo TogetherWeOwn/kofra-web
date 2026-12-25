@@ -16,11 +16,6 @@ export function requireIdentity(path: string): never {
 	redirect(303, `/confirm-identity?next=${encodeURIComponent(nextPath(path))}`);
 }
 
-/**
- * Sensitive actions (a key that can write, an API token, deleting the workspace) need a
- * sign-in step in the last 10 minutes, and one that used the second factor when the user
- * has one. Demo mode has no sessions and passes.
- */
 export function hasFreshStep(locals: App.Locals) {
 	const me = locals.me;
 	if (!me) return true;

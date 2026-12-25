@@ -38,7 +38,10 @@ describe('legal responses without publication settings', () => {
 			const markdown = await response.text();
 			expect(markdown).toContain('# Kofra website privacy notice');
 			expect(markdown).toContain('Cloudflare Web Analytics');
-			expect(markdown).toContain('unsampled measurements for 7 days');
+			expect(markdown).toContain('full measurements for 7 days');
+			expect(markdown).toContain('typically about 10%');
+			expect(markdown).toContain('name of the bucket you are viewing');
+			expect(markdown).toContain('You can object at any time');
 			expect(markdown).not.toContain('Your files');
 		}
 	});

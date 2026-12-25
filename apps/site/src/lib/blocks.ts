@@ -1,8 +1,3 @@
-// A small content model for prose pages (docs, security, legal). The same blocks render to HTML
-// (Blocks.svelte) and to Markdown (toMarkdown), so the two can never drift apart.
-//
-// Inline text supports three marks only: `code`, [text](href) and **bold**.
-
 export type Tone = 'info' | 'warning' | 'draft';
 
 export type Block =
@@ -24,7 +19,6 @@ export type Inline =
 
 const INLINE = /`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|\*\*([^*]+)\*\*/g;
 
-/** Splits inline text into text, code, strong and link tokens. */
 export function parseInline(src: string): Inline[] {
 	const out: Inline[] = [];
 	let last = 0;
@@ -40,13 +34,11 @@ export function parseInline(src: string): Inline[] {
 	return out;
 }
 
-/** Plain text of inline markup, for headings in navigation and structured data. */
 export const plain = (src: string) =>
 	parseInline(src)
 		.map((tok) => tok.v)
 		.join('');
 
-/** Slug for a heading id: lower case, words joined by hyphens. */
 export const slug = (text: string) =>
 	plain(text)
 		.toLowerCase()
@@ -55,7 +47,6 @@ export const slug = (text: string) =>
 
 export const headingId = (b: { text: string; id?: string }) => b.id ?? slug(b.text);
 
-/** Turns a site-relative link into an absolute one, so Markdown read on its own still resolves. */
 export function absolutise(src: string, origin: string): string {
 	return src.replace(/\]\((\/[^)\s]*)\)/g, (_, path: string) => `](${origin}${path})`);
 }
@@ -68,7 +59,6 @@ export function absolutise(src: string, origin: string): string {
 export const cell = (s: string) =>
 	s.replace(/(\\*)\|/g, (_, bs: string) => `${bs}${bs}\\|`).replace(/\n/g, ' ');
 
-/** Markdown for a list of blocks. Inline markup is already Markdown, so it passes through. */
 export function toMarkdown(blocks: Block[], origin: string): string {
 	const inline = (s: string) => absolutise(s, origin);
 	return blocks

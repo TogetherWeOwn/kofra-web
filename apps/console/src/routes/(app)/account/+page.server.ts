@@ -72,8 +72,6 @@ export const actions = {
 			setSession(event.cookies, answer.session);
 			redirect(303, '/account?password=changed');
 		},
-		// A refusal goes to the current-password field only when it was shown; otherwise
-		// it shows as a notice for the whole form.
 		(form) =>
 			form.has('current') ? { ...passwordFields, invalid_credentials: 'current' } : passwordFields
 	),

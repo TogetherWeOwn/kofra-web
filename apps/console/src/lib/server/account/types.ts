@@ -9,20 +9,20 @@ export interface SignInAnswer {
 }
 
 export interface User {
-	id: string; // usr_...
+	id: string;
 	name: string;
 	email: string;
 	email_verified: boolean;
-	totp: boolean; // authenticator app set up
-	passkeys: number; // registered passkeys
+	totp: boolean;
+	passkeys: number;
 	recovery_codes_left: number;
 	created_at: string;
 }
 export interface SessionInfo {
-	id: string; // ses_...
+	id: string;
 	stage: 'full' | 'second_step';
-	level: 1 | 2; // 2 = two factors (or a verified passkey)
-	step_at: string; // last sign-in step; fresh for 10 minutes
+	level: 1 | 2;
+	step_at: string;
 	expires_at: string;
 }
 export interface WorkspaceSummary {
@@ -35,7 +35,7 @@ export interface Resolved {
 	user: User;
 	session: SessionInfo;
 	workspaces: WorkspaceSummary[];
-	csrf: string; // put in every form as `_csrf`; compare in constant time
+	csrf: string;
 	needs: null | 'second_step' | 'verify_email' | 'workspace';
 }
 export interface SessionRow {
@@ -63,7 +63,6 @@ export interface SignupInput {
 	email: string;
 	name: string;
 	password: string;
-	/** Cloudflare Turnstile response; open sign-up (no invite) needs it. */
 	turnstile?: string;
 }
 
