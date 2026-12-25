@@ -95,7 +95,14 @@
 	{#if data.hold}
 		<Notice tone="info" title={data.hold.title}>
 			<p>{data.hold.message}</p>
-			<p><a href={resolve('/(app)/billing')}>{data.hold.action}</a></p>
+			{#if data.hold.portal}
+				<form method="POST" action="{resolve('/(app)/billing')}?/portal">
+					<Csrf />
+					<button class="btn-plain" type="submit">{data.hold.action}</button>
+				</form>
+			{:else}
+				<p><a href={resolve('/(app)/billing')}>{data.hold.action}</a></p>
+			{/if}
 		</Notice>
 	{/if}
 {:else if data.stage === 'choose'}
