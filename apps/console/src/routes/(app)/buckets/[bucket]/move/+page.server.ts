@@ -2,6 +2,7 @@ import { resolve } from '$app/paths';
 import { error } from '@sveltejs/kit';
 import { fileFolderHref, fileHref } from '#lib/links.js';
 import { loadFailed } from '#lib/server/api.js';
+import { FileError } from '#lib/server/files.js';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, params, url }) => {
@@ -24,6 +25,19 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			]
 		};
 	} catch (err) {
+		// Going back to a move that already made its copy ends here. Either file can be the only copy.
+		if (err instanceof FileError && err.status === 409)
+			error(409, {
+				message: err.message,
+				hint: err.hint,
+				links: [
+					{ label: 'Open the file at the new place', href: fileHref(move.toBucket, move.toKey) },
+					{
+						label: 'Open the file at the old place, to move it under another name',
+						href: fileHref(params.bucket, move.key, cursor)
+					}
+				]
+			});
 		loadFailed(err);
 	}
 };

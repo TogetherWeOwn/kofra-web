@@ -2,13 +2,17 @@ import { render } from 'svelte/server';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CopyRun } from '#lib/copy-run.svelte.js';
 import { fileHref } from '#lib/links.js';
+import { FileError } from '#lib/server/files.js';
 import { LiveFiles } from '#lib/server/live-files.js';
+import ErrorPage from '../../../../+error.svelte';
 import { POST } from '../copy/+server.js';
 import type { PageProps } from './$types';
+import { load } from './+page.server.js';
 import Page from './+page.svelte';
 
 vi.mock('$app/paths', () => ({ resolve: (path: string) => path }));
-vi.mock('$app/state', () => ({ page: { data: {} } }));
+const page = vi.hoisted(() => ({ data: {}, status: 200, error: null as App.Error | null }));
+vi.mock('$app/state', () => ({ page }));
 const run = vi.hoisted(() => ({ done: null as object | null, real: null as object | null }));
 vi.mock('#lib/copy-run.svelte.js', () => ({
 	// Rendering ends with the page being left, which must not stop the run under test.
@@ -197,4 +201,24 @@ it('claims nothing about either file when storage no longer knows the copy, and 
 	expect(body).not.toMatch(/new file is gone/i);
 	expect(body).toContain(`href="${fileHref('two', 'b.txt')}"`);
 	expect(body).toContain(`href="${fileHref('one', 'in/a.txt')}"`);
+});
+
+it('after Back to a move whose copy is there, links both files and says to delete neither', async () => {
+	const confirmMove = async () => {
+		throw new FileError(409, '"b.txt" already exists.', 'Choose another name.');
+	};
+	const url = new URL(
+		'https://console.example/buckets/one/move?key=a.txt&to_bucket=two&to_key=b.txt'
+	);
+	const event = { locals: { files: { confirmMove } }, params: { bucket: 'one' }, url };
+	const refused = await Promise.resolve(load(event as unknown as Parameters<typeof load>[0])).catch(
+		(err: unknown) => err as { status: number; body: App.Error }
+	);
+	expect(refused).toMatchObject({ status: 409 });
+	Object.assign(page, { status: 409, error: (refused as { body: App.Error }).body });
+	const { body } = render(ErrorPage);
+	expect(body).toContain('already exists.');
+	expect(body).toContain('Choose another name.');
+	for (const href of [fileHref('two', 'b.txt'), fileHref('one', 'a.txt')])
+		expect(body).toContain(`href="${href}"`);
 });

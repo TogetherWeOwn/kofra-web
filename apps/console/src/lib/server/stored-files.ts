@@ -93,7 +93,7 @@ export function storageFailure(err: unknown): never {
 			throw new FileError(
 				409,
 				'A file with this name already exists.',
-				'Rename the file, or delete the old one first.'
+				'Choose another name. The stored file may be the only copy.'
 			);
 		if (err.code === 'NoSuchBucket') throw new FileError(404, 'There is no such bucket.');
 		if (err.code === 'NoSuchUpload')
@@ -208,7 +208,7 @@ export abstract class StoredFiles implements FileStore {
 			throw new FileError(
 				409,
 				`"${key}" already exists.`,
-				'Rename the file, or delete the old one first.'
+				'Choose another name. The stored file may be the only copy.'
 			);
 		const key_ = await this.key;
 		const base = `${origin}/buckets/${bucket}/upload`;

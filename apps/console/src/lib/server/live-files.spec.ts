@@ -796,6 +796,25 @@ it.each([
 	expect(err.status).toBe(status);
 });
 
+it('never advises to delete the file at a taken name: it can be the only copy', async () => {
+	const world = new World();
+	const files = world.as('owner');
+	world.put('one/a.txt', 'someone else');
+	world.put('two/taken.txt', 'the only copy');
+	const to = { key: 'a.txt', toBucket: 'two', toKey: 'taken.txt' };
+	const asked = await request(files, ['one', 'a.txt'], ['two', 'taken.txt'], false);
+	for (const step of [
+		() => files.confirmMove('one', to),
+		() => files.startCopy('one', asked, ORIGIN),
+		() => files.startUpload('two', 'taken.txt', 1, '', ORIGIN)
+	]) {
+		const err = await refusal(step());
+		expect(err.status).toBe(409);
+		expect(err.hint).toContain('Choose another name');
+		expect(err.hint).not.toMatch(/or delete|delete (that|the|it)[^.]* first/i);
+	}
+});
+
 it('names what a copy would lose, and refuses one that would change the content', async () => {
 	const world = new World();
 	const files = world.as('owner');

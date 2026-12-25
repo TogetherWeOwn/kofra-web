@@ -204,7 +204,7 @@ export class LiveFiles extends StoredFiles {
 			throw new FileError(
 				409,
 				`"${move.toKey}" already exists.`,
-				'Choose another name, or delete that file first.'
+				'Choose another name for this move. Do not delete that file to free the name: it may be the only copy of a file moved there before.'
 			);
 		const token = await seal(await this.key, 'move', this.nowS() + CONFIRM_TTL_S, {
 			h: moveSummary(bucket, move, file)
