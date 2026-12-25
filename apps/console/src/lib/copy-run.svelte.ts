@@ -6,7 +6,7 @@ export class CopyRun {
 	sent = $state(0);
 	busy = $state(false);
 	failure = $state<string | null>(null);
-	done = $state<{ bucket: string; key: string; moved: boolean } | null>(null);
+	done = $state<{ bucket: string; key: string; move: unknown } | null>(null);
 	/** The page was left, which stopped the transfer. */
 	left = false;
 	#transfer: Transfer | null = null;
@@ -27,7 +27,7 @@ export class CopyRun {
 		try {
 			const answer = await this.#transfer.run((n) => (this.sent = n));
 			this.#transfer = null;
-			this.done = { bucket: request.toBucket, key: request.toKey, moved: answer.moved === true };
+			this.done = { bucket: request.toBucket, key: request.toKey, move: answer.move };
 		} catch (err) {
 			if (this.left) return;
 			this.failure = err instanceof Error ? err.message : 'It did not work.';

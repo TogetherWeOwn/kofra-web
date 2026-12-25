@@ -96,8 +96,9 @@
 			</p>
 		{/if}
 		<p class="muted">
-			A file that changed before you confirm is kept, and the result says so. Do not write to these
-			files during the delete: a change made at that moment can be lost.
+			A file whose content changed after this page was shown is kept, and the result says so. One
+			that was only stored again with the same content can still be deleted, and its new headers
+			with it.
 		</p>
 		<div class="actions">
 			<button class="btn-danger" type="submit">Delete {files}</button>

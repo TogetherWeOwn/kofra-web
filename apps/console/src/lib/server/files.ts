@@ -56,8 +56,10 @@ export interface DeleteConfirmation {
 
 export interface DeleteResult {
 	deleted: string[];
+	/** Kept because it changed, or already gone. */
 	skipped: string[];
-	failed: string[];
+	/** Storage did not say whether it deleted these. */
+	unconfirmed: string[];
 }
 
 export class FileError extends Error {
@@ -103,7 +105,12 @@ export interface MoveConfirmation {
 	token: string;
 }
 
+/** What became of the original of a move. */
+export type MoveResult = 'moved' | 'kept' | 'unconfirmed';
+
 export interface FileStore {
+	/** The most files one delete takes. */
+	readonly maxDelete: number;
 	access(bucket: string): Promise<ConsoleAccess | null>;
 	list(bucket: string, prefix: string, cursor?: string): Promise<FileListing>;
 	startUpload(
@@ -114,12 +121,7 @@ export interface FileStore {
 		origin: string
 	): Promise<PutTarget | MultipartTarget>;
 	confirmDelete?(bucket: string, keys: string[], at?: ListPage): Promise<DeleteConfirmation>;
-	deleteFiles?(
-		bucket: string,
-		items: DeleteItem[],
-		token: string,
-		at?: ListPage
-	): Promise<DeleteResult>;
+	deleteFiles?(bucket: string, items: DeleteItem[], token: string): Promise<DeleteResult>;
 	details?(bucket: string, key: string): Promise<FileDetails>;
 	/** The file itself, as a response to pass on. */
 	download?(bucket: string, key: string, asked: Headers): Promise<Response>;
@@ -163,6 +165,7 @@ const isoSeconds = (s: number) => new Date(s * 1000).toISOString().replace('.000
 
 export function demoFiles(demo: DemoApi): FileStore {
 	return {
+		maxDelete: MAX_DELETE,
 		async access(bucket) {
 			return demo.listFiles(bucket, '') ? 'read_write' : null;
 		},

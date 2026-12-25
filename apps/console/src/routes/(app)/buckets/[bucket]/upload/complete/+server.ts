@@ -18,7 +18,7 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 				}))
 			: [];
 		await files.complete(g, parts);
-		const moved = files instanceof LiveFiles && (await files.finishMove(g));
-		return { key: g.k, size: g.s, moved };
+		const move = files instanceof LiveFiles ? await files.finishMove(g) : null;
+		return { key: g.k, size: g.s, move };
 	});
 };

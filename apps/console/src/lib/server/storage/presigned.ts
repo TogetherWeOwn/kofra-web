@@ -35,6 +35,10 @@ function apiFailure(err: unknown): never {
 	throw err;
 }
 
+/** What became of a file in a delete; `unknown` when storage did not say. */
+export type Deletion = 'deleted' | 'changed' | 'gone' | 'unknown';
+const STRONG_ETAG = /^"[^"\s]+"$/;
+
 export type PresignedStore = ReturnType<typeof createPresignedStore>;
 
 /**
@@ -113,8 +117,8 @@ export function createPresignedStore(api: Kofra, outbound: Upstream | null) {
 					key: f.key,
 					size: f.size_bytes,
 					modified: f.last_modified_at,
-					// The list has no ETag: when a file was stored and its size stand in for its version.
-					etag: `${f.last_modified_at} ${f.size_bytes}`
+					// The API's list has none.
+					etag: ''
 				})),
 				next: page.next_cursor
 			};
@@ -199,31 +203,70 @@ export function createPresignedStore(api: Kofra, outbound: Upstream | null) {
 			await write({ op: 'multipart_abort', bucket, key, upload_id: uploadId }, {}, CALL_TIMEOUT_MS);
 		},
 
-		/** Deletes the files whatever their version is, and returns the keys that were refused. */
-		async deleteObjects(bucket: string, keys: string[]): Promise<Set<string>> {
+		/**
+		 * Deletes each file only while storage still has it at the ETag given, exactly as `get`
+		 * returned it. Storage makes that check itself, or refuses the whole request.
+		 */
+		async deleteObjects(
+			bucket: string,
+			items: { key: string; etag: string }[]
+		): Promise<Map<string, Deletion>> {
+			if (items.some((i) => !STRONG_ETAG.test(i.etag)))
+				throw new FileError(
+					502,
+					'Storage did not name the version of a file. Nothing was deleted.'
+				);
 			const body = new TextEncoder().encode(
-				'<Delete><Quiet>true</Quiet>' +
-					keys.map((k) => `<Object><Key>${escapeXml(k)}</Key></Object>`).join('') +
+				'<Delete><Quiet>false</Quiet>' +
+					items
+						.map(
+							(i) =>
+								`<Object><Key>${escapeXml(i.key)}</Key><ETag>${escapeXml(i.etag)}</ETag></Object>`
+						)
+						.join('') +
 					'</Delete>'
 			);
 			// Storage requires this checksum on the request; the Workers runtime offers MD5 for it.
 			const md5 = new Uint8Array(await crypto.subtle.digest('MD5', body));
-			const res = await write(
-				{ op: 'delete_objects', bucket },
-				{
-					headers: {
-						'content-type': 'application/xml',
-						'content-md5': btoa(String.fromCharCode(...md5))
+			const result = new Map<string, Deletion>(items.map((i) => [i.key, 'unknown']));
+			let xml: string;
+			try {
+				const res = await write(
+					{ op: 'delete_objects', bucket },
+					{
+						headers: {
+							'content-type': 'application/xml',
+							'content-md5': btoa(String.fromCharCode(...md5))
+						},
+						body
 					},
-					body
-				},
-				LONG_CALL_TIMEOUT_MS
-			);
-			const xml = await res.text();
-			// The answer can start as a 200 and still end in an error.
-			if (!/<DeleteResult[\s/>]/.test(xml))
-				throw new StorageError(500, text(xml, 'Code') ?? 'InternalError');
-			return new Set(blocks(xml, 'Error').map((e) => text(e, 'Key') ?? ''));
+					LONG_CALL_TIMEOUT_MS
+				);
+				xml = await res.text();
+			} catch (err) {
+				if (err instanceof StorageError && err.status === 501)
+					throw new FileError(
+						501,
+						'Storage cannot check here that a file is unchanged, so nothing was deleted.',
+						'Delete it with an S3 tool.'
+					);
+				if (err instanceof FileError || (err instanceof StorageError && err.status < 500))
+					throw err;
+				// Storage may have deleted the files before its answer was lost.
+				return result;
+			}
+			const report = (entry: string, deletion: Deletion) => {
+				const key = text(entry, 'Key');
+				if (key !== undefined && result.has(key)) result.set(key, deletion);
+			};
+			for (const entry of blocks(xml, 'Deleted')) report(entry, 'deleted');
+			// Any other code leaves open whether the file was deleted.
+			for (const entry of blocks(xml, 'Error')) {
+				const code = text(entry, 'Code');
+				if (code === 'PreconditionFailed') report(entry, 'changed');
+				if (code === 'NoSuchKey') report(entry, 'gone');
+			}
+			return result;
 		}
 	} satisfies ObjectStore & Record<string, unknown>;
 }

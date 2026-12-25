@@ -10,10 +10,11 @@ import {
 	type DeleteResult,
 	type FileDetails,
 	type ListPage,
-	type MoveConfirmation
+	type MoveConfirmation,
+	type MoveResult
 } from './files.js';
 import { failure } from './storage/client.js';
-import { createPresignedStore, type PresignedStore } from './storage/presigned.js';
+import { createPresignedStore, type Deletion, type PresignedStore } from './storage/presigned.js';
 import {
 	BUCKET_NAME,
 	CONFIRM_TTL_S,
@@ -48,6 +49,8 @@ const moveSummary = (bucket: string, { toBucket, toKey }: Destination, file: Fil
 export class LiveFiles extends StoredFiles {
 	readonly #store: PresignedStore;
 	readonly #access: ConsoleAccess;
+	/** The confirmation reads each file: two calls, one to the API and one to storage. */
+	override readonly maxDelete = 10;
 
 	constructor(
 		api: Kofra,
@@ -76,58 +79,60 @@ export class LiveFiles extends StoredFiles {
 			);
 	}
 
+	protected override async exists(bucket: string, key: string): Promise<boolean> {
+		try {
+			// A key is the first in order of everything that starts with it.
+			const { files } = await this.#store.list(bucket, { prefix: key, maxKeys: 1 });
+			return files[0]?.key === key;
+		} catch (err) {
+			storageFailure(err);
+		}
+	}
+
+	/** Read from each file itself: a listing has no ETags. It only tells which files are empty. */
 	protected async versions(
 		bucket: string,
 		keys: string[],
 		at?: ListPage
 	): Promise<(FileVersion | null)[]> {
-		const found = new Map<string, FileVersion>();
-		const read = async (opts: Parameters<PresignedStore['list']>[1]) => {
-			for (const f of (await this.#store.list(bucket, opts)).files)
-				found.set(f.key, { size: f.size, modified: isoOrEmpty(f.modified), etag: f.etag });
-		};
-		try {
-			if (at)
-				await read({ prefix: at.prefix, token: at.cursor, delimiter: '/', maxKeys: 200 }).catch(
-					(err) => {
-						// A page link that is no longer good only costs the lookups below.
-						if (!(err instanceof FileError && err.status === 400)) throw err;
-					}
-				);
-			const rest = keys.filter((k) => !found.has(k));
-			// A key is the first in order of everything that starts with it.
-			for (let i = 0; i < rest.length; i += 8)
-				await Promise.all(rest.slice(i, i + 8).map((k) => read({ prefix: k, maxKeys: 1 })));
-		} catch (err) {
-			storageFailure(err);
-		}
-		return keys.map((k) => found.get(k) ?? null);
+		const empty = new Set<string>();
+		if (at)
+			try {
+				const { prefix, cursor: token } = at;
+				const page = await this.#store.list(bucket, {
+					prefix,
+					token,
+					delimiter: '/',
+					maxKeys: 200
+				});
+				for (const f of page.files) if (f.size === 0) empty.add(f.key);
+			} catch (err) {
+				// A page link that is no longer good only costs the extra calls for empty files.
+				if (!(err instanceof FileError && err.status === 400)) storageFailure(err);
+			}
+		return Promise.all(
+			keys.map((key) =>
+				this.details(bucket, key, empty.has(key)).catch((err) => {
+					if (err instanceof FileError && err.status === 404) return null;
+					throw err;
+				})
+			)
+		);
 	}
 
-	/** Storage has no conditional delete here, so the versions are read right before it. */
-	protected async remove(
-		bucket: string,
-		items: DeleteItem[],
-		at?: ListPage
-	): Promise<DeleteResult> {
-		const now = await this.versions(
-			bucket,
-			items.map((i) => i.key),
-			at
-		);
-		const same = items.filter((item, i) => now[i]?.etag === item.etag).map((i) => i.key);
-		const skipped = items.map((i) => i.key).filter((k) => !same.includes(k));
-		if (same.length === 0) return { deleted: [], skipped, failed: [] };
-		let refused: Set<string>;
+	protected async remove(bucket: string, items: DeleteItem[]): Promise<DeleteResult> {
+		let result: Map<string, Deletion>;
 		try {
-			refused = await this.#store.deleteObjects(bucket, same);
+			result = await this.#store.deleteObjects(bucket, items);
 		} catch (err) {
 			storageFailure(err);
 		}
+		const those = (...which: Deletion[]) =>
+			items.map((i) => i.key).filter((k) => which.includes(result.get(k)!));
 		return {
-			deleted: same.filter((k) => !refused.has(k)),
-			skipped,
-			failed: same.filter((k) => refused.has(k))
+			deleted: those('deleted'),
+			skipped: those('changed', 'gone'),
+			unconfirmed: those('unknown')
 		};
 	}
 
@@ -148,8 +153,8 @@ export class LiveFiles extends StoredFiles {
 		return res;
 	}
 
-	async details(bucket: string, key: string): Promise<FileDetails> {
-		let res = await this.#get(bucket, key, { range: 'bytes=0-0' });
+	async details(bucket: string, key: string, empty = false): Promise<FileDetails> {
+		let res = await this.#get(bucket, key, empty ? {} : { range: 'bytes=0-0' });
 		if (res.status === 416) {
 			// An empty file has no first byte.
 			await res.body?.cancel();
@@ -201,8 +206,7 @@ export class LiveFiles extends StoredFiles {
 
 	async confirmMove(bucket: string, move: Destination): Promise<MoveConfirmation> {
 		const file = await this.#source(bucket, move);
-		const [existing] = await this.versions(move.toBucket, [move.toKey]);
-		if (existing)
+		if (await this.exists(move.toBucket, move.toKey))
 			throw new FileError(
 				409,
 				`"${move.toKey}" already exists.`,
@@ -261,7 +265,7 @@ export class LiveFiles extends StoredFiles {
 	}
 
 	/** Copies a file that fits in one request, and finishes a move. Safe to send again. */
-	async copyWhole(g: UploadGrant): Promise<boolean> {
+	async copyWhole(g: UploadGrant): Promise<MoveResult | null> {
 		try {
 			await this.copyPart(g, null);
 		} catch (err) {
@@ -280,18 +284,20 @@ export class LiveFiles extends StoredFiles {
 
 	/**
 	 * After the copy is stored: a move deletes the file it came from, unless that has changed
-	 * since. Returns whether the original is gone.
+	 * since. Null for a copy. Safe to send again.
 	 */
-	async finishMove(g: UploadGrant): Promise<boolean> {
+	async finishMove(g: UploadGrant): Promise<MoveResult | null> {
 		const { from } = g;
-		if (!from?.move) return false;
+		if (!from?.move) return null;
 		try {
-			const source = await this.details(from.b, from.k);
-			if (source.etag !== from.e) return false;
-			return !(await this.#store.deleteObjects(from.b, [from.k])).has(from.k);
-		} catch (err) {
+			const result = await this.#store.deleteObjects(from.b, [{ key: from.k, etag: from.e }]);
+			const original = result.get(from.k);
+			if (original === 'unknown') return 'unconfirmed';
 			// Already gone: an earlier try of this same step deleted it.
-			return err instanceof FileError && err.status === 404;
+			return original === 'changed' ? 'kept' : 'moved';
+		} catch {
+			// Refused before anything was deleted. The copy is stored, so this is no failure.
+			return 'kept';
 		}
 	}
 }

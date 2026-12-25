@@ -2,7 +2,7 @@ import { resolve } from '$app/paths';
 import { bucketHref } from '#lib/links.js';
 import { error } from '@sveltejs/kit';
 import { loadFailed } from '#lib/server/api.js';
-import { FileError, MAX_DELETE } from '#lib/server/files.js';
+import { FileError } from '#lib/server/files.js';
 import type { ConsoleAccess, FileListing } from '#lib/server/files.js';
 import { folderCrumbs, validPrefix } from '#lib/paths.js';
 import type { PageServerLoad } from './$types';
@@ -47,7 +47,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			(access === 'read_write' || features.sample) &&
 			!locals.workspace.protectedBuckets.includes(bucket.name),
 		canDelete: features.deleteFiles && access === 'read_write',
-		maxDelete: MAX_DELETE,
+		maxDelete: locals.files.maxDelete,
 		sample: features.sample,
 		canOpen: locals.files.details !== undefined,
 		connect: features.connect,
@@ -58,7 +58,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		removed: {
 			deleted: count(url.searchParams.get('deleted')),
 			skipped: count(url.searchParams.get('skipped')),
-			failed: count(url.searchParams.get('failed'))
+			unconfirmed: count(url.searchParams.get('unconfirmed'))
 		},
 		crumbs: [
 			{ label: 'Buckets', href: resolve('/(app)/buckets') },

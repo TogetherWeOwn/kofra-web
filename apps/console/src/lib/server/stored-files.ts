@@ -111,11 +111,13 @@ export abstract class StoredFiles implements FileStore {
 		at?: ListPage
 	): Promise<(FileVersion | null)[]>;
 	/** Deletes the files that are still at the version given, and skips the others. */
-	protected abstract remove(
-		bucket: string,
-		items: DeleteItem[],
-		at?: ListPage
-	): Promise<DeleteResult>;
+	protected abstract remove(bucket: string, items: DeleteItem[]): Promise<DeleteResult>;
+
+	readonly maxDelete: number = MAX_DELETE;
+
+	protected async exists(bucket: string, key: string): Promise<boolean> {
+		return (await this.versions(bucket, [key]))[0] !== null;
+	}
 
 	protected nowS() {
 		return Math.floor(this.now() / 1000);
@@ -188,8 +190,7 @@ export abstract class StoredFiles implements FileStore {
 			);
 		const contentType = MEDIA_TYPE.test(type) ? type : 'application/octet-stream';
 		await this.need(bucket, true);
-		const [existing] = await this.versions(bucket, [key]);
-		if (existing)
+		if (await this.exists(bucket, key))
 			throw new FileError(
 				409,
 				`"${key}" already exists.`,
@@ -317,8 +318,8 @@ export abstract class StoredFiles implements FileStore {
 
 	#checkKeys(keys: string[]) {
 		if (keys.length === 0) throw new FileError(400, 'Choose at least one file.');
-		if (keys.length > MAX_DELETE)
-			throw new FileError(400, `Choose at most ${MAX_DELETE} files at a time.`);
+		if (keys.length > this.maxDelete)
+			throw new FileError(400, `Choose at most ${this.maxDelete} files at a time.`);
 		if (new Set(keys).size !== keys.length) throw new FileError(400, 'A file is listed twice.');
 		if (keys.some((k) => !validKey(k))) throw new FileError(400, 'That file name is not valid.');
 	}
@@ -346,12 +347,7 @@ export abstract class StoredFiles implements FileStore {
 		return { items, missing, token };
 	}
 
-	async deleteFiles(
-		bucket: string,
-		items: DeleteItem[],
-		token: string,
-		at?: ListPage
-	): Promise<DeleteResult> {
+	async deleteFiles(bucket: string, items: DeleteItem[], token: string): Promise<DeleteResult> {
 		this.#checkKeys(items.map((i) => i.key));
 		const signed = await open<{ h: string }>(await this.key, 'delete', token, this.nowS());
 		const expected = await StoredFiles.#digest(bucket, items);
@@ -362,6 +358,6 @@ export abstract class StoredFiles implements FileStore {
 				'Go back to the bucket and choose the files again.'
 			);
 		await this.need(bucket, true);
-		return this.remove(bucket, items, at);
+		return this.remove(bucket, items);
 	}
 }

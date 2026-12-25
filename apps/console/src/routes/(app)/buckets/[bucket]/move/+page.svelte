@@ -33,18 +33,27 @@
 
 {#if run.done}
 	<Notice
-		tone={run.done.moved ? 'success' : 'warning'}
-		title={run.done.moved ? 'File moved' : 'File copied, original kept'}
+		tone={run.done.move === 'moved' ? 'success' : 'warning'}
+		title={run.done.move === 'moved'
+			? 'File moved'
+			: run.done.move === 'kept'
+				? 'File copied, original kept'
+				: 'File copied, original not confirmed'}
 		live
 	>
 		<p>
 			It is now at <a href={fileHref(run.done.bucket, run.done.key)}>{run.done.key}</a> in {run.done
 				.bucket}.
 		</p>
-		{#if !run.done.moved}
+		{#if run.done.move === 'kept'}
 			<p>
 				The original is still here: it changed during the move, or it could not be deleted. Check it
 				before you delete it.
+			</p>
+		{:else if run.done.move !== 'moved'}
+			<p>
+				Storage did not confirm that the original was deleted. Reload the folder in a minute to see
+				whether it is still there.
 			</p>
 		{/if}
 	</Notice>
@@ -81,8 +90,9 @@
 			</label>
 		</div>
 		<p class="muted">
-			Do not write to the original during the move: a change made while it is being deleted can be
-			lost. The bytes pass through the console, so this counts as one download and one upload.
+			If the content of the original changes during the move, the original is kept. If it is only
+			stored again with the same content, it can still be deleted, and its new headers are lost. The
+			bytes pass through the console, so this counts as one download and one upload.
 		</p>
 		<CopyProgress {run} size={f.size} doing="Moving" failed="Not moved" />
 		<div class="actions">

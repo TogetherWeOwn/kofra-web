@@ -13,6 +13,6 @@ export const POST: RequestHandler = async ({ locals, params, url }) => {
 			return { part, etag: (await files.copyPart(g, part)).etag };
 		}
 		const g = await files.uploadGrant(params.bucket, token, 'put');
-		return { key: g.k, size: g.s, moved: await files.copyWhole(g) };
+		return { key: g.k, size: g.s, move: await files.copyWhole(g) };
 	});
 };

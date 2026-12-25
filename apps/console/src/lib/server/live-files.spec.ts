@@ -184,9 +184,26 @@ class World {
 				case 'delete_objects': {
 					const md5 = createHash('md5').update(body).digest('base64');
 					expect(request.headers.get('content-md5')).toBe(md5);
-					for (const [, key] of new TextDecoder().decode(body).matchAll(/<Key>(.*?)<\/Key>/g))
-						this.files.delete(at + key!.replaceAll('&amp;', '&'));
-					return xml('<DeleteResult></DeleteResult>');
+					const plain = (v: string) => v.replaceAll('&quot;', '"').replaceAll('&amp;', '&');
+					const entries = [
+						...new TextDecoder().decode(body).matchAll(/<Object>(.*?)<\/Object>/g)
+					].map(([, entry]) => {
+						const named = /^<Key>(.+)<\/Key><ETag>(&quot;[^<\s]+&quot;)<\/ETag>$/.exec(entry!);
+						// The console must never ask for a delete that names no version.
+						if (!named) throw new Error(`unconditional delete: ${entry}`);
+						return { xmlKey: named[1]!, at: at + plain(named[1]!), etag: plain(named[2]!) };
+					});
+					expect(entries.length).toBeGreaterThan(0);
+					const failed = (key: string, code: string) =>
+						`<Error><Key>${key}</Key><Code>${code}</Code><Message>m</Message></Error>`;
+					const lines = entries.map(({ xmlKey, at: place, etag }) => {
+						const current = this.files.get(place);
+						if (!current) return failed(xmlKey, 'NoSuchKey');
+						if (etagOf(current.bytes) !== etag) return failed(xmlKey, 'PreconditionFailed');
+						this.files.delete(place);
+						return `<Deleted><Key>${xmlKey}</Key></Deleted>`;
+					});
+					return xml(`<DeleteResult>${lines.join('')}</DeleteResult>`);
 				}
 			}
 			throw new Error(op);
@@ -227,6 +244,15 @@ async function upload(files: LiveFiles, bucket: string, key: string, bytes: Uint
 		parts.push({ part: n, etag: (await files.putPart(g, n, stream(part), part.length)).etag });
 	}
 	return files.complete(g, parts);
+}
+/** A confirmed move of one/a.txt whose copy is stored, right before the original is deleted. */
+async function movable(world: World, files: LiveFiles) {
+	const asked = await request(files, ['one', 'a.txt'], ['two', 'moved.txt'], true);
+	const t = await files.startCopy('one', asked, ORIGIN);
+	const g = await files.uploadGrant('two', tokenOf((t as { url: string }).url), 'put');
+	await files.copyPart(g, null);
+	expect(world.files.has('two/moved.txt')).toBe(true);
+	return g;
 }
 /** A copy as its page asks for it; a move is confirmed first. */
 async function request(
@@ -356,25 +382,92 @@ it('deletes the confirmed files in one request and keeps one that changed', asyn
 	expect(missing).toEqual(['in/gone.txt']);
 
 	const swapped = items.map((i) => (i.key === 'out.txt' ? { ...i, key: 'in/d.txt' } : i));
-	expect((await refusal(files.deleteFiles('one', swapped, token, at))).status).toBe(403);
+	expect((await refusal(files.deleteFiles('one', swapped, token))).status).toBe(403);
 
-	world.put('one/in/c.txt', 'changed since');
-	expect(await files.deleteFiles('one', items, token, at)).toEqual({
+	// Same size and time as the version that was confirmed.
+	world.put('one/in/c.txt', 'IN/C.TXT');
+	world.storageCalls = [];
+	expect(await files.deleteFiles('one', items, token)).toEqual({
 		deleted: ['in/a & b.txt', 'out.txt'],
 		skipped: ['in/c.txt'],
-		failed: []
+		unconfirmed: []
 	});
 	expect([...world.files.keys()].sort()).toEqual(['one/in/c.txt', 'one/in/d.txt', 'one/in/e.txt']);
 	expect(world.storageCalls).toEqual(['delete_objects']);
+	// Sent again, as after a lost answer: nothing more is deleted.
+	expect(await files.deleteFiles('one', items, token)).toEqual({
+		deleted: [],
+		skipped: ['in/a & b.txt', 'in/c.txt', 'out.txt'],
+		unconfirmed: []
+	});
 });
 
-it('reports a delete that ends in an error inside a 200 answer', async () => {
+it('confirms ten files, all empty, within the platform limit of 32 calls', async () => {
+	const world = new World();
+	const keys = Array.from({ length: 10 }, (_, i) => `in/${i}.txt`);
+	for (const key of keys) world.put(`one/${key}`, '');
+	const files = world.as('owner');
+	const { items } = await files.confirmDelete('one', keys, { prefix: 'in/' });
+	expect(items.map((i) => i.etag)).toEqual(keys.map(() => etagOf(new Uint8Array())));
+	expect(world.apiCalls.length + world.storageCalls.length).toBe(21);
+	expect((await refusal(files.confirmDelete('one', [...keys, 'x']))).status).toBe(400);
+});
+
+const lost = () => {
+	throw new TypeError('Network connection lost.');
+};
+const notDeleted = (code: string) =>
+	xml(`<DeleteResult><Error><Key>a.txt</Key><Code>${code}</Code></Error></DeleteResult>`);
+const unclear: [string, () => Response][] = [
+	['its answer is lost', lost],
+	['it answers 500', () => xml('<Error><Code>InternalError</Code></Error>', 500)],
+	['it answers 503', () => xml('<Error><Code>SlowDown</Code></Error>', 503)],
+	['a 200 ends in an error', () => xml('<Error><Code>InternalError</Code></Error>')],
+	['the file fails with InternalError', () => notDeleted('InternalError')],
+	['the file fails with ServiceUnavailable', () => notDeleted('ServiceUnavailable')],
+	['the file is not in the answer', () => xml('<DeleteResult></DeleteResult>')]
+];
+it.each(unclear)('does not say what a delete did when %s', async (_, answer) => {
 	const world = new World();
 	world.put('one/a.txt', 'a');
 	const files = world.as('owner');
 	const { items, token } = await files.confirmDelete('one', ['a.txt']);
-	world.onStorage = () => xml('<Error><Code>InternalError</Code></Error>');
+	const g = await movable(world, files);
+	world.storageCalls = [];
+	world.onStorage = answer;
+	expect(await files.deleteFiles('one', items, token)).toEqual({
+		deleted: [],
+		skipped: [],
+		unconfirmed: ['a.txt']
+	});
+	expect(await files.finishMove(g)).toBe('unconfirmed');
+	expect(world.storageCalls).toEqual(['delete_objects', 'delete_objects']);
+});
+
+it('deletes nothing where storage cannot check the version', async () => {
+	const world = new World();
+	world.put('one/a.txt', 'a');
+	const files = world.as('owner');
+	const { items, token } = await files.confirmDelete('one', ['a.txt']);
+	const g = await movable(world, files);
+	world.storageCalls = [];
+	world.onStorage = () => xml('<Error><Code>NotImplemented</Code></Error>', 501);
+	expect(await refusal(files.deleteFiles('one', items, token))).toMatchObject({
+		status: 501,
+		message: expect.stringContaining('nothing was deleted')
+	});
+	expect(await files.finishMove(g)).toBe('kept');
+	expect(world.storageCalls).toEqual(['delete_objects', 'delete_objects']);
+	expect(world.files.has('one/a.txt')).toBe(true);
+});
+
+it.each(['', 'W/"weak"', '*'])('sends no delete for the ETag %j', async (etag) => {
+	const world = new World();
+	world.put('one/a.txt', 'a', { headers: { etag } });
+	const files = world.as('owner');
+	const { items, token } = await files.confirmDelete('one', ['a.txt']);
 	expect((await refusal(files.deleteFiles('one', items, token))).status).toBe(502);
+	expect(world.storageCalls).not.toContain('delete_objects');
 });
 
 it.each([
@@ -385,8 +478,8 @@ it.each([
 	const world = new World();
 	world.put('one/a/b.bin', bytes, { type: 'application/zip' });
 	const files = world.as('member');
-	expect(await copy(files, ['one', 'a/b.bin'], ['two', 'c/d.bin'], false)).toBe(false);
-	expect(await copy(files, ['one', 'a/b.bin'], ['one', 'a/renamed.bin'], true)).toBe(true);
+	expect(await copy(files, ['one', 'a/b.bin'], ['two', 'c/d.bin'], false)).toBe(null);
+	expect(await copy(files, ['one', 'a/b.bin'], ['one', 'a/renamed.bin'], true)).toBe('moved');
 	expect([...world.files.keys()].sort()).toEqual(['one/a/renamed.bin', 'two/c/d.bin']);
 	for (const f of world.files.values()) {
 		expect(Buffer.compare(f.bytes, bytes)).toBe(0);
@@ -401,8 +494,8 @@ it.each([true, false])('repeats a small copy whose answer was lost (move: %s)', 
 	const asked = await request(files, ['one', 'a.txt'], ['one', 'b.txt'], move);
 	const t = await files.startCopy('one', asked, ORIGIN);
 	const g = await files.uploadGrant('one', tokenOf((t as { url: string }).url), 'put');
-	expect(await files.copyWhole(g)).toBe(move);
-	expect(await files.copyWhole(g)).toBe(move);
+	expect(await files.copyWhole(g)).toBe(move ? 'moved' : null);
+	expect(await files.copyWhole(g)).toBe(move ? 'moved' : null);
 	expect(world.files.has('one/a.txt')).toBe(!move);
 	expect(world.files.get('one/b.txt')!.type).toBe('text/plain; charset=utf-8');
 	// Someone else's file at the destination is no result of this copy.
@@ -482,13 +575,25 @@ it('keeps the original of a move when it changed after the copy was stored', asy
 	const world = new World();
 	world.put('one/a.txt', 'before');
 	const files = world.as('owner');
-	const asked = await request(files, ['one', 'a.txt'], ['one', 'b.txt'], true);
-	const t = await files.startCopy('one', asked, ORIGIN);
-	const g = await files.uploadGrant('one', tokenOf((t as { url: string }).url), 'put');
-	await files.copyPart(g, null);
+	const g = await movable(world, files);
 	world.put('one/a.txt', 'after!');
-	expect(await files.finishMove(g)).toBe(false);
+	expect(await files.finishMove(g)).toBe('kept');
 	expect(world.files.has('one/a.txt')).toBe(true);
+});
+
+it('protects changed content only: the same bytes with new headers are deleted, as the pages say', async () => {
+	const world = new World();
+	world.put('one/a.txt', 'same');
+	world.put('one/deleted.txt', 'same');
+	const files = world.as('owner');
+	const g = await movable(world, files);
+	const { items, token } = await files.confirmDelete('one', ['deleted.txt']);
+	const again = { headers: { 'cache-control': 'max-age=60' } };
+	world.put('one/a.txt', 'same', again);
+	world.put('one/deleted.txt', 'same', again);
+	expect(await files.finishMove(g)).toBe('moved');
+	expect(await files.deleteFiles('one', items, token)).toMatchObject({ deleted: ['deleted.txt'] });
+	expect([...world.files.keys()]).toEqual(['two/moved.txt']);
 });
 
 it('names what a copy would lose, and refuses one that would change the content', async () => {
