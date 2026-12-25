@@ -138,6 +138,11 @@ describe('missingTwinLinks rejects prefix and plain-text false passes', () => {
 		['empty link label', `[](${ORIGIN}/pricing)`, '/pricing'],
 		['whitespace-only link label', `[   ](${ORIGIN}/pricing)`, '/pricing'],
 		['comment-only link label', `[<!-- hidden -->](${ORIGIN}/pricing)`, '/pricing'],
+		[
+			'multiple comments only link label',
+			`[  <!-- a --> <!-- b -->  ](${ORIGIN}/pricing)`,
+			'/pricing'
+		],
 		['unused reference definition', `[p]: ${ORIGIN}/pricing\n`, '/pricing'],
 		['un-absolutised relative Markdown link', '[Pricing](/pricing)', '/pricing']
 	])('rejects %s', (_, md, href) => {
@@ -183,6 +188,7 @@ describe('missingTwinLinks accepts valid Markdown links and normalizes duplicate
 			'/pricing'
 		],
 		['code span inside label', `[\`aws-cli\`](${ORIGIN}/docs/aws-cli)`, '/docs/aws-cli'],
+		['code span comment inside label', `[\`<!-- -->\`](${ORIGIN}/docs)`, '/docs'],
 		['escaped bracket inside label', `[Plans \\] now](${ORIGIN}/pricing)`, '/pricing'],
 		[
 			'link inside GFM table cell',

@@ -9,7 +9,23 @@ const EMAIL_AUTOLINK =
 const isAsciiPunctuation = (ch: string) => ASCII_PUNCTUATION.test(ch);
 const isBlank = (line: string) => /^[ \t]*$/u.test(line);
 const normalizeLabel = (label: string) => label.trim().replace(/\s+/gu, ' ').toLowerCase();
-const hasVisibleLabel = (label: string) => label.replace(/<!--[\s\S]*?-->/gu, '').trim().length > 0;
+function hasVisibleLabel(label: string): boolean {
+	let i = 0;
+	while (i < label.length) {
+		const ch = label[i]!;
+		if (ch === '`') return true;
+		if (label.startsWith('<!--', i)) {
+			const end = label.indexOf('-->', i + 4);
+			if (end !== -1) {
+				i = end + 3;
+				continue;
+			}
+		}
+		if (!/\s/u.test(ch)) return true;
+		i++;
+	}
+	return false;
+}
 
 function normalizeMarkdownTarget(raw: string): string {
 	const unescaped = raw.replace(ESCAPED_ASCII_PUNCTUATION, '$1');
