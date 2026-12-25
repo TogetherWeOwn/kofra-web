@@ -1,4 +1,4 @@
-import type { UsageDay } from './usage-days.js';
+import type { UsageDay } from '@kofra/api';
 
 /** RFC 4180 CSV: CRLF rows, quoted fields with doubled quotes. An omitted measured flag stays empty. */
 export function usageCsv(days: UsageDay[]): string {
