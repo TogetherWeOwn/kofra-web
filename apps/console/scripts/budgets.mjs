@@ -43,6 +43,20 @@ const routes = [...generated.matchAll(/"([^"]+)":\s*\[~?(\d+)(?:,\s*\[([\d,\s]*)
 );
 
 let failed = false;
+
+// SvelteKit's start file fills the payload, then loads the runtime, which reads it once. The start
+// file must therefore reach the payload without the runtime.
+const payload = Object.keys(manifest).find((k) => manifest[k].name === 'entry/payload');
+const early = start && payload ? [...closure(start)].filter((k) => k !== start) : [];
+if (
+	!early.includes(payload) ||
+	manifest[payload].imports?.length ||
+	early.some((k) => manifest[k].imports?.includes(payload))
+) {
+	console.error('the start file loads the SvelteKit runtime before its payload is set');
+	failed = true;
+}
+
 const rows = [];
 for (const route of routes) {
 	const keys = new Set(base);

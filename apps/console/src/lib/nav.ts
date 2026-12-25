@@ -6,16 +6,16 @@ import {
 	LayoutDashboard,
 	ReceiptText,
 	Rocket,
-	Settings,
-	type IconNode
+	Settings
 } from '#lib/icons.js';
 import { resolve } from '$app/paths';
 import type { ResolvedPathname } from '$app/types';
+import type { Snippet } from 'svelte';
 
 export interface NavEntry {
 	label: string;
 	href: ResolvedPathname;
-	icon: IconNode;
+	icon: Snippet;
 }
 
 export const NAV: NavEntry[] = [

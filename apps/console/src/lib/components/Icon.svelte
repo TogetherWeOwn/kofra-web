@@ -1,7 +1,7 @@
 <script lang="ts">
-	import type { IconNode } from '#lib/icons.js';
+	import type { Snippet } from 'svelte';
 
-	let { icon, class: className }: { icon: IconNode; class?: string } = $props();
+	let { icon, class: className }: { icon: Snippet; class?: string } = $props();
 </script>
 
 <svg
@@ -17,7 +17,5 @@
 	class={className}
 	aria-hidden="true"
 >
-	{#each icon as [tag, attrs], i (i)}
-		<svelte:element this={tag} {...attrs} />
-	{/each}
+	{@render icon()}
 </svg>
