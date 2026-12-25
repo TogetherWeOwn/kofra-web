@@ -136,7 +136,7 @@ class World {
 					const etag = etagOf(file.bytes);
 					const headers = {
 						etag,
-						'content-type': file.type,
+						...(file.type && { 'content-type': file.type }),
 						'last-modified': new Date(file.modified).toUTCString(),
 						...(this.names && { [GENERATION_HEADER]: this.generations.of(file) }),
 						...file.headers
@@ -166,11 +166,11 @@ class World {
 				case 'put':
 					expect(request.headers.get('if-none-match')).toBe('*');
 					if (file) return xml('<Error><Code>PreconditionFailed</Code></Error>', 412);
-					this.put(at, body, { type: request.headers.get('content-type')! });
+					this.put(at, body, { type: request.headers.get('content-type') ?? '' });
 					return new Response(null, { headers: { etag: etagOf(body) } });
 				case 'multipart_create': {
 					const id = `up-${this.uploads.size + this.completed.size + 1}`;
-					const type = request.headers.get('content-type')!;
+					const type = request.headers.get('content-type') ?? '';
 					this.uploads.set(id, { at, type, parts: new Map() });
 					return xml(`<R><UploadId>${id}</UploadId></R>`);
 				}
@@ -555,6 +555,33 @@ describe.each(
 		world.files.delete(target);
 		expect(await finish()).toBe('copy-gone');
 	});
+});
+
+describe.each([
+	['with a quoted parameter', 'multipart/related; type="text/html"; start="<a@b.c>"; boundary=x'],
+	['that is no media type', 'sample'],
+	['longer than most', `application/${'x'.repeat(200)}`],
+	['that is missing', '']
+])('a content type %s', (_, type) => {
+	it.each(SIZES)('stays the same in a copy and a move of a %s file', async (_size, bytes) => {
+		const world = new World();
+		const files = world.as('owner');
+		world.put('one/a', bytes, { type });
+		await copy(files, ['one', 'a'], ['one', 'copy']);
+		await (await moving(files, ['one', 'a'], ['two', 'moved'])).finish();
+		expect([...world.files].map(([at, f]) => [at, f.type])).toEqual([
+			['one/copy', type],
+			['two/moved', type]
+		]);
+	});
+});
+
+it('refuses a content type that storage cannot keep, and stores nothing', async () => {
+	const world = new World();
+	const files = world.as('owner');
+	for (const type of ['text/\u00e9', 'a\nb', 'x'.repeat(1025)])
+		expect((await refusal(files.startUpload('one', 'a', 1, type, ORIGIN))).status).toBe(400);
+	expect(world.storageCalls).toEqual([]);
 });
 
 it('repeats a small copy whose answer was lost', async () => {

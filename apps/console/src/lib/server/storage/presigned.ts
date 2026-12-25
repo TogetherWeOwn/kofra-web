@@ -20,6 +20,8 @@ const CALL_TIMEOUT_MS = 20_000;
 /** A completion or a delete of many files can take longer than an ordinary call. */
 const LONG_CALL_TIMEOUT_MS = 100_000;
 
+const typed = (type: string): Record<string, string> => (type ? { 'content-type': type } : {});
+
 type WriteOp =
 	| 'put'
 	| 'multipart_create'
@@ -154,7 +156,7 @@ export function createPresignedStore(api: Kofra, outbound: Upstream | null) {
 			const res = await write(
 				{ op: 'put', bucket, key },
 				{
-					headers: { 'content-type': contentType, 'if-none-match': '*' },
+					headers: { ...typed(contentType), 'if-none-match': '*' },
 					body: sized(body, length)
 				}
 			);
@@ -164,7 +166,7 @@ export function createPresignedStore(api: Kofra, outbound: Upstream | null) {
 		async createUpload(bucket: string, key: string, contentType: string): Promise<string> {
 			const res = await write(
 				{ op: 'multipart_create', bucket, key },
-				{ headers: { 'content-type': contentType } },
+				{ headers: typed(contentType) },
 				CALL_TIMEOUT_MS
 			);
 			const id = text(await res.text(), 'UploadId');

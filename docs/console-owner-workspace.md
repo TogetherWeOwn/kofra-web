@@ -35,6 +35,8 @@
   - Files are never replaced: uploads and copies are sent with `If-None-Match: *`.
   - Storage has no server-side copy for these links. A copy, move or rename streams through the
     console and counts as one download and one upload.
+  - A copy or move gets the content type of its original, letter for letter, and none if that has
+    none.
   - A move has a confirmation page (`/buckets/[bucket]/move`). It names the stored headers that a
     copy cannot carry. Its sealed token covers the file, its version and the new place; `startCopy`
     starts no move without it.

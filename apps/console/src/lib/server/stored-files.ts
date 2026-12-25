@@ -21,9 +21,8 @@ import {
 import { noVersions, StorageError, type Deletion, type StorageClient } from './storage/client.js';
 import { open, seal, type TokenKey } from './tokens.js';
 
-/** A media type, with parameters such as `; charset=utf-8`. */
-const MEDIA_TYPE =
-	/^[\w.+-]{1,64}\/[\w.+-]{1,128}(?: ?; ?[\w-]{1,64}=(?:[\w.+-]{1,128}|"[\w.+:/ -]{1,128}")){0,4}$/;
+/** What storage keeps exactly as it was sent. It need not be a media type. */
+const CONTENT_TYPE = /^[\t -~]{0,1024}$/;
 export const PART_SIZE = MULTIPART_PART_BYTES;
 export const MAX_UPLOAD = MAX_MULTIPART_BYTES;
 const PUT_TTL_S = 15 * 60;
@@ -200,7 +199,10 @@ export abstract class StoredFiles implements FileStore {
 				`The console uploads files up to ${MAX_UPLOAD / GiB} GiB using ${PART_SIZE / MiB} MiB parts.`,
 				'Split larger files and upload the pieces separately.'
 			);
-		const contentType = MEDIA_TYPE.test(type) ? type : 'application/octet-stream';
+		if (!CONTENT_TYPE.test(type))
+			throw new FileError(400, 'The console cannot store the content type of this file.');
+		// The copy of a file without a type has none either.
+		const contentType = type || (from ? '' : 'application/octet-stream');
 		await this.need(bucket, true);
 		if (await this.exists(bucket, key))
 			throw new FileError(
