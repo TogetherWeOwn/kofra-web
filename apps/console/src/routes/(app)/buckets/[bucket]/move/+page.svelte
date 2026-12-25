@@ -16,8 +16,8 @@
 			},
 			'copy-gone': {
 				tone: 'warning',
-				title: 'The new file is gone',
-				text: 'It was replaced or deleted before the move ended, so this step deleted nothing. An earlier try may have deleted the original. Check both places.'
+				title: 'Move not finished: check both places',
+				text: 'Storage no longer knows the file at the new place as the copy this move made. It may have been replaced or deleted. This step deleted nothing. An earlier try may have deleted the original. Look at both before you delete anything.'
 			},
 			unconfirmed: {
 				tone: 'warning',
@@ -62,6 +62,13 @@
 			</p>
 		{/if}
 		{#if result.text}<p>{result.text}</p>{/if}
+		{#if run.done.move === 'copy-gone'}
+			<p>
+				<a href={fileHref(run.done.bucket, run.done.key)}>Open the new place</a> or
+				<a href={fileHref(data.bucket, f.key)}>open the old place</a>. A place without a file says
+				so.
+			</p>
+		{/if}
 	</Notice>
 	<p><a href={data.folder}>Back to {data.bucket}</a></p>
 {:else}

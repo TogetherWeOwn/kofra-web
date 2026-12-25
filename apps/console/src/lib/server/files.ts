@@ -109,8 +109,9 @@ export interface MoveConfirmation {
 }
 
 /**
- * How a move ended. `kept`: another file is at the old name now. `copy-gone`: the copy was
- * replaced or deleted, so this step deleted nothing.
+ * How a move ended. `kept`: another file is at the old name now. `copy-gone`: storage
+ * does not know the file at the new place as this copy, so this step deleted nothing. That says
+ * nothing about either file: an earlier try may have deleted the original.
  */
 export type MoveResult = 'moved' | 'kept' | 'copy-gone' | 'unconfirmed';
 

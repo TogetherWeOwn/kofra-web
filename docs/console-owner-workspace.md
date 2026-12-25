@@ -47,9 +47,10 @@
   - A move always copies through a multipart upload, also for a small or empty file. Every part must
     come from the confirmed version. The delete then also names that upload (`WhileCopied`): storage
     deletes the original only while the file which that upload stored is at the new place.
-  - Asking again is safe. The original already gone and the copy in place means "File moved". The
-    copy replaced or gone means nothing was deleted by this step, and the page asks the reader to
-    check both places. Where storage does not say what it did, the page says so.
+  - Asking again is safe. The original already gone and the copy in place means "File moved".
+    `DestinationChanged` means that this step deleted nothing, and no more than that. The copy may
+    have been replaced or deleted, or storage was rebuilt and forgot the upload. An earlier try may
+    have deleted the original. The page links both places and asks the reader to look. Where storage does not say what it did, the page says so.
   - Once an answer of the last step was lost, the original may be gone. No text may then say that it
     is still there, or that nothing was moved: the reader could delete the only copy.
   - `WhileCopied` works only if the key that signs the delete can read the new place's bucket.

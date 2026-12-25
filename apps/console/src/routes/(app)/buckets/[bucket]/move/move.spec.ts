@@ -1,6 +1,7 @@
 import { render } from 'svelte/server';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CopyRun } from '#lib/copy-run.svelte.js';
+import { fileHref } from '#lib/links.js';
 import { LiveFiles } from '#lib/server/live-files.js';
 import { POST } from '../copy/+server.js';
 import type { PageProps } from './$types';
@@ -82,7 +83,7 @@ it.each([
 it.each([
 	['moved', 'File moved'],
 	['kept', 'File copied, another file kept at the old name'],
-	['copy-gone', 'Check both places.'],
+	['copy-gone', 'Move not finished: check both places'],
 	['unconfirmed', 'original not confirmed'],
 	// An answer this page does not know, such as one of another console version.
 	[null, 'original not confirmed']
@@ -184,4 +185,16 @@ it('says that nothing was moved while the last step was not yet asked for', asyn
 	await done;
 	expect(shown([])).toContain('Not moved: The connection dropped.');
 	expect(shown([])).not.toContain('may be the only copy');
+});
+
+it('claims nothing about either file when storage no longer knows the copy, and links both', () => {
+	// Storage answers so when the copy was replaced or deleted, and also after it was rebuilt, when
+	// both files can be there, or the original can be gone since an earlier try.
+	run.done = { bucket: 'two', key: 'b.txt', move: 'copy-gone' };
+	const body = shown([]);
+	expect(body).toContain('An earlier try may have deleted the original.');
+	expect(body).not.toMatch(ASSURANCES);
+	expect(body).not.toMatch(/new file is gone/i);
+	expect(body).toContain(`href="${fileHref('two', 'b.txt')}"`);
+	expect(body).toContain(`href="${fileHref('one', 'in/a.txt')}"`);
 });
