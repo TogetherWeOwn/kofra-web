@@ -35,18 +35,19 @@ describe('kofra/require-log-event', () => {
 	);
 
 	rule.valid(
-		'ignores locally declared console variables and non-console globalThis reads',
+		'allows non-call local console bindings, checked local console calls, and non-console globalThis reads',
 		`
+      ${IMPORT}
       function readStatus(data: { console: string }) {
         const { console } = data;
         const g = globalThis;
         const fixed = (g as { FixedLengthStream?: unknown }).FixedLengthStream;
         return { console, fixed };
       }
-      function logWith(console: { error(value: unknown): void }) {
-        console.error("local-logger");
+      function logChecked(console: { error(value: unknown): void }, requestId: string) {
+        console.error({ event: "waitlist_signup_failed", requestId } satisfies LogEvent);
       }
-      void [readStatus, logWith];
+      void [readStatus, logChecked];
     `
 	);
 
@@ -340,6 +341,102 @@ describe('kofra/require-log-event', () => {
       ${IMPORT}
       const JSON = { stringify: () => err.message };
       console.log(JSON.stringify({ event: "tenant0-error", requestId, problemId, status: err.status } satisfies LogEvent));
+    `
+	);
+
+	rule.invalid(
+		'reports local console binding imported from another module',
+		`
+      import { console } from './logger.js';
+      console.error(err.message);
+    `
+	);
+
+	rule.invalid(
+		'reports local console binding returned from a helper call',
+		`
+      import { getConsole } from './logger.js';
+      const console = getConsole();
+      console.error(err.message);
+    `
+	);
+
+	rule.invalid(
+		'reports local console binding passed as a callback parameter',
+		`
+      export const run = (console: Console, err: Error) => {
+        console.error(err.message);
+      };
+    `
+	);
+
+	rule.invalid(
+		'reports local console binding from dynamic import of node:console',
+		`
+      export const run = async (err: Error) => {
+        const { default: console } = await import('node:console');
+        console.error(err.message);
+      };
+    `
+	);
+
+	rule.invalid(
+		'reports local console binding from Reflect.get on globalThis',
+		`
+      export const run = (err: Error) => {
+        const console = Reflect.get(globalThis, 'console') as Console;
+        console.error(err.message);
+      };
+    `
+	);
+
+	rule.invalid(
+		'reports local console binding from template-literal lookup on globalThis',
+		`
+      export const run = (err: Error) => {
+        const console = globalThis[\`console\`];
+        console.error(err.message);
+      };
+    `
+	);
+
+	rule.invalid(
+		'reports local console binding destructured from globalThis ?? self',
+		`
+      export const run = (err: Error) => {
+        const { console } = globalThis ?? self;
+        console.error(err.message);
+      };
+    `
+	);
+
+	rule.invalid(
+		'reports local console binding destructured from globalThis satisfies object',
+		`
+      export const run = (err: Error) => {
+        const { console } = globalThis satisfies object;
+        console.error(err.message);
+      };
+    `
+	);
+
+	rule.invalid(
+		'reports local console binding from a destructured parameter',
+		`
+      export const run = ({ console }: typeof globalThis, err: Error) => {
+        console.error(err.message);
+      };
+    `
+	);
+
+	rule.invalid(
+		'reports local console binding destructured from an object property holding globalThis',
+		`
+      export const run = (err: Error) => {
+        const o = { g: globalThis };
+        const { console } = o.g;
+        console.error(err.message);
+      };
     `
 	);
 });

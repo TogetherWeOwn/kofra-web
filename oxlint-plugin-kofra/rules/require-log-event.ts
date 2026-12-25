@@ -2,7 +2,7 @@ import { defineRule, type Context, type ESTree, type Scope } from '@oxlint/plugi
 import * as Option from 'effect/Option';
 import { posix } from 'node:path';
 
-import { getPropertyName, unwrapExpression } from '../utils.ts';
+import { getPropertyName, isIdentifier, unwrapExpression } from '../utils.ts';
 
 const WORKER_SOURCE_PATTERN = /^(.*(?:^|\/))apps\/[^/]+\/src\//su;
 const TEST_FILE_PATTERN = /\.(?:test|spec)\.[cm]?[jt]sx?$/u;
@@ -123,6 +123,14 @@ const isUnshadowedGlobal = (sourceCode: Context['sourceCode'], node: ESTree.Node
 	node.type === 'Identifier' &&
 	node.name === name &&
 	resolveRuntimeValueVariable(sourceCode.getScope(node), name) === null;
+
+const isConsoleMethodCall = (callee: unknown) =>
+	Option.exists(
+		unwrapExpression(callee),
+		(expression) =>
+			expression.type === 'MemberExpression' &&
+			isIdentifier(unwrapExpression(expression.object), 'console')
+	);
 
 const isGlobalMethodCall = (
 	sourceCode: Context['sourceCode'],
@@ -274,6 +282,11 @@ export default defineRule({
 		};
 
 		return {
+			CallExpression(node) {
+				if (!isConsoleMethodCall(node.callee)) return;
+				if (node.arguments.length === 1 && isLogEvent(node.arguments[0])) return;
+				reportOnce(node);
+			},
 			ImportDeclaration: checkConsoleModuleSource,
 			ExportNamedDeclaration: checkConsoleModuleSource,
 			ExportAllDeclaration: checkConsoleModuleSource,
