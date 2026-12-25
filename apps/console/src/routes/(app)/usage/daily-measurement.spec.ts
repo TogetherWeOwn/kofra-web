@@ -67,7 +67,10 @@ async function chart(days: UsageDay[], label: string) {
 	const html = body.split(`aria-label="${label}"`)[1]!.split('</section>')[0]!;
 	const rows = [...html.split('<tbody>')[1]!.matchAll(/<tr.*?<\/tr>/gs)].map(([tr]) =>
 		[...tr.matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/gs)].map(([, cell]) =>
-			cell!.replace(/<!--.*?-->/gs, '').trim()
+			cell!
+				.split(/<[^>]*>/)
+				.join('')
+				.trim()
 		)
 	);
 	const line = /<path d="([^"]*)" class="line/.exec(html)?.[1];
