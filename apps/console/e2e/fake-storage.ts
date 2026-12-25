@@ -131,12 +131,14 @@ export function deleteVersions(
 		remove(bucket: string, key: string): void;
 	}
 ): Response {
-	const whole = /^<Delete><Quiet>false<\/Quiet>((?:<Object>.*?<\/Object>)+)<\/Delete>$/s.exec(body);
-	if (!whole) throw new Error(`not a delete: ${body}`);
-	const lines = [...whole[1]!.matchAll(/<Object>(.*?)<\/Object>/gs)].map(([, entry]) => {
+	const start = '<Delete><Quiet>false</Quiet><Object>';
+	const end = '</Object></Delete>';
+	if (!body.startsWith(start) || !body.endsWith(end)) throw new Error(`not a delete: ${body}`);
+	const entries = body.slice(start.length, -end.length).split('</Object><Object>');
+	const lines = entries.map((entry) => {
 		const m =
 			/^<Key>([^<]+)<\/Key><Generation>(g_[0-9a-f]{29})<\/Generation>(?:<WhileCopied><Bucket>([^<]+)<\/Bucket><Key>([^<]+)<\/Key><UploadId>([^<]+)<\/UploadId><\/WhileCopied>)?$/.exec(
-				entry!
+				entry
 			);
 		if (!m) throw new Error(`a delete that names no version: ${entry}`);
 		const key = plain(m[1]!);

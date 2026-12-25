@@ -42,7 +42,6 @@
 
 <svelte:head>
 	<title>Move {name}: Kofra console</title>
-	<meta name="description" content="Confirm that you want to move a file in {data.bucket}." />
 </svelte:head>
 
 <!-- In a new tab: this page holds the result and the retry, and going back to it would start over. -->

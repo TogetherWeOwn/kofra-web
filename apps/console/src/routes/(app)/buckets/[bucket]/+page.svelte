@@ -31,10 +31,6 @@
 
 <svelte:head>
 	<title>{b.name}: Kofra console</title>
-	<meta
-		name="description"
-		content="Browse, upload and download the files in the bucket {b.name}."
-	/>
 </svelte:head>
 
 <div class="ph">

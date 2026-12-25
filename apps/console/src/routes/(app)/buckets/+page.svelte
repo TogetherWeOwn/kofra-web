@@ -15,10 +15,6 @@
 
 <svelte:head>
 	<title>Buckets: Kofra console</title>
-	<meta
-		name="description"
-		content="Create, browse and delete the buckets in your Kofra workspace."
-	/>
 </svelte:head>
 
 <div class="ph">

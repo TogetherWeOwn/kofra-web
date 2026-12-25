@@ -29,7 +29,6 @@
 
 <svelte:head>
 	<title>Delete {name}: Kofra console</title>
-	<meta name="description" content="Confirm that you want to delete the bucket {name}." />
 </svelte:head>
 
 <div class="ph">
