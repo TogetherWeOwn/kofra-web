@@ -1,6 +1,4 @@
-import { error } from '@sveltejs/kit';
 import type { DemoApi } from '@kofra/api/demo';
-import { validPrefix } from '#lib/paths.js';
 import { DEMO_MAX_UPLOAD, demoFilePath } from './demo.js';
 
 export type ConsoleAccess = 'read' | 'read_write';
@@ -47,7 +45,8 @@ export interface DeleteItem {
 	key: string;
 	size: number;
 	modified: string;
-	etag: string;
+	/** The version id storage gave this one stored file; a file stored again has another. */
+	generation: string;
 }
 
 export interface DeleteConfirmation {
@@ -58,22 +57,69 @@ export interface DeleteConfirmation {
 
 export interface DeleteResult {
 	deleted: string[];
+	/** Kept because it changed, or already gone. */
 	skipped: string[];
-	failed: string[];
+	/** Storage did not say whether it deleted these. */
+	unconfirmed: string[];
 }
 
 export class FileError extends Error {
 	constructor(
 		readonly status: number,
 		message: string,
-		readonly hint?: string
+		readonly hint?: string,
+		/** For the page that uploads: `taken`, the name has a file; `replaced`, see `confirmStored`. */
+		readonly code?: 'taken' | 'replaced'
 	) {
 		super(message);
 		this.name = 'FileError';
 	}
 }
 
+/** The page of a listing the person was on, so its files can be looked up together. */
+export interface ListPage {
+	prefix: string;
+	cursor?: string;
+}
+
+export interface FileDetails {
+	key: string;
+	size: number;
+	type: string;
+	modified: string;
+	etag: string;
+	/** See `DeleteItem`; null where storage names no versions. */
+	generation: string | null;
+	/** Stored headers that a copy made here would not carry. */
+	unkept: string[];
+	/** Stored compressed (Content-Encoding): a copy made here would not say so. */
+	encoded: boolean;
+}
+
+export interface CopyRequest {
+	key: string;
+	etag: string;
+	toBucket: string;
+	toKey: string;
+	/** A move carries the token of its confirmation page; null for a copy. */
+	moveToken: string | null;
+}
+
+export interface MoveConfirmation {
+	file: FileDetails;
+	token: string;
+}
+
+/**
+ * How a move ended. `kept`: another file is at the old name now. `copy-gone`: storage
+ * does not know the file at the new place as this copy, so this step deleted nothing. That says
+ * nothing about either file: an earlier try may have deleted the original.
+ */
+export type MoveResult = 'moved' | 'kept' | 'copy-gone' | 'unconfirmed';
+
 export interface FileStore {
+	/** The most files one delete takes. */
+	readonly maxDelete: number;
 	access(bucket: string): Promise<ConsoleAccess | null>;
 	list(bucket: string, prefix: string, cursor?: string): Promise<FileListing>;
 	startUpload(
@@ -83,8 +129,22 @@ export interface FileStore {
 		type: string,
 		origin: string
 	): Promise<PutTarget | MultipartTarget>;
-	confirmDelete?(bucket: string, keys: string[]): Promise<DeleteConfirmation>;
+	confirmDelete?(bucket: string, keys: string[], at?: ListPage): Promise<DeleteConfirmation>;
 	deleteFiles?(bucket: string, items: DeleteItem[], token: string): Promise<DeleteResult>;
+	details?(bucket: string, key: string): Promise<FileDetails>;
+	/** The file itself, as a response to pass on. */
+	download?(bucket: string, key: string, asked: Headers): Promise<Response>;
+	/** Starts a copy, in the same steps as an upload; the console moves the bytes. */
+	startCopy?(
+		bucket: string,
+		copy: CopyRequest,
+		origin: string
+	): Promise<PutTarget | MultipartTarget>;
+	/** What a move would do, and the token `startCopy` asks for before it starts one. */
+	confirmMove?(
+		bucket: string,
+		move: Pick<CopyRequest, 'key' | 'toBucket' | 'toKey'>
+	): Promise<MoveConfirmation>;
 	/** Unfinished multipart uploads (they keep a bucket from being deleted), and stopping them. */
 	openUploads?(bucket: string): Promise<OpenUploads>;
 	stopOpenUploads?(
@@ -114,6 +174,7 @@ const isoSeconds = (s: number) => new Date(s * 1000).toISOString().replace('.000
 
 export function demoFiles(demo: DemoApi): FileStore {
 	return {
+		maxDelete: MAX_DELETE,
 		async access(bucket) {
 			return demo.listFiles(bucket, '') ? 'read_write' : null;
 		},
@@ -139,62 +200,6 @@ export function demoFiles(demo: DemoApi): FileStore {
 				method: 'PUT',
 				url: `${origin}${demoFilePath(bucket, key)}?expires=${expires}`,
 				expires_at: isoSeconds(expires)
-			};
-		}
-	};
-}
-
-export function unavailableFiles(): FileStore {
-	const no = () => error(503, { message: 'Files are not available in this workspace yet.' });
-	return {
-		access: async () => no(),
-		list: async () => no(),
-		startUpload: async () => no()
-	};
-}
-
-interface LiveObjectPage {
-	data: { key: string; size_bytes: number; last_modified_at: string }[];
-	prefixes: string[];
-	next_cursor: string | null;
-}
-
-export function liveFiles(fetch: NonNullable<App.Locals['apiFetch']>): FileStore {
-	return {
-		...unavailableFiles(),
-		async access() {
-			return 'read';
-		},
-		async list(bucket, prefix, cursor) {
-			const query = new URLSearchParams({ delimiter: '/', limit: '200' });
-			if (prefix) query.set('prefix', prefix);
-			if (cursor !== undefined) query.set('cursor', cursor);
-			const response = await fetch(`/v1/buckets/${encodeURIComponent(bucket)}/objects?${query}`, {
-				redirect: 'manual'
-			});
-			if (!response.ok) {
-				if (response.status === 400)
-					throw new FileError(400, 'That folder or page link is not valid.');
-				if (response.status === 403 || response.status === 404)
-					throw new FileError(response.status, 'The console cannot open this bucket.');
-				throw new FileError(503, 'Files are temporarily unavailable. Try again in a minute.');
-			}
-			const page: LiveObjectPage = await response.json();
-			return {
-				folders: page.prefixes
-					.filter((folder) => folder.startsWith(prefix) && folder !== prefix && validPrefix(folder))
-					.map((folder) => ({ prefix: folder, name: folder.slice(prefix.length, -1) })),
-				files: page.data
-					.filter((file) => file.key.startsWith(prefix) && file.key !== prefix)
-					.map((file) => ({
-						key: file.key,
-						name: file.key.slice(prefix.length),
-						size: file.size_bytes,
-						type: '',
-						modified: file.last_modified_at,
-						etag: ''
-					})),
-				next: page.next_cursor
 			};
 		}
 	};

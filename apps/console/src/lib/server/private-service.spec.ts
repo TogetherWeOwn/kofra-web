@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { PRIVATE_TIMEOUT, privateServiceSource, privateUpstreams } from './private-service.js';
+import {
+	outboundSource,
+	PRIVATE_TIMEOUT,
+	privateServiceSource,
+	privateUpstreams
+} from './private-service.js';
 import { mapStorage } from './tenant0/api.js';
 
 type Fetch = (request: Request, init?: RequestInit) => Promise<Response>;
@@ -7,10 +12,10 @@ type Entrypoint = {
 	send(service: string, request: Request, timeoutMs?: number): Promise<Response>;
 };
 
-async function loadEntrypoint() {
+async function loadEntrypoint(code = privateServiceSource) {
 	const runtimeImport = "import { WorkerEntrypoint } from 'cloudflare:workers';";
-	expect(privateServiceSource).toContain(runtimeImport);
-	const source = privateServiceSource.replace(
+	expect(code).toContain(runtimeImport);
+	const source = code.replace(
 		runtimeImport,
 		'class WorkerEntrypoint { constructor(ctx, env) { this.env = env; } }'
 	);
@@ -75,5 +80,31 @@ describe('private service', () => {
 		expect((err as Error).name).toBe('Error');
 		expect((err as Error).message).toBe('Private console service unavailable');
 		expect(mapStorage(err).code).toBe('internal_error');
+	});
+
+	it('gives storage links a Worker without service bindings, and the services one without a way out', async () => {
+		const loaded: Record<string, { env?: object; globalOutbound?: null }> = {};
+		const Outbound = (await loadEntrypoint(outboundSource)) as unknown as new () => object;
+		const upstreams = privateUpstreams({
+			STORAGE: { fetch: async () => new Response() },
+			CONSOLE_VERSION: { id: 'v-test' },
+			PRIVATE_SERVICE: {
+				get: (name, load) => {
+					loaded[name!] = load() as (typeof loaded)[string];
+					return { getEntrypoint: () => new Outbound() } as never;
+				}
+			}
+		});
+		const link = 'https://storage.example.test/file?X-Amz-Signature=secret';
+		vi.stubGlobal('fetch', async () => {
+			throw new Error(`cannot reach ${link}`);
+		});
+		const err = await upstreams.OUTBOUND!.fetch(new Request(link)).catch((e: unknown) => e);
+		vi.unstubAllGlobals();
+		expect(String(err)).not.toContain('secret');
+		await upstreams.STORAGE!.fetch(request()).catch(() => {});
+
+		expect(loaded['kofra-console-outbound:v-test']).not.toHaveProperty('env');
+		expect(loaded['kofra-console-service:v-test']).toHaveProperty('globalOutbound', null);
 	});
 });

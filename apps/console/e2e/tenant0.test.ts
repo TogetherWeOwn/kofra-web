@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page, type Route } from '@playwright/test';
+import { randomBytes } from 'node:crypto';
 import { rcloneFirstUpload } from '../src/lib/snippets.js';
 import { FAKE as STORAGE } from './fake-storage.js';
 import { THEMES, VIEWPORTS } from './pages';
@@ -183,13 +184,26 @@ test('upload a small and a multipart file; an existing name is never replaced', 
 		mimeType: 'text/plain',
 		buffer: Buffer.from('replacement')
 	});
-	await expect(page.getByText(/Failed: "hello.txt" already exists/)).toBeVisible();
-	const again = await request.get(
-		(await request.get(href!.replace('big.bin', 'hello.txt'), { maxRedirects: 0 })).headers()[
-			'location'
-		]!
-	);
-	expect(await again.text()).toBe('hello there');
+	await expect(
+		page.getByText('Failed: "hello.txt" already exists. Give your file a different name')
+	).toBeVisible();
+	await expect(page.getByRole('button', { name: /^Retry/ })).toHaveCount(0);
+	const bytesOf = async (name: string) => {
+		const link = await request.get(href!.replace('big.bin', name), { maxRedirects: 0 });
+		return (await request.get(link.headers()['location']!)).text();
+	};
+	expect(await bytesOf('hello.txt')).toBe('hello there');
+	const area = page.getByRole('group', { name: 'Upload area' });
+	await expect(area).toContainText('If a name is taken, choose a different name');
+	await expect(area).not.toContainText(/delete/i);
+	await page.locator('input[type="file"]').setInputFiles({
+		name: 'hello-2.txt',
+		mimeType: 'text/plain',
+		buffer: Buffer.from('replacement')
+	});
+	await expect(page.getByText('Uploaded, 11 B')).toBeVisible();
+	expect(await bytesOf('hello-2.txt')).toBe('replacement');
+	expect(await bytesOf('hello.txt')).toBe('hello there');
 });
 
 test('leaving the page during a multipart upload stops it on storage', async ({
@@ -229,12 +243,16 @@ test('leaving the page during a multipart upload stops it on storage', async ({
 	await expect(main(page).getByRole('rowheader', { name: 'leave.bin' })).toHaveCount(0);
 });
 
-test('a multipart upload whose part fails is stopped on storage', async ({ page, request }) => {
+const secondPart = (url: URL) =>
+	url.pathname === '/buckets/scratch/upload/part' && url.searchParams.get('n') === '2';
+
+test('a multipart upload whose part is refused is stopped on storage', async ({
+	page,
+	request
+}) => {
 	await page.goto('/buckets/scratch');
 	await ready(page);
-	const secondPart = (url: URL) =>
-		url.pathname === '/buckets/scratch/upload/part' && url.searchParams.get('n') === '2';
-	await page.route(secondPart, (route) => route.fulfill({ status: 500 }));
+	await page.route(secondPart, (route) => route.fulfill({ status: 400 }));
 	const failed = page.waitForResponse((res) => secondPart(new URL(res.url())));
 	const open = async () =>
 		((await (await request.get(`${FAKE}/__test/uploads`)).json()) as { open: number }).open;
@@ -245,6 +263,328 @@ test('a multipart upload whose part fails is stopped on storage', async ({ page,
 	});
 	await failed;
 	await expect.poll(open).toBe(0);
+});
+
+test('an upload that lost its connection goes on from the stored parts on Retry', async ({
+	page
+}) => {
+	// The automatic retries alone wait 12 seconds.
+	test.setTimeout(60_000);
+	await page.goto('/buckets/scratch');
+	await ready(page);
+	const stored: string[] = [];
+	page.on('response', (res) => {
+		const url = new URL(res.url());
+		if (url.pathname.endsWith('/upload/part') && res.ok()) stored.push(url.searchParams.get('n')!);
+	});
+	await page.route(secondPart, (route) => route.abort());
+	const buffer = Buffer.alloc(40 * 1024 * 1024, 6);
+	await page
+		.locator('input[type="file"]')
+		.setInputFiles({ name: 'resumed.bin', mimeType: 'application/octet-stream', buffer });
+	await expect(page.getByText('Failed: The connection dropped.')).toBeVisible({ timeout: 30_000 });
+	await page.unroute(secondPart);
+	await page.getByRole('button', { name: 'Retry resumed.bin' }).click();
+	await expect(main(page).getByRole('rowheader', { name: 'resumed.bin' })).toBeVisible();
+	expect(stored).toEqual(['1', '2', '3']);
+});
+
+/** Every way the page can ask for its file list again: as a page, as its data, as the list. */
+const listAgain = (url: URL) =>
+	/^\/buckets\/scratch(\/__data\.json|\/listing)?$/.test(url.pathname);
+const textFile = (name: string) => ({
+	name,
+	mimeType: 'text/plain',
+	buffer: Buffer.from(name)
+});
+
+test('a long outage keeps the failed file and its Retry beside one that was uploaded', async ({
+	page,
+	context,
+	request
+}) => {
+	// The automatic retries alone wait 12 seconds.
+	test.setTimeout(60_000);
+	await page.goto('/buckets/scratch');
+	await ready(page);
+	const sent: string[] = [];
+	page.on('response', (res) => {
+		const url = new URL(res.url());
+		if (url.pathname.endsWith('/upload/part') && res.ok()) sent.push(url.searchParams.get('n')!);
+	});
+	// Part 2 waits until the whole connection is gone.
+	const offline = Promise.withResolvers<void>();
+	await page.route(secondPart, async (route) => {
+		await offline.promise;
+		await route.abort();
+	});
+	const reached = page.waitForRequest((req) => secondPart(new URL(req.url())));
+	const buffer = randomBytes(40 * 1024 * 1024);
+	await page.locator('input[type="file"]').setInputFiles([
+		{ name: 'before.txt', mimeType: 'text/plain', buffer: Buffer.from('before') },
+		{ name: 'outage.bin', mimeType: 'application/octet-stream', buffer }
+	]);
+	await reached;
+	await context.setOffline(true);
+	offline.resolve();
+	await expect(page.getByText('Failed: The connection dropped.')).toBeVisible({ timeout: 30_000 });
+	const row = (name: string) => main(page).getByRole('rowheader', { name });
+	const list = page.getByRole('listitem');
+	await expect(page.getByText('could not be refreshed')).toBeVisible();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('scratch');
+	await expect(list.filter({ hasText: 'before.txt' })).toContainText('Uploaded, 6 B');
+	await expect(row('before.txt')).toHaveCount(0);
+
+	await context.setOffline(false);
+	await page.unroute(secondPart);
+	// With the connection back, the list can still be unavailable.
+	await page.route(listAgain, (route) => route.abort());
+	await page.locator('input[type="file"]').setInputFiles({
+		name: 'after.txt',
+		mimeType: 'text/plain',
+		buffer: Buffer.from('after')
+	});
+	await expect(list.filter({ hasText: 'after.txt' })).toContainText('Uploaded, 5 B');
+	await expect(page.getByRole('button', { name: 'Retry outage.bin' })).toBeVisible();
+	await page.unroute(listAgain);
+	await page.getByRole('button', { name: 'Refresh the list' }).click();
+	for (const name of ['before.txt', 'after.txt']) await expect(row(name)).toBeVisible();
+	await expect(page.getByText('could not be refreshed')).toHaveCount(0);
+
+	await page.getByRole('button', { name: 'Retry outage.bin' }).click();
+	await expect(row('outage.bin')).toBeVisible();
+	expect(sent).toEqual(['1', '2', '3']);
+	const got = await request.get('/buckets/scratch/download?key=outage.bin');
+	expect(buffer.equals(await got.body())).toBe(true);
+});
+
+test('files added while the list is still refreshed are uploaded at once', async ({ page }) => {
+	await page.goto('/buckets/scratch');
+	await ready(page);
+	const answered = Promise.withResolvers<void>();
+	await page.route(listAgain, async (route) => {
+		await answered.promise;
+		await route.continue().catch(() => {});
+	});
+	const asked = page.waitForRequest((req) => listAgain(new URL(req.url())));
+	const input = page.locator('input[type="file"]');
+	const list = page.getByRole('listitem');
+	const row = (file: string) => main(page).getByRole('rowheader', { name: file });
+	await input.setInputFiles(textFile('first.txt'));
+	await asked;
+	await input.setInputFiles([textFile('second.txt'), textFile('third.txt')]);
+	for (const file of ['first.txt', 'second.txt', 'third.txt'])
+		await expect(list.filter({ hasText: file })).toContainText('Uploaded');
+	await expect(row('second.txt')).toHaveCount(0);
+	answered.resolve();
+	for (const file of ['first.txt', 'second.txt', 'third.txt'])
+		await expect(row(file)).toBeVisible();
+});
+
+for (const [what, fail] of [
+	['gets no answer', (route: Route) => route.abort()],
+	['answers 500', (route: Route) => route.fulfill({ status: 500, body: 'no' })]
+] as const)
+	for (const [which, url] of [
+		['every request for the list', listAgain],
+		['only its data', (u: URL) => /\/(__data\.json|listing)$/.test(u.pathname)]
+	] as const)
+		test(`an upload stays reported when ${which} ${what}, and the list recovers`, async ({
+			page
+		}) => {
+			await page.goto('/buckets/scratch');
+			await ready(page);
+			await page.route(url, fail);
+			const input = page.locator('input[type="file"]');
+			const list = page.getByRole('listitem');
+			const row = (file: string) => main(page).getByRole('rowheader', { name: file });
+			await input.setInputFiles(textFile('first.txt'));
+			await expect(page.getByText('could not be refreshed')).toBeVisible();
+			await expect(page.getByRole('heading', { level: 1 })).toHaveText('scratch');
+			await expect(list.filter({ hasText: 'first.txt' })).toContainText('Uploaded, 9 B');
+			await expect(row('first.txt')).toHaveCount(0);
+			const refresh = page.getByRole('button', { name: 'Refresh the list' });
+			await refresh.click();
+			await expect(page.getByText('could not be refreshed')).toBeVisible();
+			await page.unroute(url);
+			await refresh.click();
+			await expect(row('first.txt')).toBeVisible();
+			await expect(page.getByText('could not be refreshed')).toHaveCount(0);
+			await expect(list.filter({ hasText: 'first.txt' })).toContainText('Uploaded, 9 B');
+		});
+
+test('a list that takes long is said to be behind, and still comes in', async ({ page }) => {
+	await page.clock.install();
+	await page.goto('/buckets/scratch');
+	await ready(page);
+	const answered = Promise.withResolvers<void>();
+	await page.route(listAgain, async (route) => {
+		await answered.promise;
+		await route.continue().catch(() => {});
+	});
+	const asked = page.waitForRequest((req) => listAgain(new URL(req.url())));
+	await page.locator('input[type="file"]').setInputFiles(textFile('slow-list.txt'));
+	await asked;
+	const again = main(page).getByRole('button', { name: 'Refresh the list' });
+	await expect(page.getByRole('listitem').filter({ hasText: 'slow-list.txt' })).toContainText(
+		'Uploaded'
+	);
+	await expect(again).toHaveCount(0);
+	await page.clock.fastForward(10_000);
+	await expect(again).toBeVisible();
+	answered.resolve();
+	await expect(main(page).getByRole('rowheader', { name: 'slow-list.txt' })).toBeVisible();
+	await expect(again).toHaveCount(0);
+});
+
+test('a small upload whose answer is lost shows in the list, beside a file left to retry', async ({
+	page
+}) => {
+	test.setTimeout(60_000);
+	await page.goto('/buckets/scratch');
+	await ready(page);
+	const object = (url: URL) => url.pathname === '/buckets/scratch/upload/object';
+	let calls = 0;
+	await page.route(object, async (route) => {
+		// The first file is stored, but its answer never arrives; the second one is never sent.
+		if (++calls === 1) expect((await route.fetch()).ok()).toBe(true);
+		if (calls === 2) return route.continue();
+		await route.abort();
+	});
+	const list = page.getByRole('listitem');
+	const row = (file: string) => main(page).getByRole('rowheader', { name: file });
+	await page
+		.locator('input[type="file"]')
+		.setInputFiles([textFile('lost.txt'), textFile('later.txt')]);
+	await expect(list.filter({ hasText: 'lost.txt' })).toContainText('may have finished');
+	await expect(list.filter({ hasText: 'later.txt' })).toContainText('The connection dropped.', {
+		timeout: 30_000
+	});
+	await expect(row('lost.txt')).toBeVisible();
+	await expect(row('later.txt')).toHaveCount(0);
+	await page.unroute(object);
+	await page.getByRole('button', { name: 'Retry later.txt' }).click();
+	await expect(list.filter({ hasText: 'later.txt' })).toContainText('Uploaded, 9 B');
+	await expect(row('later.txt')).toBeVisible();
+	await expect(list.filter({ hasText: 'lost.txt' })).toContainText('may have finished');
+});
+
+const completed = (url: URL) => url.pathname === '/buckets/scratch/upload/complete';
+const bigFile = (name: string) => ({
+	name,
+	mimeType: 'application/octet-stream',
+	buffer: Buffer.alloc(16 * 1024 * 1024 + 1, 5)
+});
+
+test('an upload whose answer was lost is Uploaded only while its own file is there', async ({
+	page,
+	request
+}) => {
+	test.setTimeout(60_000);
+	await page.goto('/buckets/scratch');
+	await ready(page);
+	const object = (name: string) => `${FAKE}/__test/object/scratch/${name}`;
+	const change = [
+		async () => {},
+		() => request.post(object('swapped.bin')),
+		() => request.delete(object('removed.bin'))
+	];
+	let lost = 0;
+	const tried = new Map<string, number>();
+	// Storage finishes each upload. Its first answer is lost, and the file changes before the next try.
+	await page.route(completed, async (route) => {
+		const { token } = route.request().postDataJSON() as { token: string };
+		tried.set(token, (tried.get(token) ?? 0) + 1);
+		if (tried.get(token)! > 1) return route.continue();
+		expect((await route.fetch()).ok()).toBe(true);
+		await change[lost++]!();
+		await route.abort();
+	});
+	await page
+		.locator('input[type="file"]')
+		.setInputFiles(['same.bin', 'swapped.bin', 'removed.bin'].map(bigFile));
+	const row = (name: string) => page.getByRole('listitem').filter({ hasText: name });
+	const announced = page.locator('section', { hasText: 'Upload files' }).getByRole('status');
+	await expect(announced).toHaveText('1 uploaded, 2 not confirmed.', { timeout: 30_000 });
+	await expect(row('same.bin')).toContainText('Uploaded, 16');
+	for (const name of ['swapped.bin', 'removed.bin']) {
+		await expect(row(name)).toContainText('Not confirmed: ');
+		await expect(row(name)).toContainText('Keep your original file');
+	}
+	expect([...tried.values()]).toEqual([2, 2, 2]);
+
+	// Each starts again as a new upload, which never replaces the file that is there now.
+	lost = 0;
+	change.fill(async () => {});
+	await page.getByRole('button', { name: 'Retry all 2 files' }).click();
+	await expect(announced).toHaveText('1 uploaded, 1 failed.', { timeout: 30_000 });
+	await expect(row('removed.bin')).toContainText('Uploaded, 16');
+	await expect(row('swapped.bin')).toContainText('Give your file a different name');
+	await expect(row('swapped.bin').getByRole('button')).toHaveCount(0);
+	const kept = await request.get('/buckets/scratch/download?key=swapped.bin');
+	expect(await kept.text()).toBe('of someone else');
+	expect(
+		((await (await request.get(`${FAKE}/__test/uploads`)).json()) as { open: number }).open
+	).toBe(0);
+});
+
+test('an upload that storage forgot in a rebuild is not said to be gone', async ({
+	page,
+	request
+}) => {
+	test.setTimeout(60_000);
+	await page.goto('/buckets/scratch');
+	await ready(page);
+	const forget = async (route: Route) => {
+		expect((await route.fetch()).ok()).toBe(true);
+		expect((await request.post(`${FAKE}/__test/forget`)).status()).toBe(204);
+		await route.abort();
+	};
+	await page.route(completed, forget, { times: 1 });
+	const file = bigFile('rebuilt.bin');
+	await page.locator('input[type="file"]').setInputFiles(file);
+	const row = page.getByRole('listitem').filter({ hasText: file.name });
+	const announced = page.locator('section', { hasText: 'Upload files' }).getByRole('status');
+	await expect(announced).toHaveText('0 uploaded, 1 not confirmed.', { timeout: 30_000 });
+	await expect(row).toContainText(
+		"Not confirmed: Storage cannot confirm that this upload's file is at this name now. It may be there, or it may have been replaced or deleted. Keep your original file, and check what is stored under this name."
+	);
+	const stored = async () =>
+		(await (await request.get(`/buckets/scratch/download?key=${file.name}`)).body()).equals(
+			file.buffer
+		);
+	expect(await stored()).toBe(true);
+	await page.getByRole('button', { name: `Retry ${file.name}` }).click();
+	await expect(announced).toHaveText('0 uploaded, 1 failed.');
+	await expect(row).toContainText('already exists. Give your file a different name');
+	expect(await stored()).toBe(true);
+});
+
+test('an upload with no answer at all is not confirmed, and Retry finds out', async ({
+	page,
+	request
+}) => {
+	// The automatic retries alone wait 12 seconds.
+	test.setTimeout(60_000);
+	await page.goto('/buckets/scratch');
+	await ready(page);
+	await page.route(completed, async (route) => {
+		expect((await route.fetch()).ok()).toBe(true);
+		await route.abort();
+	});
+	await page.locator('input[type="file"]').setInputFiles(bigFile('silent.bin'));
+	const row = page.getByRole('listitem').filter({ hasText: 'silent.bin' });
+	const announced = page.locator('section', { hasText: 'Upload files' }).getByRole('status');
+	await expect(announced).toHaveText('0 uploaded, 1 not confirmed.', { timeout: 30_000 });
+	await expect(row).toContainText('Not confirmed: The connection dropped. Keep your original file');
+	await page.unroute(completed);
+	await request.delete(`${FAKE}/__test/object/scratch/silent.bin`);
+	await page.getByRole('button', { name: 'Retry silent.bin' }).click();
+	await expect(row).toContainText('or it may have been replaced or deleted');
+	await expect(announced).toHaveText('0 uploaded, 1 not confirmed.');
+	await page.getByRole('button', { name: 'Retry silent.bin' }).click();
+	await expect(announced).toHaveText('1 uploaded.');
+	await expect(row).toContainText('Uploaded, 16');
 });
 
 test('a bucket with files and an unfinished upload offers no stop form', async ({
@@ -288,14 +628,19 @@ test('an unfinished upload left behind can be stopped from the delete page', asy
 	expect((await request.post(`${FAKE}/__test/age-uploads`)).status()).toBe(204);
 	await page.goto('/buckets/scratch/delete');
 	await expect(page.getByText('This bucket has unfinished uploads')).toBeVisible();
+	await expect(page.getByText('stopping its uploads does not change that')).toBeVisible();
 	await ready(page);
 	await page.getByLabel('Stop the unfinished uploads in scratch').check();
 	await page.getByRole('button', { name: 'Stop unfinished uploads' }).click();
 	await expect(page).toHaveURL(/\/buckets\/scratch\/delete$/);
+	const plan = page.getByText('Deletes the bucket scratch, unless storage keeps it.');
+	await expect(plan).toBeVisible();
 	await page.getByLabel('Type scratch to confirm').fill('scratch');
 	await page.getByRole('button', { name: 'Delete bucket' }).click();
 	// The service keeps a bucket that ever opened an upload, and the page says why.
-	await expect(page.getByText('has held files before, so it is kept')).toBeVisible();
+	await expect(page.getByText('The bucket "scratch" was not deleted.')).toBeVisible();
+	await expect(page.getByText('Storage keeps every bucket that has ever held')).toBeVisible();
+	await expect(plan).toBeVisible();
 });
 
 test('an upload address only works for what it was issued for', async ({ request }) => {
@@ -358,7 +703,7 @@ test('delete files only through the confirmation that lists them', async ({ page
 		maxRedirects: 0
 	});
 	expect(await tampered.text()).toContain('not valid');
-	await page.getByLabel('I understand that these 1 file are deleted for good.').check();
+	await page.getByLabel('I understand that this file is deleted for good.').check();
 	await page.getByRole('button', { name: 'Delete 1 file' }).click();
 	await expect(page).toHaveURL(/\/buckets\/files\?.*deleted=1/);
 	await expect(page.getByText('1 file deleted.')).toBeVisible();
@@ -468,6 +813,24 @@ test("the console's own key cannot be revoked, not even by a crafted request", a
 	expect(post.status()).toBe(403);
 	await page.goto('/keys');
 	await expect(main(page).getByRole('row', { name: /AKVLCONSOLE0000000001/ })).toBeVisible();
+});
+
+test('storage that names no file versions still takes uploads, and no delete', async ({
+	page,
+	request
+}) => {
+	expect((await request.post(`${FAKE}/__test/old`)).status()).toBe(204);
+	await page.goto('/buckets/files');
+	await ready(page);
+	await page
+		.locator('input[type="file"]')
+		.setInputFiles({ name: 'new.txt', mimeType: 'text/plain', buffer: Buffer.from('new') });
+	await expect(page.getByText('Uploaded, 3 B')).toBeVisible();
+	const refused = await page.goto('/buckets/files/delete-files?key=new.txt');
+	expect(refused?.status()).toBe(501);
+	await expect(page.getByText('nothing was deleted or moved', { exact: false })).toBeVisible();
+	await page.goto('/buckets/files');
+	await expect(page.getByText('new.txt', { exact: true })).toBeVisible();
 });
 
 const crowd = async (request: APIRequestContext, kind: 'keys' | 'first-keys' | 'buckets') =>
@@ -595,7 +958,7 @@ for (const [when, kind] of [
 		await ready(page);
 		await page.getByRole('checkbox', { name: 'Select new.txt' }).check();
 		await page.getByRole('button', { name: 'Delete selected' }).click();
-		await page.getByLabel('I understand that these 1 file are deleted for good.').check();
+		await page.getByLabel('I understand that this file is deleted for good.').check();
 		await page.getByRole('button', { name: 'Delete 1 file' }).click();
 		await expect(page.getByText('1 file deleted.')).toBeVisible();
 		await expect(m.getByRole('rowheader', { name: 'new.txt' })).toHaveCount(0);
@@ -616,7 +979,7 @@ for (const [when, kind] of [
 		expect(await writes()).toEqual([
 			...before,
 			'PUT /files/docs/new.txt',
-			'DELETE /files/docs/new.txt',
+			'POST /files',
 			`POST /_admin/keys/${STORAGE.consoleKeyId}/grants`,
 			'PUT /nntune/new.txt'
 		]);

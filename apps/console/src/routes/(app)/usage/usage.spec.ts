@@ -61,7 +61,7 @@ describe('Usage page', () => {
 });
 
 describe('Billing link on Usage', () => {
-	const owner = liveWorkspace('Example workspace', true);
+	const owner = liveWorkspace('Example workspace', 'owner', true);
 	const member = liveWorkspace('Example workspace');
 
 	it.each([

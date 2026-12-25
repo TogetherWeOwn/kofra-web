@@ -3,12 +3,13 @@ import { contractChecked } from '@kofra/api/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FAKE, FakeStorage } from '../../../../e2e/fake-storage.js';
 import { readTenant0, type Tenant0Config } from '../config.js';
-import { FileError } from '../files.js';
+import { FileError, type PutTarget } from '../files.js';
 import { StorageError, createStorageClient } from '../storage/client.js';
 import { tokenKey } from '../tokens.js';
 import { declaredLength } from '../uploads.js';
 import { LOCAL_TOKEN, Tenant0Api } from './api.js';
-import { PART_SIZE, Tenant0Files } from './files.js';
+import { PART_SIZE } from '../stored-files.js';
+import { Tenant0Files } from './files.js';
 
 const T0 = Date.UTC(2026, 0, 2, 9);
 const freezeClock = () => vi.useFakeTimers({ now: T0, toFake: ['Date'] });
@@ -217,7 +218,7 @@ describe('tenant0 transport: the contract over the storage service', () => {
 		const err = await api.buckets.delete({ bucket: 'full' }).catch((e: unknown) => e);
 		expect(err).toBeInstanceOf(KofraError);
 		expect((err as KofraError).code).toBe('bucket_not_empty');
-		expect((err as KofraError).problem.detail).toContain('has held files before');
+		expect((err as KofraError).problem.detail).toContain('has held files or uploads before');
 		expect(await code(api.buckets.delete({ bucket: 'nntune-x' }))).toBe('bucket_not_found');
 		expect(problems).toEqual([]);
 	});
@@ -572,10 +573,15 @@ describe('tenant0 files', () => {
 		expect(await code(files.deleteFiles('files', c.items.slice(0, 1), c.token))).toBe('file:403');
 		expect(await code(files.deleteFiles('scratch', c.items, c.token))).toBe('file:403');
 		expect(fake.buckets.get('files')!.objects.has('notes.txt')).toBe(true);
-		fake.buckets.get('files')!.objects.get('docs/readme.txt')!.etag = '"changed"';
+		// Stored again with the same bytes: another version.
+		const { objects } = fake.buckets.get('files')!;
+		objects.set('docs/readme.txt', { ...objects.get('docs/readme.txt')! });
 		const r = await files.deleteFiles('files', c.items, c.token);
-		expect(r).toEqual({ deleted: ['notes.txt'], skipped: ['docs/readme.txt'], failed: [] });
-		expect(fake.buckets.get('files')!.objects.has('docs/readme.txt')).toBe(true);
+		expect(r).toEqual({ deleted: ['notes.txt'], skipped: ['docs/readme.txt'], unconfirmed: [] });
+		expect(objects.has('docs/readme.txt')).toBe(true);
+		objects.set('notes.txt', { ...objects.get('docs/readme.txt')! });
+		expect((await files.deleteFiles('files', c.items, c.token)).deleted).toEqual([]);
+		expect(objects.has('notes.txt')).toBe(true);
 		expect(await code(files.confirmDelete('files', []))).toBe('file:400');
 		expect(
 			await code(
@@ -585,6 +591,31 @@ describe('tenant0 files', () => {
 				)
 			)
 		).toBe('file:400');
+	});
+
+	it('deletes nothing on storage that names no version, or takes none', async () => {
+		const { files, fake } = setup();
+		const c = await files.confirmDelete('files', ['notes.txt']);
+		fake.old = true;
+		expect(await code(files.confirmDelete('files', ['notes.txt']))).toBe('file:501');
+		expect(await code(files.deleteFiles('files', c.items, c.token))).toBe('file:501');
+		expect(fake.buckets.get('files')!.objects.has('notes.txt')).toBe(true);
+		const { url } = (await files.startUpload('files', 'new.txt', 1, '', 'https://c')) as PutTarget;
+		const g = await files.uploadGrant('files', new URL(url).searchParams.get('t'), 'put');
+		await files.putObject(g, stream(new Uint8Array(1)), 1);
+		expect(fake.buckets.get('files')!.objects.has('new.txt')).toBe(true);
+	});
+
+	it('does not say what a delete did when its answer is lost', async () => {
+		const { files, fake, cfg } = setup();
+		const c = await files.confirmDelete('files', ['notes.txt']);
+		cfg.storage.upstream.fetch = async (request) => {
+			const res = await fake.fetch(request);
+			if (new URL(request.url).searchParams.has('delete')) throw new TypeError('lost');
+			return res;
+		};
+		const lost = { deleted: [], skipped: [], unconfirmed: ['notes.txt'] };
+		expect(await files.deleteFiles('files', c.items, c.token)).toEqual(lost);
 	});
 
 	it('still aborts a multipart upload after its token expired, and nothing else', async () => {

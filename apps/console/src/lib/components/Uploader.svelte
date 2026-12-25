@@ -2,16 +2,26 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import { Upload } from '#lib/icons.js';
 	import { onDestroy } from 'svelte';
-	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { bytes } from '#lib/format.js';
+	import { bucketListingHref, fileHref } from '#lib/links.js';
 	import { uploadKey, validKey } from '#lib/paths.js';
+	import type { BucketList } from '#lib/server/bucket-list.js';
+	import { TransferError, upload, type Transfer } from '#lib/transfer.js';
 
 	let {
 		bucket,
 		prefix,
-		sample = false
-	}: { bucket: string; prefix: string; sample?: boolean } = $props();
+		sample = false,
+		canOpen,
+		onlist
+	}: {
+		bucket: string;
+		prefix: string;
+		sample?: boolean;
+		canOpen: boolean;
+		onlist: (list: BucketList) => void;
+	} = $props();
 
 	interface Item {
 		id: number;
@@ -20,192 +30,137 @@
 		sent: number;
 		state: 'waiting' | 'uploading' | 'done' | 'failed';
 		message?: string;
+		/** Another try cannot work. */
+		final?: boolean;
+		/** Nobody can say whether this file is stored: see `Transfer`. */
+		unsure?: boolean;
 	}
-	type Target =
-		| { method: 'PUT'; url: string }
-		| {
-				method: 'MULTIPART';
-				part_url: string;
-				complete_url: string;
-				abort_url: string;
-				token: string;
-				part_size: number;
-				part_count: number;
-		  };
 	let items = $state<Item[]>([]);
 	let dragging = $state(false);
 	let announce = $state('');
 	let next = 0;
 	let input: HTMLInputElement;
 
+	const retryable = $derived(items.filter((i) => i.state === 'failed' && !i.final));
 	const active = $derived(items.some((i) => i.state === 'waiting' || i.state === 'uploading'));
 
-	function csrf(url: string): Record<string, string> {
-		const token = page.data.csrf as string | undefined;
-		return token && new URL(url, location.origin).origin === location.origin
-			? { 'x-kofra-csrf': token }
-			: {};
-	}
-
-	async function answer(res: Response, fallback: string) {
-		const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-		if (!res.ok) throw new Error(typeof body.message === 'string' ? body.message : fallback);
-		return body;
-	}
-
-	async function post(url: string, body: unknown) {
-		// Not cancelled when the page navigates: an upload the server has just started must reach
-		// the page, so it can still be stopped.
-		const res = await fetch(url, {
-			method: 'POST',
-			headers: { 'content-type': 'application/json', accept: 'application/json', ...csrf(url) },
-			body: JSON.stringify(body)
-		});
-		return answer(res, `The request failed (${res.status}).`);
-	}
-
-	async function presign(key: string, file: File): Promise<Target> {
-		const body = await post(`/buckets/${encodeURIComponent(bucket)}/upload`, {
-			key,
-			size: file.size,
-			type: file.type
-		});
-		if (body.method !== 'PUT' && body.method !== 'MULTIPART')
-			throw new Error('The upload could not start.');
-		return body as unknown as Target;
-	}
-
-	function put(url: string, body: Blob, type: string, progress: (loaded: number) => void) {
-		return new Promise<Record<string, unknown>>((resolve, reject) => {
-			const xhr = new XMLHttpRequest();
-			current = xhr;
-			xhr.open('PUT', url);
-			if (type) xhr.setRequestHeader('content-type', type);
-			for (const [name, value] of Object.entries(csrf(url))) xhr.setRequestHeader(name, value);
-			xhr.upload.onprogress = (e) => progress(e.loaded);
-			xhr.onload = () => {
-				let parsed: Record<string, unknown> = {};
-				try {
-					parsed = JSON.parse(xhr.responseText) as Record<string, unknown>;
-				} catch {}
-				if (xhr.status >= 200 && xhr.status < 300) return resolve(parsed);
-				reject(
-					new Error(
-						typeof parsed.message === 'string'
-							? parsed.message
-							: `The upload failed (${xhr.status}).`
-					)
-				);
-			};
-			xhr.onerror = () => reject(new Error('The connection dropped.'));
-			xhr.onabort = () => reject(new Error('The upload was stopped.'));
-			xhr.send(body);
-		});
-	}
-
-	let openUpload: Extract<Target, { method: 'MULTIPART' }> | null = null;
-
-	/** keepalive lets this request finish while the page goes away. */
-	function abortUpload(target: Extract<Target, { method: 'MULTIPART' }>) {
-		fetch(target.abort_url, {
-			method: 'POST',
-			headers: { 'content-type': 'application/json', ...csrf(target.abort_url) },
-			body: JSON.stringify({ token: target.token }),
-			keepalive: true
-		}).catch(() => {});
-	}
-
-	async function send(item: Item, file: File, target: Target) {
-		if (target.method === 'PUT') {
-			await put(target.url, file, file.type, (n) => (item.sent = n));
-			return;
-		}
-		openUpload = target;
-		const parts: { part: number; etag: string }[] = [];
-		try {
-			for (let n = 1; n <= target.part_count; n++) {
-				const start = (n - 1) * target.part_size;
-				const blob = file.slice(start, Math.min(start + target.part_size, file.size));
-				const r = await put(
-					`${target.part_url}&n=${n}`,
-					blob,
-					'application/octet-stream',
-					(loaded) => (item.sent = start + loaded)
-				);
-				parts.push({ part: n, etag: String(r.etag ?? '') });
-				if (stopped) throw new Error('The upload was stopped.');
-			}
-			await post(target.complete_url, { token: target.token, parts });
-			openUpload = null;
-		} catch (err) {
-			// Storage never clears an unfinished upload on its own: stop it, so its parts are dropped.
-			if (openUpload) abortUpload(openUpload);
-			openUpload = null;
-			throw err;
-		}
-	}
-
-	const queue: { id: number; file: File }[] = [];
+	const LIST_WAIT_MS = 10_000;
+	const transfers = new Map<number, Transfer>();
+	const queue: number[] = [];
 	let running = false;
-	let current: XMLHttpRequest | null = null;
 	let stopped = false;
+	let check = new AbortController();
+	/** The bucket may hold files that the list does not show. */
+	let stale = false;
+	/** The last try to refresh the list failed, or takes long. */
+	let behind = $state(false);
 	function leave() {
 		stopped = true;
+		check.abort();
 		queue.length = 0;
-		current?.abort();
-		if (openUpload) abortUpload(openUpload);
-		openUpload = null;
+		for (const t of transfers.values()) t.discard();
+		transfers.clear();
 	}
 	onDestroy(leave);
 
-	async function start(files: { file: File; path: string }[]) {
+	function start(files: { file: File; path: string }[]) {
 		for (const { file, path } of files) {
-			const item: Item = {
-				id: next++,
-				key: uploadKey(prefix, path),
-				size: file.size,
-				sent: 0,
-				state: 'waiting'
-			};
-			items.push(item);
-			queue.push({ id: item.id, file });
+			const id = next++;
+			const key = uploadKey(prefix, path);
+			items.push({ id, key, size: file.size, sent: 0, state: 'waiting' });
+			transfers.set(id, upload(bucket, key, file, page.data.csrf as string | undefined));
+			queue.push(id);
 		}
+		void work();
+	}
+
+	function retry(ids: number[]) {
+		for (const id of ids) {
+			const it = items.find((i) => i.id === id)!;
+			it.state = 'waiting';
+			it.message = undefined;
+			it.unsure = false;
+			queue.push(id);
+		}
+		void work();
+	}
+
+	async function work() {
 		if (running) return;
 		running = true;
+		check.abort();
+		while (queue.length) await send();
+		running = false;
+		if (!stopped && stale) await refresh();
+	}
+
+	/**
+	 * Reads the list and nothing else. Loading the page's data again would put an error page here
+	 * when it fails, and the uploads, with the files to retry, would go with it.
+	 */
+	async function refresh() {
+		check.abort();
+		const { signal } = (check = new AbortController());
+		const { href, search } = location;
+		const late = setTimeout(() => (behind = true), LIST_WAIT_MS);
+		try {
+			const res = await fetch(bucketListingHref(bucket, search), { signal, redirect: 'manual' });
+			if (!res.ok) throw new Error(`The list answered ${res.status}.`);
+			const list = (await res.json()) as BucketList;
+			// Another folder or bucket may be open by now.
+			if (signal.aborted || location.href !== href) return;
+			onlist(list);
+			stale = behind = false;
+		} catch {
+			if (!signal.aborted) behind = true;
+		} finally {
+			clearTimeout(late);
+		}
+	}
+
+	async function send() {
 		let ok = 0;
 		let failed = 0;
+		let unsure = 0;
 		announce = 'Uploading.';
 		while (queue.length) {
-			const { id, file } = queue.shift()!;
+			const id = queue.shift()!;
 			// The proxied copy in `items`, so progress updates are reactive.
 			const it = items.find((i) => i.id === id)!;
 			if (!validKey(it.key)) {
 				it.state = 'failed';
 				it.message = 'That file name or path is not allowed.';
+				it.final = true;
 				failed++;
 				continue;
 			}
 			it.state = 'uploading';
+			const transfer = transfers.get(id)!;
 			try {
-				const target = await presign(it.key, file);
-				if (stopped) {
-					if (target.method === 'MULTIPART') abortUpload(target);
-					break;
-				}
-				await send(it, file, target);
+				await transfer.run((n) => (it.sent = n));
+				transfers.delete(id);
+				stale = true;
 				it.state = 'done';
 				it.sent = it.size;
 				ok++;
 			} catch (err) {
+				if (stopped) return;
 				it.state = 'failed';
 				it.message = err instanceof Error ? err.message : 'The upload failed.';
-				failed++;
+				if (transfer.unsure) {
+					stale = true;
+					it.unsure = true;
+					unsure++;
+				} else {
+					failed++;
+					if (err instanceof TransferError && err.code === 'taken') {
+						it.message += ' Give your file a different name, then upload it again.';
+						it.final = true;
+					}
+				}
 			}
 		}
-		running = false;
-		if (stopped) return;
-		announce = `${ok} uploaded${failed ? `, ${failed} failed` : ''}.`;
-		await invalidateAll();
+		announce = `${ok} uploaded${unsure ? `, ${unsure} not confirmed` : ''}${failed ? `, ${failed} failed` : ''}.`;
 	}
 
 	function picked(e: Event) {
@@ -258,7 +213,7 @@
 			{#if sample}
 				The demo accepts files up to 25 MB and keeps only their names and sizes.
 			{:else}
-				A file with the same name is never replaced: delete it first.
+				Uploads never replace a file. If a name is taken, choose a different name for yours.
 			{/if}
 		</p>
 	</div>
@@ -275,13 +230,45 @@
 					></progress>
 					<span class="st" class:bad={it.state === 'failed'}>
 						{#if it.state === 'done'}Uploaded, {bytes(it.size)}
-						{:else if it.state === 'failed'}Failed: {it.message}
+						{:else if it.state === 'failed'}
+							{it.unsure ? 'Not confirmed' : 'Failed'}: {it.message}
+							{#if it.unsure}
+								Keep your original file, and check what is stored under this name.
+								{#if canOpen}
+									<a href={fileHref(bucket, it.key)} target="_blank">Open the file in a new tab</a>
+								{/if}
+							{/if}
+							{#if !it.final}
+								<button
+									class="btn-plain btn-sm"
+									type="button"
+									aria-label="Retry {it.key}"
+									onclick={() => retry([it.id])}
+								>
+									Retry
+								</button>
+							{/if}
 						{:else if it.state === 'uploading'}{bytes(it.sent)} of {bytes(it.size)}
 						{:else}Waiting{/if}
 					</span>
 				</li>
 			{/each}
 		</ul>
+		{#if retryable.length > 1}
+			<button
+				class="btn-plain btn-sm all"
+				type="button"
+				onclick={() => retry(retryable.map((i) => i.id))}
+			>
+				Retry all {retryable.length} files
+			</button>
+		{/if}
+		{#if !active && behind}
+			<p class="muted">
+				The file list below could not be refreshed yet, so new files may be missing from it.
+				<button class="btn-plain btn-sm" type="button" onclick={refresh}>Refresh the list</button>
+			</p>
+		{/if}
 	{/if}
 	<noscript>
 		<p>Uploading from the browser needs JavaScript. Any S3 tool works without it.</p>
@@ -331,6 +318,9 @@
 	}
 	.st.bad {
 		color: var(--color-danger);
+	}
+	.all {
+		justify-self: start;
 	}
 	@media (max-width: 640px) {
 		.list li {
