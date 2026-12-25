@@ -14,10 +14,13 @@
   - `startUpload`: the storage service sends no CORS headers for the console, so a browser cannot
     PUT to it directly. The console hands out a URL on itself. The service never clears an
     unfinished multipart upload by itself, so the page aborts it when an upload is refused or the
-    page is left. Parts of an upload that lost its connection are kept for Retry. While a file is
-    left to retry, the page does not refresh its data: a refresh that fails would replace the page,
-    and the files to retry with it. Before a refresh the page asks whether it still loads; files
-    added meanwhile are uploaded at once.
+    page is left. Parts of an upload that lost its connection are kept for Retry. After uploads the
+    page reads its file list alone (`/buckets/[bucket]/listing`), never all its data: a page load
+    that fails would replace the page, and the files to retry with it. A list that cannot be read
+    leaves the uploads as they are and offers to try again. Files added meanwhile are uploaded at
+    once.
+  - A small upload whose answer was lost is sent again and finds a file of that name. The page
+    cannot tell whether the first try stored it, so it says "Not confirmed" and shows the new list.
   - Leaving the page without a connection cannot abort an upload, so its parts stay in storage.
     `tenant0` can stop such an upload from the bucket's delete page once it is 13 hours old and the
     bucket holds no files. `live` can neither list nor stop one.

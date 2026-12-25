@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page, type Route } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { rcloneFirstUpload } from '../src/lib/snippets.js';
 import { FAKE as STORAGE } from './fake-storage.js';
@@ -276,6 +276,15 @@ test('an upload that lost its connection goes on from the stored parts on Retry'
 	expect(stored).toEqual(['1', '2', '3']);
 });
 
+/** Every way the page can ask for its file list again: as a page, as its data, as the list. */
+const listAgain = (url: URL) =>
+	/^\/buckets\/scratch(\/__data\.json|\/listing)?$/.test(url.pathname);
+const textFile = (name: string) => ({
+	name,
+	mimeType: 'text/plain',
+	buffer: Buffer.from(name)
+});
+
 test('a long outage keeps the failed file and its Retry beside one that was uploaded', async ({
 	page,
 	context,
@@ -308,16 +317,15 @@ test('a long outage keeps the failed file and its Retry beside one that was uplo
 	await expect(page.getByText('Failed: The connection dropped.')).toBeVisible({ timeout: 30_000 });
 	const row = (name: string) => main(page).getByRole('rowheader', { name });
 	const list = page.getByRole('listitem');
-	await expect(page.getByText('does not show the new files')).toBeVisible();
+	await expect(page.getByText('could not be refreshed')).toBeVisible();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('scratch');
 	await expect(list.filter({ hasText: 'before.txt' })).toContainText('Uploaded, 6 B');
 	await expect(row('before.txt')).toHaveCount(0);
 
 	await context.setOffline(false);
 	await page.unroute(secondPart);
-	// With the connection back, the page's own data can still be unavailable.
-	const data = (url: URL) => url.pathname.endsWith('/__data.json');
-	await page.route(data, (route) => route.abort());
+	// With the connection back, the list can still be unavailable.
+	await page.route(listAgain, (route) => route.abort());
 	await page.locator('input[type="file"]').setInputFiles({
 		name: 'after.txt',
 		mimeType: 'text/plain',
@@ -325,70 +333,103 @@ test('a long outage keeps the failed file and its Retry beside one that was uplo
 	});
 	await expect(list.filter({ hasText: 'after.txt' })).toContainText('Uploaded, 5 B');
 	await expect(page.getByRole('button', { name: 'Retry outage.bin' })).toBeVisible();
-	await page.unroute(data);
+	await page.unroute(listAgain);
+	await page.getByRole('button', { name: 'Refresh the list' }).click();
+	for (const name of ['before.txt', 'after.txt']) await expect(row(name)).toBeVisible();
+	await expect(page.getByText('could not be refreshed')).toHaveCount(0);
 
 	await page.getByRole('button', { name: 'Retry outage.bin' }).click();
-	for (const name of ['before.txt', 'outage.bin', 'after.txt'])
-		await expect(row(name)).toBeVisible();
-	await expect(page.getByText('does not show the new files')).toHaveCount(0);
+	await expect(row('outage.bin')).toBeVisible();
 	expect(sent).toEqual(['1', '2', '3']);
 	const got = await request.get('/buckets/scratch/download?key=outage.bin');
 	expect(buffer.equals(await got.body())).toBe(true);
 });
 
-/** Both ways a page asks for its data again: as a page, and as the data alone. */
-const again = {
-	page: (url: URL) => url.pathname === '/buckets/scratch',
-	data: (url: URL) => url.pathname === '/buckets/scratch/__data.json'
-};
-const textFile = (name: string) => ({
-	name,
-	mimeType: 'text/plain',
-	buffer: Buffer.from(name)
-});
-
-for (const [name, held] of Object.entries(again))
-	test(`files added while the list still waits for its ${name} are uploaded at once`, async ({
-		page
-	}) => {
-		await page.goto('/buckets/scratch');
-		await ready(page);
-		const answered = Promise.withResolvers<void>();
-		await page.route(held, async (route) => {
-			await answered.promise;
-			await route.continue().catch(() => {});
-		});
-		const asked = page.waitForRequest((req) => held(new URL(req.url())));
-		const input = page.locator('input[type="file"]');
-		const list = page.getByRole('listitem');
-		const row = (file: string) => main(page).getByRole('rowheader', { name: file });
-		await input.setInputFiles(textFile('first.txt'));
-		await asked;
-		await input.setInputFiles([textFile('second.txt'), textFile('third.txt')]);
-		for (const file of ['first.txt', 'second.txt', 'third.txt'])
-			await expect(list.filter({ hasText: file })).toContainText('Uploaded');
-		await expect(row('second.txt')).toHaveCount(0);
-		answered.resolve();
-		for (const file of ['first.txt', 'second.txt', 'third.txt'])
-			await expect(row(file)).toBeVisible();
-	});
-
-test('a list that cannot be refreshed leaves the page and its uploads in place', async ({
-	page
-}) => {
+test('files added while the list is still refreshed are uploaded at once', async ({ page }) => {
 	await page.goto('/buckets/scratch');
 	await ready(page);
-	for (const url of Object.values(again)) await page.route(url, (route) => route.abort());
+	const answered = Promise.withResolvers<void>();
+	await page.route(listAgain, async (route) => {
+		await answered.promise;
+		await route.continue().catch(() => {});
+	});
+	const asked = page.waitForRequest((req) => listAgain(new URL(req.url())));
 	const input = page.locator('input[type="file"]');
+	const list = page.getByRole('listitem');
 	const row = (file: string) => main(page).getByRole('rowheader', { name: file });
 	await input.setInputFiles(textFile('first.txt'));
-	await expect(page.getByText('could not be refreshed')).toBeVisible();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('scratch');
-	await expect(row('first.txt')).toHaveCount(0);
-	for (const url of Object.values(again)) await page.unroute(url);
-	await input.setInputFiles(textFile('second.txt'));
-	for (const file of ['first.txt', 'second.txt']) await expect(row(file)).toBeVisible();
-	await expect(page.getByText('could not be refreshed')).toHaveCount(0);
+	await asked;
+	await input.setInputFiles([textFile('second.txt'), textFile('third.txt')]);
+	for (const file of ['first.txt', 'second.txt', 'third.txt'])
+		await expect(list.filter({ hasText: file })).toContainText('Uploaded');
+	await expect(row('second.txt')).toHaveCount(0);
+	answered.resolve();
+	for (const file of ['first.txt', 'second.txt', 'third.txt'])
+		await expect(row(file)).toBeVisible();
+});
+
+for (const [what, fail] of [
+	['gets no answer', (route: Route) => route.abort()],
+	['answers 500', (route: Route) => route.fulfill({ status: 500, body: 'no' })]
+] as const)
+	for (const [which, url] of [
+		['every request for the list', listAgain],
+		['only its data', (u: URL) => /\/(__data\.json|listing)$/.test(u.pathname)]
+	] as const)
+		test(`an upload stays reported when ${which} ${what}, and the list recovers`, async ({
+			page
+		}) => {
+			await page.goto('/buckets/scratch');
+			await ready(page);
+			await page.route(url, fail);
+			const input = page.locator('input[type="file"]');
+			const list = page.getByRole('listitem');
+			const row = (file: string) => main(page).getByRole('rowheader', { name: file });
+			await input.setInputFiles(textFile('first.txt'));
+			await expect(page.getByText('could not be refreshed')).toBeVisible();
+			await expect(page.getByRole('heading', { level: 1 })).toHaveText('scratch');
+			await expect(list.filter({ hasText: 'first.txt' })).toContainText('Uploaded, 9 B');
+			await expect(row('first.txt')).toHaveCount(0);
+			const refresh = page.getByRole('button', { name: 'Refresh the list' });
+			await refresh.click();
+			await expect(page.getByText('could not be refreshed')).toBeVisible();
+			await page.unroute(url);
+			await refresh.click();
+			await expect(row('first.txt')).toBeVisible();
+			await expect(page.getByText('could not be refreshed')).toHaveCount(0);
+			await expect(list.filter({ hasText: 'first.txt' })).toContainText('Uploaded, 9 B');
+		});
+
+test('a small upload whose answer is lost shows in the list, beside a file left to retry', async ({
+	page
+}) => {
+	test.setTimeout(60_000);
+	await page.goto('/buckets/scratch');
+	await ready(page);
+	const object = (url: URL) => url.pathname === '/buckets/scratch/upload/object';
+	let calls = 0;
+	await page.route(object, async (route) => {
+		// The first file is stored, but its answer never arrives; the second one is never sent.
+		if (++calls === 1) expect((await route.fetch()).ok()).toBe(true);
+		if (calls === 2) return route.continue();
+		await route.abort();
+	});
+	const list = page.getByRole('listitem');
+	const row = (file: string) => main(page).getByRole('rowheader', { name: file });
+	await page
+		.locator('input[type="file"]')
+		.setInputFiles([textFile('lost.txt'), textFile('later.txt')]);
+	await expect(list.filter({ hasText: 'lost.txt' })).toContainText('may have finished');
+	await expect(list.filter({ hasText: 'later.txt' })).toContainText('The connection dropped.', {
+		timeout: 30_000
+	});
+	await expect(row('lost.txt')).toBeVisible();
+	await expect(row('later.txt')).toHaveCount(0);
+	await page.unroute(object);
+	await page.getByRole('button', { name: 'Retry later.txt' }).click();
+	await expect(list.filter({ hasText: 'later.txt' })).toContainText('Uploaded, 9 B');
+	await expect(row('later.txt')).toBeVisible();
+	await expect(list.filter({ hasText: 'lost.txt' })).toContainText('may have finished');
 });
 
 test('a bucket with files and an unfinished upload offers no stop form', async ({

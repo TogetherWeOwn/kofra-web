@@ -2,17 +2,26 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import { Upload } from '#lib/icons.js';
 	import { onDestroy } from 'svelte';
-	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { bytes } from '#lib/format.js';
+	import { bucketListingHref, fileHref } from '#lib/links.js';
 	import { uploadKey, validKey } from '#lib/paths.js';
-	import { upload, type Transfer } from '#lib/transfer.js';
+	import type { BucketList } from '#lib/server/bucket-list.js';
+	import { TransferError, upload, type Transfer } from '#lib/transfer.js';
 
 	let {
 		bucket,
 		prefix,
-		sample = false
-	}: { bucket: string; prefix: string; sample?: boolean } = $props();
+		sample = false,
+		canOpen,
+		onlist
+	}: {
+		bucket: string;
+		prefix: string;
+		sample?: boolean;
+		canOpen: boolean;
+		onlist: (list: BucketList) => void;
+	} = $props();
 
 	interface Item {
 		id: number;
@@ -23,6 +32,8 @@
 		message?: string;
 		/** Another try cannot work. */
 		final?: boolean;
+		/** The file is there, but maybe not from this upload: the answer of the first try was lost. */
+		unsure?: boolean;
 	}
 	let items = $state<Item[]>([]);
 	let dragging = $state(false);
@@ -38,7 +49,9 @@
 	let running = false;
 	let stopped = false;
 	let check = new AbortController();
-	/** The page could not be loaded again, so its file list misses the new files. */
+	/** The bucket may hold files that the list does not show. */
+	let stale = false;
+	/** The last try to refresh the list failed. */
 	let behind = $state(false);
 	function leave() {
 		stopped = true;
@@ -65,6 +78,7 @@
 			const it = items.find((i) => i.id === id)!;
 			it.state = 'waiting';
 			it.message = undefined;
+			it.unsure = false;
 			queue.push(id);
 		}
 		void work();
@@ -76,22 +90,28 @@
 		check.abort();
 		while (queue.length) await send();
 		running = false;
-		if (!stopped && !retryable.length) await refresh();
+		if (!stopped && stale) await refresh();
 	}
 
 	/**
-	 * A refresh that fails puts an error page here, and the files to upload or to retry would go
-	 * with it. So a plain request asks first whether the page loads, and new files end the wait.
+	 * Reads the list and nothing else. Loading the page's data again would put an error page here
+	 * when it fails, and the uploads, with the files to retry, would go with it.
 	 */
 	async function refresh() {
+		check.abort();
 		const { signal } = (check = new AbortController());
-		const loads = await fetch(location.href, { signal, redirect: 'manual' }).then(
-			(res) => res.ok,
-			() => false
-		);
-		if (signal.aborted) return;
-		behind = !loads;
-		if (loads) await invalidateAll().catch(() => undefined);
+		const { href, search } = location;
+		try {
+			const res = await fetch(bucketListingHref(bucket, search), { signal, redirect: 'manual' });
+			if (!res.ok) throw new Error(`The list answered ${res.status}.`);
+			const list = (await res.json()) as BucketList;
+			// Another folder or bucket may be open by now.
+			if (signal.aborted || location.href !== href) return;
+			onlist(list);
+			stale = behind = false;
+		} catch {
+			if (!signal.aborted) behind = true;
+		}
 	}
 
 	async function send() {
@@ -110,9 +130,11 @@
 				continue;
 			}
 			it.state = 'uploading';
+			const transfer = transfers.get(id)!;
 			try {
-				await transfers.get(id)!.run((n) => (it.sent = n));
+				await transfer.run((n) => (it.sent = n));
 				transfers.delete(id);
+				stale = true;
 				it.state = 'done';
 				it.sent = it.size;
 				ok++;
@@ -120,6 +142,10 @@
 				if (stopped) return;
 				it.state = 'failed';
 				it.message = err instanceof Error ? err.message : 'The upload failed.';
+				if (transfer.unsure) {
+					stale = true;
+					it.unsure = err instanceof TransferError && err.status === 409;
+				}
 				failed++;
 			}
 		}
@@ -194,7 +220,10 @@
 					<span class="st" class:bad={it.state === 'failed'}>
 						{#if it.state === 'done'}Uploaded, {bytes(it.size)}
 						{:else if it.state === 'failed'}
-							Failed: {it.message}
+							{it.unsure ? 'Not confirmed' : 'Failed'}: {it.message}
+							{#if it.unsure && canOpen}
+								<a href={fileHref(bucket, it.key)} target="_blank">Open the file in a new tab</a>
+							{/if}
 							{#if !it.final}
 								<button
 									class="btn-plain btn-sm"
@@ -220,14 +249,10 @@
 				Retry all {retryable.length} failed files
 			</button>
 		{/if}
-		{#if !active && retryable.length && items.some((i) => i.state === 'done')}
+		{#if !active && behind}
 			<p class="muted">
-				The file list below does not show the new files while a file is left to retry. Reloading the
-				page shows them, but drops the files to retry.
-			</p>
-		{:else if !active && behind}
-			<p class="muted">
-				The file list below could not be refreshed. Reload the page to see the new files.
+				The file list below could not be refreshed, so new files may be missing from it.
+				<button class="btn-plain btn-sm" type="button" onclick={refresh}>Refresh the list</button>
 			</p>
 		{/if}
 	{/if}

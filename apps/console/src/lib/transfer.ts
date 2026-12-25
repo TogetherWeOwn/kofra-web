@@ -120,7 +120,7 @@ export class Transfer {
 	#target: Target | null = null;
 	#parts: { part: number; etag: string }[] = [];
 	/** A request that may have stored the file got no answer. */
-	#unsure = false;
+	unsure = false;
 	readonly #stop = new AbortController();
 	readonly #steps: Steps;
 	readonly #csrf: string | undefined;
@@ -165,7 +165,7 @@ export class Transfer {
 		} catch (err) {
 			if (!(err instanceof TransferError && err.passing) || this.#target?.method === 'PUT')
 				this.#drop();
-			if (this.#unsure && err instanceof TransferError && [404, 409].includes(err.status))
+			if (this.unsure && err instanceof TransferError && [404, 409].includes(err.status))
 				throw new TransferError(
 					`${err.message} The first try may have finished: check the file list.`,
 					err.status
@@ -180,7 +180,7 @@ export class Transfer {
 			try {
 				return await step();
 			} catch (err) {
-				if (err instanceof TransferError && err.passing) this.#unsure = true;
+				if (err instanceof TransferError && err.passing) this.unsure = true;
 				throw err;
 			}
 		});

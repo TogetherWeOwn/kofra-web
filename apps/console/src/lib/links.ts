@@ -9,6 +9,9 @@ export const bucketHref = (bucket: string, prefix = '') =>
 	prefix
 		? resolve(`/(app)/buckets/[bucket]?prefix=${q(prefix)}`, { bucket })
 		: resolve('/(app)/buckets/[bucket]', { bucket });
+/** `search` is the query of the page whose list it is. */
+export const bucketListingHref = (bucket: string, search: string) =>
+	resolve('/(app)/buckets/[bucket]/listing', { bucket }) + search;
 export const bucketDeleteHref = (bucket: string) =>
 	resolve('/(app)/buckets/[bucket]/delete', { bucket });
 export const downloadHref = (bucket: string, key: string) =>
