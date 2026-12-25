@@ -67,6 +67,16 @@ test('logs a refused payment without the message from the provider', async () =>
 		// @ts-expect-error A provider message can carry customer data, so the type must refuse it.
 		message: 'No such customer: person@example.invalid'
 	} satisfies LogEvent;
+	const typedWithMessage = { ...logged, message };
+	// @ts-expect-error A typed variable carrying a provider message must not satisfy LogEvent.
+	const refusedVariable: LogEvent = typedWithMessage;
+	const extra = { message };
+	// @ts-expect-error Spreading a provider message into a log object must not satisfy LogEvent.
+	const refusedSpread: LogEvent = { ...logged, ...extra };
+	const typedWithCrossVariant = { ...logged, reason: message };
+	// @ts-expect-error A billing event variable carrying another variant's field must not satisfy LogEvent.
+	const refusedCrossVariant: LogEvent = typedWithCrossVariant;
+	void [refusedVariable, refusedSpread, refusedCrossVariant];
 	vi.spyOn(globalThis, 'fetch').mockResolvedValue(
 		Response.json({ error: { message } }, { status: logged.status })
 	);
