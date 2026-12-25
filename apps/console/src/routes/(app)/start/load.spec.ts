@@ -7,13 +7,16 @@ import type { PageProps } from './$types';
 vi.mock('$app/paths', () => ({ resolve: (path: string) => path.replace('/(app)', '') }));
 vi.mock('$app/state', () => ({ page: { data: { csrf: 'example-csrf', canResumeSetup: true } } }));
 
+const HTML_ENTITIES: Record<string, string> = {
+	'&amp;': '&',
+	'&quot;': '"',
+	'&#39;': "'",
+	'&lt;': '<',
+	'&gt;': '>'
+};
+
 function decodeEntities(value: string) {
-	return value
-		.replaceAll('&amp;', '&')
-		.replaceAll('&quot;', '"')
-		.replaceAll('&#39;', "'")
-		.replaceAll('&lt;', '<')
-		.replaceAll('&gt;', '>');
+	return value.replace(/&(?:amp|quot|#39|lt|gt);/g, (entity) => HTML_ENTITIES[entity] ?? entity);
 }
 
 function parseMetaRefresh(head: string, currentUrl: URL) {
