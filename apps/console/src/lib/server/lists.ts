@@ -27,9 +27,9 @@ export async function allDays(api: Kofra): Promise<UsageDay[]> {
 }
 
 /**
- * The newest n events, newest first, or null when the feed is longer than
- * maxCalls can read. Its next_cursor is never null, so only an empty page
- * proves the end; the default reads 2,000 events and that page.
+ * The newest n events, newest first, or null when an empty page is not reached
+ * within maxCalls. The event feed's next_cursor is never null, so only an empty
+ * page confirms the end (up to 2,000 events across 10 full pages plus that page).
  */
 export async function latestEvents(
 	api: Kofra,
@@ -37,12 +37,15 @@ export async function latestEvents(
 	maxCalls = 11
 ): Promise<ApiEvent[] | null> {
 	const keep: ApiEvent[] = [];
+	const seen = new Set<string>();
 	let cursor: string | undefined;
 	for (let i = 0; i < maxCalls; i++) {
 		const page = await api.events.list({ limit: 200, cursor });
+		if (page.data.length === 0) return keep.toReversed();
 		keep.push(...page.data);
 		keep.splice(0, Math.max(0, keep.length - n));
-		if (page.data.length === 0 || !page.next_cursor) return keep.reverse();
+		if (!page.next_cursor || seen.has(page.next_cursor)) return null;
+		seen.add(page.next_cursor);
 		cursor = page.next_cursor;
 	}
 	return null;
