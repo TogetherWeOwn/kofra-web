@@ -1,0 +1,136 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { copy, Transfer, TransferError, type Target } from './transfer.js';
+
+const parts: Target = {
+	method: 'MULTIPART',
+	part_url: 'https://console.example.test/buckets/b/upload/part?t=x',
+	complete_url: 'https://console.example.test/buckets/b/upload/complete',
+	abort_url: 'https://console.example.test/buckets/b/upload/abort',
+	token: 'x',
+	part_size: 10,
+	part_count: 3
+};
+const whole: Target = {
+	method: 'PUT',
+	url: 'https://console.example.test/buckets/b/upload/object'
+};
+
+let requests: { url: string; body: unknown; headers: Headers }[];
+let answers: (() => Response)[];
+beforeEach(() => {
+	requests = [];
+	answers = [];
+	vi.stubGlobal('location', new URL('https://console.example.test/buckets/b'));
+	vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+		requests.push({
+			url,
+			body: init.body === undefined ? undefined : JSON.parse(String(init.body)),
+			headers: new Headers(init.headers)
+		});
+		return (answers.shift() ?? (() => Response.json({})))();
+	});
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const dropped = () => new TransferError('The connection dropped.');
+const make = (target: Target, send: (n: number | null) => Promise<Record<string, unknown>>) => {
+	const start = vi.fn(async () => target as unknown as Record<string, unknown>);
+	return { start, t: new Transfer({ start, send: (_t, n) => send(n) }, 'csrf', [0, 0]) };
+};
+
+it('tries a part again after a dropped connection and sends each stored part once', async () => {
+	let failures = 2;
+	const sent: (number | null)[] = [];
+	const { t } = make(parts, async (n) => {
+		if (n === 2 && failures-- > 0) throw dropped();
+		sent.push(n);
+		return { etag: `e${n}` };
+	});
+	answers = [() => Response.json({ message: 'Busy.' }, { status: 503 })];
+	await t.run(() => {});
+	expect(sent).toEqual([1, 2, 3]);
+	expect(requests.map((r) => r.url)).toEqual([parts.complete_url, parts.complete_url]);
+	expect(requests[1]!.body).toEqual({
+		token: 'x',
+		parts: [1, 2, 3].map((n) => ({ part: n, etag: `e${n}` }))
+	});
+	expect(requests[1]!.headers.get('x-kofra-csrf')).toBe('csrf');
+});
+
+it('goes on from the stored parts when it is run again', async () => {
+	let down = true;
+	const sent: (number | null)[] = [];
+	const { t, start } = make(parts, async (n) => {
+		if (n === 2 && down) throw dropped();
+		sent.push(n);
+		return { etag: 'e' };
+	});
+	await expect(t.run(() => {})).rejects.toThrow('The connection dropped.');
+	expect(requests).toEqual([]);
+	down = false;
+	await t.run(() => {});
+	expect(sent).toEqual([1, 2, 3]);
+	expect(start).toHaveBeenCalledTimes(1);
+});
+
+it('does not repeat a refusal, and drops the stored parts', async () => {
+	const send = vi.fn(async () => {
+		throw new TransferError('Your role cannot do that.', 403);
+	});
+	const { t } = make(parts, send);
+	await expect(t.run(() => {})).rejects.toThrow('Your role cannot do that.');
+	expect(send).toHaveBeenCalledTimes(1);
+	expect(requests.map((r) => r.url)).toEqual([parts.abort_url]);
+});
+
+it.each([
+	[409, 'Exists.'],
+	[404, 'There is no such file.']
+])('says the first try may have worked when the next one gets %i', async (status, message) => {
+	const errors = [dropped(), new TransferError(message, status)];
+	const { t } = make(whole, async () => {
+		throw errors.shift()!;
+	});
+	await expect(t.run(() => {})).rejects.toThrow(`${message} The first try may have finished`);
+});
+
+it('does not take an answer that was cut off for a result', async () => {
+	answers = [
+		() => new Response('{"moved":tr'),
+		() => Response.json({ message: 'Exists.' }, { status: 409 })
+	];
+	const { t } = make(parts, async () => ({ etag: 'e' }));
+	await expect(t.run(() => {})).rejects.toThrow('The first try may have finished');
+});
+
+it('drops the stored parts when the page is left', async () => {
+	const { t } = make(parts, async (n) => {
+		if (n === 2) t.discard();
+		return { etag: 'e' };
+	});
+	await expect(t.run(() => {})).rejects.toThrow('stopped');
+	expect(requests.map((r) => r.url)).toEqual([parts.abort_url]);
+});
+
+it('asks the server to move the bytes of a copy, with the exact key', async () => {
+	answers = [
+		() => Response.json({ method: 'PUT', url: `${whole.url}?t=tok` }),
+		() => Response.json({ moved: true })
+	];
+	const c = { bucket: 'b', key: 'a b/é&.txt', etag: '"e"', toBucket: 'c', toKey: 'x' };
+	const move = { token: 'tok', confirm: true };
+	expect(await copy({ ...c, move }, 'csrf').run(() => {})).toEqual({ moved: true });
+	expect(requests[0]).toMatchObject({
+		url: '/buckets/b/copy',
+		body: {
+			key: c.key,
+			etag: c.etag,
+			to_bucket: 'c',
+			to_key: 'x',
+			move: true,
+			token: 'tok',
+			confirm: 'yes'
+		}
+	});
+	expect(requests[1]!.url).toBe('https://console.example.test/buckets/b/upload/copy?t=tok');
+});

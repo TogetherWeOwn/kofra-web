@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Csrf from '#lib/components/account/Csrf.svelte';
 	import { bucketHref, stopUploadsAction } from '#lib/links.js';
@@ -11,6 +12,19 @@
 	let { data, form } = $props();
 	const name = $derived(data.bucket.name);
 	const back = $derived(bucketHref(name));
+
+	// Typing the name is the owner's express intent, so it cannot be pasted. The field stays
+	// locked, and so out of the form, until this script can refuse a paste.
+	let locked = $state(true);
+	let pasted = $state(false);
+	onMount(() => {
+		locked = false;
+	});
+	const mismatch = $derived(!pasted && !!form && 'mismatch' in form);
+	function refusePaste(event: InputEvent) {
+		pasted = /^insertFrom(Paste|Drop|Yank)/.test(event.inputType);
+		if (pasted) event.preventDefault();
+	}
 </script>
 
 <svelte:head>
@@ -34,16 +48,15 @@
 			<p>
 				{data.recentUploads} upload{data.recentUploads === 1 ? ' was' : 's were'} started in the last
 				13 hours and may still be sending. One left behind by a closed page can be stopped here once it
-				is 13 hours old.
+				is 13 hours old, which only drops the parts sent so far.
 			</p>
 		{/if}
 		{#if data.unreachableUploads}
 			<p>
 				{data.unreachableUploads} unfinished upload{data.unreachableUploads === 1
 					? ' has a name'
-					: 's have names'} the console cannot address. Stop {data.unreachableUploads === 1
-					? 'it'
-					: 'them'} with an S3 tool (for example: aws s3api abort-multipart-upload).
+					: 's have names'} the console cannot address. An S3 tool can drop the parts sent so far (for
+				example: aws s3api abort-multipart-upload).
 			</p>
 		{/if}
 		{#if data.uncountedUploads}
@@ -56,7 +69,8 @@
 			<p>
 				{data.uploads} upload{data.uploads === 1 ? ' was' : 's were'} started in this bucket more than
 				13 hours ago and never finished, for example when a page was closed during an upload. Stopping
-				{data.uploads === 1 ? 'it' : 'them'} drops the parts sent so far; finished files are not touched.
+				{data.uploads === 1 ? 'it' : 'them'} drops the parts sent so far; finished files are not touched,
+				and the bucket is still kept.
 			</p>
 			<input type="hidden" name="token" value={data.uploadsToken} />
 			<label class="check">
@@ -74,6 +88,12 @@
 	<section class="card pad" aria-labelledby="plan-h">
 		<h2 id="plan-h">What happens</h2>
 		<PlanSummary plan={data.plan} />
+		{#if data.mayBeKept}
+			<p>
+				Storage refuses this if the bucket has ever held a file or an upload, even if it is empty
+				now. The bucket and its access keys then stay as they are.
+			</p>
+		{/if}
 	</section>
 	<form class="card pad form" method="POST">
 		<Csrf />
@@ -84,15 +104,20 @@
 				id="confirm"
 				name="confirm"
 				required
+				disabled={locked}
+				onbeforeinput={refusePaste}
 				autocomplete="off"
 				autocapitalize="none"
 				spellcheck="false"
-				aria-describedby={form && 'mismatch' in form ? 'confirm-err' : undefined}
-				aria-invalid={form && 'mismatch' in form ? 'true' : undefined}
+				aria-describedby={mismatch || pasted ? 'confirm-err' : undefined}
+				aria-invalid={mismatch || pasted ? 'true' : undefined}
 			/>
-			{#if form && 'mismatch' in form}
-				<p class="err" id="confirm-err">
-					<Icon icon={CircleAlert} class="icon" />The name you typed does not match.
+			<noscript><p class="help">Enable JavaScript to delete a bucket.</p></noscript>
+			{#if mismatch || pasted}
+				<p class="err" id="confirm-err" role="alert">
+					<Icon icon={CircleAlert} class="icon" />{pasted
+						? 'Type the name by hand. It cannot be pasted here.'
+						: 'The name you typed does not match.'}
 				</p>
 			{/if}
 		</div>

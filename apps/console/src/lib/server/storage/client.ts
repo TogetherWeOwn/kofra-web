@@ -55,7 +55,7 @@ export interface Head {
 const CALL_TIMEOUT_MS = 20_000;
 const MAX_PAGES = 20;
 
-async function failure(res: Response): Promise<StorageError> {
+export async function failure(res: Response): Promise<StorageError> {
 	let body = '';
 	try {
 		body = await res.text();
@@ -87,13 +87,35 @@ function keyPath(id: string): string {
 }
 
 /** FixedLengthStream makes fetch send Content-Length rather than a chunked body. */
-function sized(body: ReadableStream<Uint8Array>, length: number): ReadableStream<Uint8Array> {
+export function sized(
+	body: ReadableStream<Uint8Array>,
+	length: number
+): ReadableStream<Uint8Array> {
 	const Fixed = (globalThis as { FixedLengthStream?: new (n: number) => TransformStream })
 		.FixedLengthStream;
 	if (!Fixed) return body;
 	const fixed = new Fixed(length);
 	void body.pipeTo(fixed.writable).catch(() => {});
 	return fixed.readable as ReadableStream<Uint8Array>;
+}
+
+export function completionXml(parts: { part: number; etag: string }[]): string {
+	return (
+		'<CompleteMultipartUpload>' +
+		parts
+			.map(
+				(p) => `<Part><PartNumber>${p.part}</PartNumber><ETag>${escapeXml(p.etag)}</ETag></Part>`
+			)
+			.join('') +
+		'</CompleteMultipartUpload>'
+	);
+}
+
+/** A completion can fail inside a 200 answer. */
+export function completion(xml: string): { etag: string } {
+	if (blocks(xml, 'Error').length)
+		throw new StorageError(500, text(xml, 'Code') ?? 'InternalError', text(xml, 'Message'));
+	return { etag: text(xml, 'ETag') ?? '' };
 }
 
 export type StorageClient = ReturnType<typeof createStorageClient>;
@@ -304,16 +326,7 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 			uploadId: string,
 			parts: { part: number; etag: string }[]
 		) {
-			const xml =
-				'<CompleteMultipartUpload>' +
-				parts
-					.map(
-						(p) =>
-							`<Part><PartNumber>${p.part}</PartNumber><ETag>${escapeXml(p.etag)}</ETag></Part>`
-					)
-					.join('') +
-				'</CompleteMultipartUpload>';
-			const b = await xmlBody(xml);
+			const b = await xmlBody(completionXml(parts));
 			const res = await ok(
 				await s3({
 					method: 'POST',
@@ -326,11 +339,7 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 					stream: true
 				})
 			);
-			// A completion can fail inside a 200 answer.
-			const out = await res.text();
-			if (blocks(out, 'Error').length)
-				throw new StorageError(500, text(out, 'Code') ?? 'InternalError', text(out, 'Message'));
-			return { etag: text(out, 'ETag') ?? '' };
+			return completion(await res.text());
 		},
 
 		async abortUpload(bucket: string, key: string, uploadId: string) {

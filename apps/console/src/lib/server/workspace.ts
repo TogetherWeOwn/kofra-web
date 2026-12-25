@@ -1,3 +1,5 @@
+import type { WorkspaceSummary } from './account/types.js';
+
 export interface WorkspaceInfo {
 	name: string;
 	kind: 'demo' | 'tenant0' | 'live';
@@ -8,6 +10,8 @@ export interface WorkspaceInfo {
 		keyNames: boolean;
 		keyLimit: boolean;
 		workspaceDeletion: boolean;
+		createBuckets: boolean;
+		deleteBuckets: boolean;
 		deleteFiles: boolean;
 		connect: boolean;
 		billing: boolean;
@@ -27,6 +31,8 @@ export const DEMO_WORKSPACE: WorkspaceInfo = {
 		keyNames: true,
 		keyLimit: true,
 		workspaceDeletion: true,
+		createBuckets: true,
+		deleteBuckets: true,
 		deleteFiles: false,
 		connect: false,
 		billing: true,
@@ -51,6 +57,8 @@ export function tenant0Workspace(
 			keyNames: false,
 			keyLimit: false,
 			workspaceDeletion: false,
+			createBuckets: true,
+			deleteBuckets: true,
 			deleteFiles: true,
 			connect: true,
 			billing: false,
@@ -61,7 +69,11 @@ export function tenant0Workspace(
 	};
 }
 
-export function liveWorkspace(name: string, billing = false): WorkspaceInfo {
+type Role = WorkspaceSummary['role'];
+/** The roles the API lets change files and create buckets. */
+export const WRITERS: Role[] = ['owner', 'admin', 'member'];
+
+export function liveWorkspace(name: string, role?: Role, billing = false): WorkspaceInfo {
 	return {
 		name,
 		kind: 'live',
@@ -72,7 +84,9 @@ export function liveWorkspace(name: string, billing = false): WorkspaceInfo {
 			keyNames: true,
 			keyLimit: true,
 			workspaceDeletion: true,
-			deleteFiles: false,
+			createBuckets: role !== undefined && WRITERS.includes(role),
+			deleteBuckets: role === 'owner' || role === 'admin',
+			deleteFiles: true,
 			connect: false,
 			billing,
 			apiTokens: true

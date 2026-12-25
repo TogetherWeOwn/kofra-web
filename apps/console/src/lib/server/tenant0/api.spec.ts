@@ -8,7 +8,8 @@ import { StorageError, createStorageClient } from '../storage/client.js';
 import { tokenKey } from '../tokens.js';
 import { declaredLength } from '../uploads.js';
 import { LOCAL_TOKEN, Tenant0Api } from './api.js';
-import { PART_SIZE, Tenant0Files } from './files.js';
+import { PART_SIZE } from '../stored-files.js';
+import { Tenant0Files } from './files.js';
 
 const T0 = Date.UTC(2026, 0, 2, 9);
 const freezeClock = () => vi.useFakeTimers({ now: T0, toFake: ['Date'] });
@@ -217,7 +218,7 @@ describe('tenant0 transport: the contract over the storage service', () => {
 		const err = await api.buckets.delete({ bucket: 'full' }).catch((e: unknown) => e);
 		expect(err).toBeInstanceOf(KofraError);
 		expect((err as KofraError).code).toBe('bucket_not_empty');
-		expect((err as KofraError).problem.detail).toContain('has held files before');
+		expect((err as KofraError).problem.detail).toContain('has held files or uploads before');
 		expect(await code(api.buckets.delete({ bucket: 'nntune-x' }))).toBe('bucket_not_found');
 		expect(problems).toEqual([]);
 	});

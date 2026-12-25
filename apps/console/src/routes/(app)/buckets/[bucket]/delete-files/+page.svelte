@@ -71,6 +71,7 @@
 		<Csrf />
 		<input type="hidden" name="token" value={data.token} />
 		<input type="hidden" name="prefix" value={data.prefix} />
+		{#if data.cursor}<input type="hidden" name="cursor" value={data.cursor} />{/if}
 		{#each data.items as item (item.key)}
 			<input type="hidden" name="key" value={item.key} />
 			<input type="hidden" name="etag" value={item.etag} />
@@ -85,7 +86,9 @@
 				aria-describedby={form && 'unconfirmed' in form ? 'confirm-err' : undefined}
 				aria-invalid={form && 'unconfirmed' in form ? 'true' : undefined}
 			/>
-			<label for="confirm">I understand that these {files} are deleted for good.</label>
+			<label for="confirm"
+				>I understand that {n === 1 ? 'this file is' : `these ${files} are`} deleted for good.</label
+			>
 		</div>
 		{#if form && 'unconfirmed' in form}
 			<p class="err" id="confirm-err">
@@ -93,7 +96,8 @@
 			</p>
 		{/if}
 		<p class="muted">
-			A file that changed after this page was shown is kept, and the result says so.
+			A file that changed before you confirm is kept, and the result says so. Do not write to these
+			files during the delete: a change made at that moment can be lost.
 		</p>
 		<div class="actions">
 			<button class="btn-danger" type="submit">Delete {files}</button>

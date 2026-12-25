@@ -89,7 +89,7 @@
 			</p>
 		</div>
 		<div class="ph-act">
-			{#if !firstBucket && !form?.problem}
+			{#if f.createBuckets && !firstBucket && !form?.problem}
 				<Button href={resolve('/(app)/buckets?create')}>
 					<Icon icon={Plus} />Create bucket
 				</Button>
@@ -107,7 +107,10 @@
 			<p><a href={resolve('/(app)/start')}>Continue to Get started</a></p>
 		</Notice>
 	{/if}
-	{#if firstBucket || form?.problem}<CreateBucketForm {form} {firstBucket} />{/if}
+	{#if (f.createBuckets && firstBucket) || form?.problem}<CreateBucketForm
+			{form}
+			{firstBucket}
+		/>{/if}
 
 	<ul class="tiles">
 		<UsageTile

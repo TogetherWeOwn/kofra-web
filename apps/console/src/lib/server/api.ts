@@ -9,7 +9,8 @@ import type { ShownProblem } from '#lib/types.js';
 const CONSOLE_HINTS: Record<string, string> = {
 	bucket_not_found: 'Check the name in the bucket list; it may have been deleted.',
 	key_not_found: 'The key may already be revoked. Check the list of access keys.',
-	bucket_not_empty: 'Delete every file in the bucket first, then delete the bucket.',
+	bucket_not_empty:
+		'Storage keeps every bucket that has ever held a file or an upload, finished or not. Deleting its files or stopping its uploads does not change that.',
 	bucket_already_exists: 'Choose another name.',
 	invalid_bucket_name: 'Use 3 to 63 lowercase letters, digits or hyphens.',
 	key_limit_reached: 'Revoke a key you no longer use, then create the new one.',
