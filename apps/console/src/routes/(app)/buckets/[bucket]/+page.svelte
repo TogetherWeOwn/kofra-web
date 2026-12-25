@@ -69,7 +69,7 @@
 
 {#if r.deleted || r.skipped || r.unconfirmed}
 	<Notice
-		tone={r.unconfirmed ? 'warning' : 'success'}
+		tone={r.unconfirmed ? 'warning' : r.deleted ? 'success' : 'info'}
 		title={r.deleted ? 'Files deleted' : 'No files deleted'}
 		live
 	>
