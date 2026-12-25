@@ -32,10 +32,53 @@ describe('kofra/require-log-event', () => {
 		`
       function readStatus(data: { console: string }) {
         const { console } = data;
-        const fixed = (globalThis as { FixedLengthStream?: unknown }).FixedLengthStream;
+        const g = globalThis;
+        const fixed = (g as { FixedLengthStream?: unknown }).FixedLengthStream;
         return { console, fixed };
       }
-      void readStatus;
+      function logWith(console: { error(value: unknown): void }) {
+        console.error("local-logger");
+      }
+      void [readStatus, logWith];
+    `
+	);
+
+	rule.valid(
+		'resolves LogEvent in the type namespace and JSON in the value namespace',
+		`
+      ${IMPORT}
+      import { type JSON } from './other.js';
+      type LocalCheck = JSON;
+      const LogEvent = 'req_module';
+      function logWithParam(LogEvent: string) {
+        console.error({ event: "payment_provider_refused", requestId: LogEvent, status: 400 } satisfies LogEvent);
+        console.log(JSON.stringify({ event: "access-denied", requestId: LogEvent, reason: "denied" } satisfies LogEvent));
+      }
+      console.error({ event: "waitlist_signup_failed", requestId: LogEvent } satisfies LogEvent);
+      export type { LocalCheck };
+      export { logWithParam };
+    `
+	);
+
+	rule.valid(
+		'allows type-only type alias named JSON and type-only re-exports from node:console',
+		`
+      ${IMPORT}
+      type JSON = Record<string, unknown>;
+      export type T = JSON;
+      export type { Console } from 'node:console';
+      console.log(JSON.stringify({ event: "waitlist_signup_failed", requestId: undefined } satisfies LogEvent));
+    `
+	);
+
+	rule.valid(
+		'allows checked LogEvent calls through ambient console declarations and globalThis aliases',
+		`
+      ${IMPORT}
+      declare const console: { error(value: unknown): void };
+      const g = globalThis;
+      console.error({ event: "payment_provider_refused", requestId, status: 400 } satisfies LogEvent);
+      g.console.error({ event: "waitlist_signup_failed", requestId } satisfies LogEvent);
     `
 	);
 
@@ -143,7 +186,7 @@ describe('kofra/require-log-event', () => {
 	);
 
 	rule.invalid(
-		'reports aliasing or destructuring console methods',
+		'reports aliasing console methods',
 		`
       const log = console.error;
       log("billing:", err.status, err.message);
@@ -151,9 +194,46 @@ describe('kofra/require-log-event', () => {
 	);
 
 	rule.invalid(
-		'reports indirect invocation through call, bind, Reflect.apply, or tagged templates',
+		'reports destructuring console methods',
+		`
+      const { error: logErr } = console;
+      logErr("billing:", err.status, err.message);
+    `
+	);
+
+	rule.invalid(
+		'reports aliasing the console object',
+		`
+      const c = console;
+      c.error("billing:", err.status, err.message);
+    `
+	);
+
+	rule.invalid(
+		'reports console method invocation through call',
 		`
       console.error.call(console, "billing:", err.status, err.message);
+    `
+	);
+
+	rule.invalid(
+		'reports console method invocation through apply',
+		`
+      console.error.apply(console, ["billing:", err.status, err.message]);
+    `
+	);
+
+	rule.invalid(
+		'reports console method invocation through bind',
+		`
+      console.error.bind(console)("billing:", err.status, err.message);
+    `
+	);
+
+	rule.invalid(
+		'reports console method invocation through Reflect.apply',
+		`
+      Reflect.apply(console.error, console, ["billing:", err.status, err.message]);
     `
 	);
 
@@ -165,10 +245,85 @@ describe('kofra/require-log-event', () => {
 	);
 
 	rule.invalid(
+		'reports Unicode-escaped console identifiers',
+		String.raw`con\u0073ole.error("SYNTHETIC_PROVIDER_SENTINEL");`
+	);
+
+	rule.invalid(
+		'reports escaped globalThis and console member names',
+		String.raw`global\u0054his["con\u0073ole"].error("SYNTHETIC_PROVIDER_SENTINEL");`
+	);
+
+	rule.invalid(
+		'reports unchecked console calls after module-scope ambient console declarations',
+		`
+      export {};
+      declare const console: { error(value: unknown): void };
+      console.error("SYNTHETIC_PROVIDER_SENTINEL");
+    `
+	);
+
+	rule.invalid(
+		'reports unchecked console calls after ambient namespace and type-only console imports',
+		`
+      import type { console } from './types.js';
+      export type C = console;
+      console.error("SYNTHETIC_PROVIDER_SENTINEL");
+    `
+	);
+
+	rule.invalid(
+		'reports console access through local globalThis aliases',
+		`
+      const g = globalThis;
+      g.console.error("SYNTHETIC_PROVIDER_SENTINEL");
+    `
+	);
+
+	rule.invalid(
+		'reports console access through reassigned and chained globalThis aliases',
+		`
+      let g;
+      g = globalThis;
+      const g2 = g;
+      g2.console.error("SYNTHETIC_PROVIDER_SENTINEL");
+    `
+	);
+
+	rule.invalid(
+		'reports console access through nested global-object chains',
+		`
+      globalThis.globalThis.console.error("SYNTHETIC_PROVIDER_SENTINEL");
+    `
+	);
+
+	rule.invalid(
+		'reports console access through destructured global-object properties',
+		`
+      const { globalThis: g } = globalThis;
+      g.console.error("SYNTHETIC_PROVIDER_SENTINEL");
+    `
+	);
+
+	rule.invalid(
 		'reports importing node:console in Worker source',
 		`
       import { error } from 'node:console';
       error("billing:", err.status, err.message);
+    `
+	);
+
+	rule.invalid(
+		'reports named re-exports from node:console',
+		`
+      export { error } from 'node:console';
+    `
+	);
+
+	rule.invalid(
+		'reports namespace and wildcard re-exports from console modules',
+		`
+      export * from 'node:console';
     `
 	);
 
@@ -186,5 +341,36 @@ createOxlintRuleHarness('kofra/require-log-event', { filename: 'scripts/fixture.
 	'ignores scripts, which print to a terminal',
 	`
     console.log("done");
+  `
+);
+
+createOxlintRuleHarness('kofra/require-log-event', {
+	cwd: 'apps/x/src/repo',
+	filename: 'apps/x/src/repo/scripts/fixture.mjs'
+}).valid(
+	'ignores scripts in a checkout nested beneath apps/x/src/',
+	`
+    console.log("done");
+  `
+);
+
+createOxlintRuleHarness('kofra/require-log-event', {
+	cwd: 'apps/x/src/repo',
+	filename: 'apps/x/src/repo/apps/console/src/fixture.ts'
+}).valid(
+	'resolves canonical LogEvent in a checkout nested beneath apps/x/src/',
+	`
+    ${IMPORT}
+    console.error({ event: "payment_provider_refused", requestId, status: err.status } satisfies LogEvent);
+  `
+);
+
+createOxlintRuleHarness('kofra/require-log-event', {
+	cwd: 'apps/x/src/repo',
+	filename: 'apps/x/src/repo/apps/console/src/fixture.ts'
+}).invalid(
+	'still reports unchecked console calls in a checkout nested beneath apps/x/src/',
+	`
+    console.error("SYNTHETIC_PROVIDER_SENTINEL");
   `
 );
