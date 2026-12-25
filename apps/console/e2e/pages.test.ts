@@ -121,3 +121,98 @@ test('no customer-facing page names how storage works behind the scenes', async 
 			expect(text, `${path} says "${word}"`).not.toContain(word);
 	}
 });
+
+test('every console page fits at 390 px and 320 px with a 63-character bucket name', async ({
+	page
+}) => {
+	const longBucket = 'w'.repeat(63);
+	const longKey = 'k'.repeat(64);
+	const longFile = `${'f'.repeat(63)}.txt`;
+	const deletedBucket = 'z'.repeat(63);
+
+	await page.goto('/buckets?create');
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	await page.getByLabel('Bucket name').fill(longBucket);
+	await page.getByRole('button', { name: 'Create bucket' }).click();
+	await expect(page).toHaveURL(`/buckets/${longBucket}?created=1`);
+
+	const overflows: string[] = [];
+	const checkFit = async (label: string, controls: string[] = []) => {
+		for (const width of [390, 320] as const) {
+			await page.setViewportSize({ width, height: 844 });
+			const { scrollWidth, clipped } = await page.evaluate(
+				({ maxWidth, selectors }) => {
+					const out: string[] = [];
+					for (const selector of selectors) {
+						const el = document.querySelector(selector);
+						if (!el) {
+							out.push(`${selector} missing`);
+							continue;
+						}
+						const rect = el.getBoundingClientRect();
+						if (rect.left < 0 || rect.right > maxWidth) {
+							out.push(`${selector} right=${Math.ceil(rect.right)}px`);
+						}
+					}
+					return { scrollWidth: document.documentElement.scrollWidth, clipped: out };
+				},
+				{ maxWidth: width, selectors: controls }
+			);
+			if (scrollWidth > width) overflows.push(`${label} at ${width}px: ${scrollWidth}px`);
+			for (const item of clipped) overflows.push(`${label} at ${width}px (${item})`);
+		}
+	};
+
+	await checkFit(`/buckets/${longBucket}?created=1`);
+
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto(`/keys/new?bucket=${longBucket}`);
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	await checkFit(`/keys/new?bucket=${longBucket}`, [
+		'#name',
+		`select[name="access:${longBucket}"]`
+	]);
+
+	await page.getByLabel('Name (optional)').fill(longKey);
+	await page.getByRole('combobox', { name: longBucket }).selectOption('read');
+	await page.getByRole('button', { name: 'Create access key' }).click();
+	await expect(page.getByText('Copy the secret now')).toBeVisible();
+	const keyId = await page.locator('#key-id').innerText();
+	await checkFit('/keys/new (reveal)');
+
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto(`/buckets/${longBucket}/delete`);
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	await expect(page.locator('label[for="confirm"] code')).toHaveText(longBucket);
+	await checkFit(`/buckets/${longBucket}/delete`, ['#confirm', 'label[for="confirm"] code']);
+
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto(`/buckets/${longBucket}`);
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	await page.locator('input[type="file"]').setInputFiles({
+		name: longFile,
+		mimeType: 'text/plain',
+		buffer: Buffer.from('test')
+	});
+	await expect(page.getByRole('rowheader', { name: longFile })).toBeVisible();
+	await checkFit(`/buckets/${longBucket}`);
+
+	const paths = [
+		...PAGES,
+		`/buckets/${longBucket}/delete`,
+		`/buckets?deleted=${deletedBucket}`,
+		`/keys/${keyId}/revoke`
+	];
+	for (const path of paths) {
+		await page.setViewportSize({ width: 390, height: 844 });
+		const response = await page.goto(path);
+		expect(response?.status(), path).toBe(200);
+		await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+		if (path === '/buckets') {
+			await expect(page.getByRole('link', { name: longBucket, exact: true })).toBeVisible();
+		}
+		await checkFit(path, path === '/buckets' ? [`a[href="/buckets/${longBucket}"]`] : []);
+	}
+
+	expect(overflows).toEqual([]);
+});
