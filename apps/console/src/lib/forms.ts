@@ -5,6 +5,23 @@ export async function focusFirstInvalid(root: Pick<ParentNode, 'querySelector'> 
 	root.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
 }
 
+export function editableFormEntries(form: HTMLFormElement) {
+	return [...new FormData(form).entries()].filter(([name]) => name !== '_csrf');
+}
+
+export function sameFormEntries(
+	a: ReadonlyArray<readonly [string, FormDataEntryValue]>,
+	b: ReadonlyArray<readonly [string, FormDataEntryValue]>
+) {
+	return (
+		a.length === b.length &&
+		a.every(([name, value], index) => {
+			const other = b[index];
+			return other !== undefined && other[0] === name && other[1] === value;
+		})
+	);
+}
+
 const buttons = (form: HTMLFormElement) =>
 	form.querySelectorAll('button[type="submit"], button:not([type])');
 

@@ -20,8 +20,8 @@
 	<h2 id="profile">Profile</h2>
 	<p>Update the name on your account.</p>
 	{#if result?.saved}<Notice tone="success" live><p>Profile saved.</p></Notice>{/if}
-	<ActionForm action="?/profile" {csrf} {result}>
-		<Field name="name" label="Name" autocomplete="name" value={name} {result} />
+	<ActionForm action="?/profile" {csrf} {result} reset>
+		<Field name="name" label="Name" autocomplete="name" defaultValue={name} {result} />
 		<div class="actions"><Button type="submit">Save</Button></div>
 	</ActionForm>
 </section>
