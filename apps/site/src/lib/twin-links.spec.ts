@@ -170,6 +170,27 @@ describe('missingTwinLinks rejects prefix and plain-text false passes', () => {
 			'/pricing'
 		],
 		[
+			'autolink inside fence directly under list item',
+			`- item\n\`\`\`\n<${ORIGIN}/pricing>\n\`\`\`\n`,
+			'/pricing'
+		],
+		[
+			'link inside HTML declaration with whitespace',
+			`text <!A [Pricing](${ORIGIN}/pricing)>`,
+			'/pricing'
+		],
+		['link inside HTML declaration without whitespace', `text <!A[Docs](${ORIGIN}/docs)>`, '/docs'],
+		[
+			'fenced code block inside blockquote inside list item',
+			`- > \`\`\`\n  > [Pricing](${ORIGIN}/pricing)\n  > \`\`\``,
+			'/pricing'
+		],
+		[
+			'HTML block directly under list item',
+			`- item\n<div>\n[Pricing](${ORIGIN}/pricing)\n</div>`,
+			'/pricing'
+		],
+		[
 			'escaped asterisk in autolink does not unescape',
 			'<https://example.com/?find=\\*>',
 			'https://example.com/?find=*'
@@ -250,6 +271,21 @@ describe('missingTwinLinks accepts valid Markdown links and normalizes duplicate
 			'https://x.test/a?b=1&c=2'
 		],
 		[
+			'unknown prototype-property entity &constructor; in URL',
+			`[x](${ORIGIN}/a?b&constructor;)`,
+			`${ORIGIN}/a?b&constructor;`
+		],
+		[
+			'unknown prototype-property entity &constructor; in query parameter',
+			'[Query](https://x.test/?q=&constructor;)',
+			'https://x.test/?q=&constructor;'
+		],
+		[
+			'unknown prototype-property entity &toString; in query parameter',
+			'[Query](https://x.test/?q=&toString;)',
+			'https://x.test/?q=&toString;'
+		],
+		[
 			'reference destination decodes named entity &amp;',
 			'[Query][q]\n\n[q]: https://x.test/a?b=1&amp;c=2\n',
 			'https://x.test/a?b=1&c=2'
@@ -292,6 +328,21 @@ describe('missingTwinLinks accepts valid Markdown links and normalizes duplicate
 		[
 			'link after nested list fenced code block',
 			`- Outer\n  - Inner 1\n  - \`\`\`\n    example\n    \`\`\`\n  - [Pricing](${ORIGIN}/pricing)`,
+			'/pricing'
+		],
+		[
+			'link after fence directly under list item',
+			`- item\n\`\`\`\ncode\n\`\`\`\n\n[Pricing](${ORIGIN}/pricing)`,
+			'/pricing'
+		],
+		[
+			'link in sibling list item after unclosed pre block',
+			`- <pre>\n- [Pricing](${ORIGIN}/pricing)`,
+			'/pricing'
+		],
+		[
+			'link in sibling list item after unclosed script block with body',
+			`- <script>\n  example\n- [Pricing](${ORIGIN}/pricing)`,
 			'/pricing'
 		],
 		[
