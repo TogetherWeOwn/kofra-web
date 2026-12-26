@@ -429,7 +429,8 @@ test('a lost connection does not take away the codes of a first passkey', async 
 	const reads = trackAccountGets(page);
 	await page.getByRole('button', { name: 'Create passkey' }).click();
 	await expect(passkeys.locator('pre.code-block')).toBeVisible();
-	await expect(passkeys.getByRole('cell', { name: 'Connection check' })).toBeVisible();
+	const cell = passkeys.getByRole('cell', { name: 'Connection check', exact: true });
+	await expect(cell).toBeVisible();
 	await expect(recovery.getByText('10 left')).toBeVisible();
 	await expect(recovery.getByRole('button', { name: 'Create new codes' })).toBeVisible();
 	expect(reads.seen).toEqual([]);

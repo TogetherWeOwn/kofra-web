@@ -3,8 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PageProps } from './$types';
 import Page from './+page.svelte';
 
-const url = new URL('https://console.example/account');
-vi.mock('$app/state', () => ({ page: { url, data: {}, route: { id: '/(app)/account' } } }));
+vi.mock('$app/state', () => ({ page: { url: new URL('https://console.example/account') } }));
 vi.mock('$app/paths', () => ({ resolve: (path: string) => path.replace('/(app)', '') }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), invalidateAll: vi.fn() }));
 vi.mock('$app/forms', () => ({ enhance: () => ({ destroy() {} }) }));
