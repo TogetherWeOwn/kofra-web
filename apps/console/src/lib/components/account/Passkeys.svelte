@@ -4,7 +4,6 @@
 	import { Button } from '@kofra/ui';
 	import { onMount, tick } from 'svelte';
 	import { dateTime } from '#lib/format.js';
-	import { pageLoads } from '#lib/forms.js';
 	import { createPasskey, passkeyCeremony, supportsPasskeys } from '#lib/passkeys.js';
 	import type { Passkey } from '#lib/server/account/types.js';
 	import type { ShownProblem } from '#lib/types.js';
@@ -21,17 +20,21 @@
 		needsPassword,
 		recoveryCodesLeft,
 		codesReplaced = false,
+		preserveCodes = false,
 		csrf,
-		result
+		result,
+		onregistered
 	}: {
 		recoveryCodesLeft: number;
 		codesReplaced?: boolean;
+		preserveCodes?: boolean;
 		passkeys: Passkey[];
 		needsPassword: boolean;
 		defaultName: string;
 		removeId: string | null;
 		csrf?: string;
 		result: { saved?: boolean; problem?: ShownProblem } | null;
+		onregistered?: (passkey: Passkey, codes: string[] | null) => void;
 	} = $props();
 
 	const accountUrl = resolve('/(app)/account');
@@ -79,13 +82,20 @@
 			const answer = await passkeyCeremony<
 				PublicKeyCredentialCreationOptionsJSON,
 				{
+					passkey: Passkey;
 					recovery_codes: string[] | null;
 				}
 			>('/account/passkey', createPasskey, csrf, name, password);
 			if (answer) {
-				if (answer.recovery_codes) codes = answer.recovery_codes;
 				adding = false;
-				if (!answer.recovery_codes || (await pageLoads())) await invalidateAll();
+				if (answer.recovery_codes) {
+					codes = answer.recovery_codes;
+					onregistered?.(answer.passkey, answer.recovery_codes);
+				} else if (codes || preserveCodes) {
+					onregistered?.(answer.passkey, null);
+				} else {
+					await invalidateAll();
+				}
 			}
 		} catch (err) {
 			problem = err instanceof Error ? err.message : 'The passkey did not work. Try again.';

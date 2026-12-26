@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Request } from '@playwright/test';
 import smokePages from '../release-smoke-pages.json' with { type: 'json' };
-import { dropReads } from './drop-connection';
+import { dropDataReads, dropReads } from './drop-connection';
 import { emptyDemoBuckets } from './empty-demo';
 import { typeEarly } from './type-early';
 
@@ -362,10 +362,23 @@ test('a lost connection does not take away a new API token', async ({ page }) =>
 	await expect(page.locator('#api-token')).toHaveText(/.+/);
 });
 
+const accountPaths = new Set(['/account', '/account/__data.json']);
+
+function trackAccountGets(page: Page) {
+	const seen: string[] = [];
+	const onRequest = (req: Request) => {
+		const pathname = new URL(req.url()).pathname;
+		if (req.method() === 'GET' && accountPaths.has(pathname)) seen.push(pathname);
+	};
+	page.on('request', onRequest);
+	return { seen, stop: () => page.off('request', onRequest) };
+}
+
 test('a lost connection does not take away the codes of a new authenticator app', async ({
 	page
 }) => {
 	const twoStep = page.getByRole('region', { name: 'Two-step verification' });
+	const recovery = page.getByRole('region', { name: 'Recovery codes' });
 	await login(page, 'recovery@example.com');
 	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
 	await page.goto('/account');
@@ -373,10 +386,15 @@ test('a lost connection does not take away the codes of a new authenticator app'
 	await twoStep.getByRole('button', { name: 'Set up' }).click();
 	await page.locator('#totp-code').fill('123456');
 	await page.locator('#totp-password').fill(existingPassword);
-	const reconnect = await dropReads(page);
+	const reconnect = await dropDataReads(page);
+	const reads = trackAccountGets(page);
 	await twoStep.getByRole('button', { name: 'Confirm setup' }).click();
 	await expect(twoStep.locator('pre.code-block')).toBeVisible();
 	await expect(twoStep.getByText('On', { exact: true })).toBeVisible();
+	await expect(recovery.getByText('10 left')).toBeVisible();
+	await expect(recovery.getByRole('button', { name: 'Create new codes' })).toBeVisible();
+	expect(reads.seen).toEqual([]);
+	reads.stop();
 	await reconnect();
 
 	await page.goto(`/confirm-identity?${new URLSearchParams({ next: '/account?disable=1' })}`);
@@ -387,9 +405,7 @@ test('a lost connection does not take away the codes of a new authenticator app'
 	await expect(twoStep.getByText('Off', { exact: true })).toBeVisible();
 });
 
-test('a lost connection does not take away the codes of a first passkey, or newer ones', async ({
-	page
-}) => {
+test('a lost connection does not take away the codes of a first passkey', async ({ page }) => {
 	const cdp = await page.context().newCDPSession(page);
 	await cdp.send('WebAuthn.enable');
 	await cdp.send('WebAuthn.addVirtualAuthenticator', {
@@ -409,23 +425,41 @@ test('a lost connection does not take away the codes of a first passkey, or newe
 	await page.getByRole('button', { name: 'Add a passkey' }).click();
 	await page.getByLabel('Passkey name').fill('Connection check');
 	await page.locator('#new-passkey-password').fill(existingPassword);
-	let reconnect = await dropReads(page);
+	const reconnect = await dropDataReads(page);
+	const reads = trackAccountGets(page);
 	await page.getByRole('button', { name: 'Create passkey' }).click();
 	await expect(passkeys.locator('pre.code-block')).toBeVisible();
-	await reconnect();
-
-	await page.reload();
-	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
-	reconnect = await dropReads(page);
-	await recovery.getByRole('button', { name: 'Create new codes' }).click();
-	await expect(recovery.locator('pre.code-block')).toBeVisible();
+	await expect(passkeys.getByRole('cell', { name: 'Connection check' })).toBeVisible();
 	await expect(recovery.getByText('10 left')).toBeVisible();
+	await expect(recovery.getByRole('button', { name: 'Create new codes' })).toBeVisible();
+	expect(reads.seen).toEqual([]);
+	reads.stop();
 	await reconnect();
 
 	await page.reload();
 	await page.getByRole('link', { name: 'Remove Connection check' }).click();
 	await page.getByRole('button', { name: 'Remove passkey' }).click();
 	await expect(page.getByText('No passkeys yet.')).toBeVisible();
+});
+
+test('a lost connection does not take away replacement recovery codes', async ({ page }) => {
+	const recovery = page.getByRole('region', { name: 'Recovery codes' });
+	await login(page, mfa);
+	await expect(page.getByRole('heading', { name: 'Two-step verification' })).toBeVisible();
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	await page.getByLabel('Code', { exact: true }).fill('123456');
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	await page.goto('/account');
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	const reconnect = await dropDataReads(page);
+	const reads = trackAccountGets(page);
+	await recovery.getByRole('button', { name: 'Create new codes' }).click();
+	await expect(recovery.locator('pre.code-block')).toBeVisible();
+	await expect(recovery.getByText('10 left')).toBeVisible();
+	expect(reads.seen).toEqual([]);
+	reads.stop();
+	await reconnect();
 });
 
 test('a passkey-only account completes the second step with a recovery code', async ({ page }) => {

@@ -104,13 +104,3 @@ export function enhanceOnce<
 		};
 	};
 }
-
-/**
- * Whether this page still loads. A reload that fails puts the error page in place of the page, so
- * ask first when the page holds something that is shown only once.
- */
-export const pageLoads = () =>
-	fetch(location.href, { redirect: 'manual' }).then(
-		(response) => response.ok,
-		() => false
-	);

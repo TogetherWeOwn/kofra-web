@@ -8,3 +8,10 @@ export async function dropReads(page: Page) {
 	);
 	return () => page.unroute(reads);
 }
+
+/** Lets form posts and HTML reads through and drops only SvelteKit page-data reloads. */
+export async function dropDataReads(page: Page) {
+	const data = '**/__data.json*';
+	await page.route(data, (route) => route.abort('connectionreset'));
+	return () => page.unroute(data);
+}
