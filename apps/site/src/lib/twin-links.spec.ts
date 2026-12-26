@@ -135,6 +135,55 @@ describe('missingTwinLinks rejects prefix and plain-text false passes', () => {
 		],
 		['inline image', `![Pricing](${ORIGIN}/pricing)`, '/pricing'],
 		['reference image', `![Pricing][p]\n\n[p]: ${ORIGIN}/pricing\n`, '/pricing'],
+		[
+			'link inside image alt text',
+			`![see [Pricing](${ORIGIN}/pricing)](${ORIGIN}/logo.png)`,
+			'/pricing'
+		],
+		['raw HTML pre block with autolink', `<pre>\n<${ORIGIN}/pricing>\n</pre>`, '/pricing'],
+		['raw HTML script block with autolink', `<script>\n<${ORIGIN}/pricing>\n</script>`, '/pricing'],
+		[
+			'raw HTML style block with link',
+			`<style>\n[Pricing](${ORIGIN}/pricing)\n</style>`,
+			'/pricing'
+		],
+		[
+			'raw HTML textarea block with link',
+			`<textarea>\n[Pricing](${ORIGIN}/pricing)\n</textarea>`,
+			'/pricing'
+		],
+		['single-line raw HTML pre block', `<pre><${ORIGIN}/pricing></pre>`, '/pricing'],
+		['raw HTML div block with autolink', `<div>\n<${ORIGIN}/pricing>\n</div>`, '/pricing'],
+		['raw HTML standalone span block', `<span>\n<${ORIGIN}/pricing>\n</span>`, '/pricing'],
+		['raw HTML processing instruction', `<?xml\n<${ORIGIN}/pricing>\n?>`, '/pricing'],
+		['raw HTML declaration', `<!DOCTYPE\n<${ORIGIN}/pricing>\n>`, '/pricing'],
+		['raw HTML CDATA section', `<![CDATA[\n<${ORIGIN}/pricing>\n]]>`, '/pricing'],
+		[
+			'inline link inside HTML attribute',
+			`<span title="[Pricing](${ORIGIN}/pricing)">hi</span>`,
+			'/pricing'
+		],
+		['autolink inside HTML attribute', `<span title="<${ORIGIN}/pricing>">hi</span>`, '/pricing'],
+		[
+			'fenced code block right after list marker',
+			`- \`\`\`\n  [Pricing](${ORIGIN}/pricing)\n  \`\`\``,
+			'/pricing'
+		],
+		[
+			'escaped asterisk in autolink does not unescape',
+			'<https://example.com/?find=\\*>',
+			'https://example.com/?find=*'
+		],
+		[
+			'entity in autolink does not decode',
+			'<https://x.test/a?b=1&amp;c=2>',
+			'https://x.test/a?b=1&c=2'
+		],
+		[
+			'escaped ampersand in inline destination does not decode',
+			'[Pricing](https://x.test/a?b=1\\&amp;c=2)',
+			'https://x.test/a?b=1&c=2'
+		],
 		['empty link label', `[](${ORIGIN}/pricing)`, '/pricing'],
 		['whitespace-only link label', `[   ](${ORIGIN}/pricing)`, '/pricing'],
 		['comment-only link label', `[<!-- hidden -->](${ORIGIN}/pricing)`, '/pricing'],
@@ -170,6 +219,101 @@ describe('missingTwinLinks accepts valid Markdown links and normalizes duplicate
 			'/pricing'
 		],
 		['URI autolink', `See <${ORIGIN}/pricing> for plans.`, '/pricing'],
+		[
+			'autolink preserves and encodes literal backslash',
+			'<https://example.com/?find=\\*>',
+			'https://example.com/?find=%5C*'
+		],
+		[
+			'autolink keeps literal entity sequence',
+			'<https://x.test/a?b=1&amp;c=2>',
+			'https://x.test/a?b=1&amp;c=2'
+		],
+		[
+			'inline destination unescapes backslash punctuation',
+			'[Find](https://example.com/?find=\\*)',
+			'https://example.com/?find=*'
+		],
+		[
+			'inline destination decodes named entity &amp;',
+			'[Query](https://x.test/a?b=1&amp;c=2)',
+			'https://x.test/a?b=1&c=2'
+		],
+		[
+			'inline destination decodes decimal character reference',
+			'[Query](https://x.test/a?b=1&#38;c=2)',
+			'https://x.test/a?b=1&c=2'
+		],
+		[
+			'inline destination decodes hexadecimal character reference',
+			'[Query](https://x.test/a?b=1&#x26;c=2)',
+			'https://x.test/a?b=1&c=2'
+		],
+		[
+			'reference destination decodes named entity &amp;',
+			'[Query][q]\n\n[q]: https://x.test/a?b=1&amp;c=2\n',
+			'https://x.test/a?b=1&c=2'
+		],
+		[
+			'reference destination decodes decimal character reference',
+			'[Query][q]\n\n[q]: https://x.test/a?b=1&#38;c=2\n',
+			'https://x.test/a?b=1&c=2'
+		],
+		[
+			'reference destination decodes hexadecimal character reference',
+			'[Query][q]\n\n[q]: https://x.test/a?b=1&#x26;c=2\n',
+			'https://x.test/a?b=1&c=2'
+		],
+		[
+			'list items with unmatched backticks keep middle link',
+			`- Use \`\n- [Pricing](${ORIGIN}/pricing)\n- Use \` again`,
+			'/pricing'
+		],
+		[
+			'ordered list items with unmatched backticks keep middle link',
+			`1. Use \`\n2. [Pricing](${ORIGIN}/pricing)\n3. Use \` again`,
+			'/pricing'
+		],
+		[
+			'setext heading with unmatched backtick keeps following link',
+			`Use \`\n=====\n[Pricing](${ORIGIN}/pricing)\nUse \` again`,
+			'/pricing'
+		],
+		[
+			'setext h2 heading with unmatched backtick keeps following link',
+			`Use \`\n-----\n[Pricing](${ORIGIN}/pricing)\nUse \` again`,
+			'/pricing'
+		],
+		[
+			'link after fenced code block directly following a list marker',
+			`- \`\`\`\n  example\n  \`\`\`\n\n[Pricing](${ORIGIN}/pricing)`,
+			'/pricing'
+		],
+		[
+			'link after nested list fenced code block',
+			`- Outer\n  - Inner 1\n  - \`\`\`\n    example\n    \`\`\`\n  - [Pricing](${ORIGIN}/pricing)`,
+			'/pricing'
+		],
+		[
+			'link with closing bracket inside double-quoted HTML attribute',
+			`[<span title="]">Pricing</span>](${ORIGIN}/pricing)`,
+			'/pricing'
+		],
+		[
+			'link with closing bracket inside single-quoted HTML attribute',
+			`[<span title=']'>Pricing</span>](${ORIGIN}/pricing)`,
+			'/pricing'
+		],
+		[
+			'link with multiline HTML tag attribute containing closing bracket',
+			`[<span\n  title="]">Pricing</span>](${ORIGIN}/pricing)`,
+			'/pricing'
+		],
+		[
+			'link after inline HTML span on same line',
+			`<span>inline</span> [Pricing](${ORIGIN}/pricing)`,
+			'/pricing'
+		],
 		['mailto autolink', 'Email <mailto:support@kofra.app>.', 'mailto:support@kofra.app'],
 		['email autolink', 'Email <support@kofra.app>.', 'mailto:support@kofra.app'],
 		[
@@ -227,6 +371,14 @@ describe('missingTwinLinks accepts valid Markdown links and normalizes duplicate
 	it('resolves the inner link when links are illegally nested', () => {
 		const md = `[outer [Docs](${ORIGIN}/docs)](${ORIGIN}/pricing)`;
 		expect([...extractMarkdownLinkTargets(md)]).toEqual([`${ORIGIN}/docs`]);
+	});
+
+	it('scales linearly across deeply nested illegal links', () => {
+		let md = `[Pricing](${ORIGIN}/pricing)`;
+		for (let i = 0; i < 200; i++) {
+			md = `[outer ${md}](${ORIGIN}/other)`;
+		}
+		expect([...extractMarkdownLinkTargets(md)]).toEqual([`${ORIGIN}/pricing`]);
 	});
 
 	it('keeps links after inline HTML comments mid-line', () => {
