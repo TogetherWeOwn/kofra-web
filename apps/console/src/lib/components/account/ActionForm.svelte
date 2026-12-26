@@ -27,7 +27,8 @@
 	{action}
 	class:form={styled}
 	use:enhance={enhanceOnce(({ formElement }) => async ({ update, result }) => {
-		await update({ reset: false, invalidateAll });
+		const once = result.type === 'success' && Boolean(result.data?.codes);
+		await update({ reset: false, invalidateAll: invalidateAll && !once });
 		if (result.type === 'failure') await focusFirstInvalid(formElement);
 	})}
 >

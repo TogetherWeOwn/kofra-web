@@ -22,7 +22,7 @@
 	<p role="alert">This token is unavailable.</p>
 {:else}
 	<div class="card pad">
-		<ActionForm csrf={data.csrf} result={form} invalidateAll={!data.rolling}>
+		<ActionForm csrf={data.csrf} result={form} invalidateAll={false}>
 			{#if data.rolling}
 				<p>
 					The old token stops working immediately. The replacement keeps its permissions and expiry.
