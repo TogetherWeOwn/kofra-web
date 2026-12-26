@@ -1,6 +1,5 @@
 import type { Cookies } from '@sveltejs/kit';
 import type { IssuedSession } from './types.js';
-import { forgetWorkspaceKey } from './workspace-key.js';
 
 export const SESSION_COOKIE = '__Host-kofra_session';
 
@@ -12,7 +11,6 @@ export function setSession(cookies: Cookies, session: IssuedSession) {
 
 export function clearSession(cookies: Cookies) {
 	cookies.delete(SESSION_COOKIE, options);
-	forgetWorkspaceKey(cookies);
 	return cookies.serialize(SESSION_COOKIE, '', { ...options, maxAge: 0 });
 }
 

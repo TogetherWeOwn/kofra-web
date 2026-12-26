@@ -27,6 +27,8 @@ export class AccountProblem extends Error {
 	}
 }
 
+export const FIRST_WORKSPACE_KEY = 'first-workspace';
+
 export class AccountClient {
 	private readonly headers: Headers;
 

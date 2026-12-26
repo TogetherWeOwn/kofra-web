@@ -21,7 +21,7 @@ export const actions: Actions = {
 			const answer = await client.loginPassword(email, field(form, 'password'));
 			setSession(event.cookies, answer.session);
 			if (event.locals.selfServe?.on && chosenPlan(event.cookies))
-				next = await afterSignIn(client, answer, event.cookies);
+				next = await afterSignIn(client, answer);
 			else if (answer.state === 'second_step')
 				redirect(303, `/two-factor?${new URLSearchParams({ next })}`);
 		} catch (err) {

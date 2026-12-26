@@ -17,6 +17,7 @@ const event = {
 function setup() {
 	const upstream = createFakeAccount();
 	return {
+		upstream,
 		client: (token?: string) => new AccountClient(upstream, event, token),
 		async token(email: string) {
 			const answer = await upstream.fetch(
@@ -290,4 +291,26 @@ it('expires passkey challenges after five minutes', async () => {
 	} finally {
 		vi.useRealTimers();
 	}
+});
+
+it('replays open workspaces by key and allows a new one after the first is closed', async () => {
+	const { client, upstream } = setup();
+	const guest = client();
+	const email = 'new@example.com';
+	await guest.signup({ invite: 'inv-e2e', email, password, name: 'New Customer' });
+	const account = client((await guest.loginPassword(email, password)).session.token);
+
+	const first = await account.createWorkspace('First', 'first-workspace');
+	const replay = await account.createWorkspace('Renamed', 'first-workspace');
+	expect(replay).toEqual(first);
+	expect(upstream.tenantsCreated()).toBe(1);
+
+	expect(upstream.closeWorkspace(first.id)).toBe(true);
+	await expect(account.resolve()).resolves.toMatchObject({ needs: 'workspace', workspaces: [] });
+
+	const next = await account.createWorkspace('Second', 'first-workspace');
+	expect(next.id).not.toBe(first.id);
+	expect(next.name).toBe('Second');
+	expect(await account.createWorkspace('Ignored', 'first-workspace')).toEqual(next);
+	expect(upstream.tenantsCreated()).toBe(2);
 });
