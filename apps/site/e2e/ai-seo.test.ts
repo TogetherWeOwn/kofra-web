@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { checkJsonLd } from '../src/lib/schema-check';
 import { PAGES } from './pages';
+import { TWIN_LINK_SELECTOR, missingTwinLinks } from './twin-links';
 
 const ORIGIN = 'https://kofra.app';
 const twinOf = (path: string) => (path === '/' ? '/index.md' : `${path}.md`);
@@ -68,12 +69,11 @@ for (const path of PAGES) {
 			expect.soft(flat.replace(/[\s|\\]/g, ''), `${path}: "${text}"`).toContain(plain);
 		}
 		const hrefs = await page
-			.locator('main a[href]:not([data-twin-skip], [data-twin-skip] *)')
+			.locator(TWIN_LINK_SELECTOR)
 			.evaluateAll((els) => els.map((e) => e.getAttribute('href')!));
-		for (const href of new Set(hrefs)) {
-			const target = URL.canParse(href) ? href : new URL(href, `${ORIGIN}${path}`).href;
-			expect.soft(md, `${path}: the twin has no link to ${target}`).toContain(`](${target})`);
-		}
+		expect
+			.soft(missingTwinLinks(md, path, hrefs, ORIGIN), `${path}: missing twin links`)
+			.toEqual([]);
 		expect(twin.headers()['link']).toBe(`<${ORIGIN}${path}>; rel="canonical"`);
 		expect(twin.headers()['x-robots-tag']).toBe('noindex');
 
@@ -91,6 +91,35 @@ for (const path of PAGES) {
 		expect(html.headers()['vary']).toContain('Accept');
 	});
 }
+
+test('twin link selector excludes data-twin-skip controls and keeps unskipped duplicates', async ({
+	page
+}) => {
+	await page.setContent(`
+		<header><a href="/outside-header">Header</a></header>
+		<main>
+			<a href="/pricing">Pricing</a>
+			<a href="${ORIGIN}/pricing">Pricing absolute</a>
+			<a href="/direct-skip" data-twin-skip>Direct skip</a>
+			<section data-twin-skip>
+				<p><a href="/nested-skip">Nested skip</a></p>
+				<p><a href="/docs">Skipped docs</a></p>
+			</section>
+			<a href="/docs">Visible docs</a>
+		</main>
+		<footer><a href="/outside-footer">Footer</a></footer>
+	`);
+	const hrefs = await page
+		.locator(TWIN_LINK_SELECTOR)
+		.evaluateAll((els) => els.map((e) => e.getAttribute('href')!));
+	expect(hrefs).toEqual(['/pricing', `${ORIGIN}/pricing`, '/docs']);
+	expect(
+		missingTwinLinks(`[Pricing](${ORIGIN}/pricing)\n\n[Docs](${ORIGIN}/docs)`, '/', hrefs, ORIGIN)
+	).toEqual([]);
+	expect(missingTwinLinks(`[Pricing](${ORIGIN}/pricing)`, '/', hrefs, ORIGIN)).toEqual([
+		`${ORIGIN}/docs`
+	]);
+});
 
 test('homepage recovery evidence links to the measured drill in HTML and Markdown', async ({
 	page,
