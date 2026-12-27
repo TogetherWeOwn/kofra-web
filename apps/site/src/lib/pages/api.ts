@@ -32,7 +32,7 @@ export const API_DOCS_BLOCKS: Block[] = [
 			],
 			[
 				'Buckets',
-				'Use `buckets:read` to list and get buckets, and `buckets:write` to create them. Deleting an empty bucket requires console confirmation.'
+				'Use `buckets:read` to list and get buckets, and `buckets:write` to create them. You can delete only a never-used bucket. Confirm deletion in the console.'
 			],
 			[
 				'S3 access keys',

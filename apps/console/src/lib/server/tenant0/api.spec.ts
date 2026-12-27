@@ -237,7 +237,7 @@ describe('tenant0 transport: the contract over the storage service', () => {
 		const err = await api.buckets.delete({ bucket: 'full' }).catch((e: unknown) => e);
 		expect(err).toBeInstanceOf(KofraError);
 		expect((err as KofraError).code).toBe('bucket_not_empty');
-		expect((err as KofraError).problem.detail).toContain('has held files before');
+		expect((err as KofraError).problem.detail).toContain('has held a file or a multipart upload');
 		expect(await code(api.buckets.delete({ bucket: 'nntune-x' }))).toBe('bucket_not_found');
 		expect(problems).toEqual([]);
 	});
@@ -684,7 +684,8 @@ describe('tenant0 files', () => {
 		// Nothing open any more: the dry run passes; the service still keeps a bucket that once
 		// opened an upload, and says so.
 		expect(await api.buckets.delete({ bucket: 'left', dry_run: true })).toMatchObject({
-			dry_run: true
+			dry_run: true,
+			summary: expect.stringContaining('never held a file or a multipart upload')
 		});
 		expect(await code(api.buckets.delete({ bucket: 'left' }))).toBe('bucket_not_empty');
 		expect((await files.openUploads('files')).empty).toBe(false);
