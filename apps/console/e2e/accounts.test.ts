@@ -587,9 +587,15 @@ test('a lost connection does not take away the codes of a first passkey', async 
 	const codes = await passkeys.locator('pre.code-block').textContent();
 	expect(codes!.trim().split('\n')).toHaveLength(10);
 	await page.getByRole('link', { name: 'Account', exact: true }).dblclick();
-	await page.waitForTimeout(500);
-	await expect(passkeys.locator('pre.code-block')).toHaveText(codes!);
+	// A click on a link starts its read one frame and one task later.
+	await page.evaluate(
+		() =>
+			new Promise((done) =>
+				requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done)))
+			)
+	);
 	expect(reads.seen).toEqual([]);
+	await expect(passkeys.locator('pre.code-block')).toHaveText(codes!);
 	reads.stop();
 	await reconnect();
 
