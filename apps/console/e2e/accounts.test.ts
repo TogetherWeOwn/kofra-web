@@ -19,8 +19,12 @@ async function axe(page: Page) {
 	).toEqual([]);
 }
 
-async function login(page: Page, email: string, password = existingPassword) {
+async function login(page: Page, email: string, password?: string) {
 	await page.goto('/sign-in');
+	await submitSignIn(page, email, password);
+}
+
+async function submitSignIn(page: Page, email: string, password = existingPassword) {
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password', { exact: true }).fill(password);
 	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -160,11 +164,31 @@ test('a form sent after the sign-in ended says so and leads back to its page', a
 	await signOutInOtherTab(page);
 	await page.getByRole('button', { name: 'Create bucket' }).click();
 	await expect(page.getByText('Your last change was not saved.')).toBeVisible();
-	await page.getByLabel('Email').fill(owner);
-	await page.getByLabel('Password', { exact: true }).fill(existingPassword);
-	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+	await submitSignIn(page, owner);
 	await expect(page.getByRole('heading', { name: 'Buckets', exact: true })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'sent-too-late' })).toHaveCount(0);
+});
+
+test('an expired two-factor sign-in returns to the requested bucket', async ({ page }) => {
+	const destination = '/keys/new?bucket=backups';
+	await page.goto(destination);
+	await submitSignIn(page, mfa);
+	const code = page.getByLabel('Code', { exact: true });
+	const submit = page.getByRole('button', { name: 'Continue' });
+	await code.fill('123456');
+	const challenge = page.url();
+	await signOutInOtherTab(page);
+	await submit.click();
+	await expect(page).toHaveURL('/sign-in?ended=1&next=%2Fkeys%2Fnew%3Fbucket%3Dbackups');
+	await expect(page.getByText('Your last change was not saved.')).toBeVisible();
+	await submitSignIn(page, mfa);
+	await code.fill('123456');
+	await submit.click();
+	await expect(page).toHaveURL(destination);
+	await expect(page.getByRole('heading', { name: 'Create access key' })).toBeVisible();
+
+	await page.goto(challenge);
+	await expect(page).toHaveURL(destination);
 });
 
 test('a plain form sent after the sign-in ended does the same', async ({ page }) => {

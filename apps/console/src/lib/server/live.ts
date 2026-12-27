@@ -4,7 +4,13 @@ import type { Handle } from '@sveltejs/kit/hooks';
 import { AccountClient, AccountProblem } from './account/client.js';
 import { mintAssertion } from './account/assertion.js';
 import { checkCsrf } from './account/csrf.js';
-import { clearSession, loopback, nextPath, SESSION_COOKIE } from './account/session.js';
+import {
+	clearSession,
+	loopback,
+	nextPath,
+	SESSION_COOKIE,
+	twoFactorDestination
+} from './account/session.js';
 import type { ConsoleConfig } from './config.js';
 import { demoCookieName, demoSetCookie, openDemo } from './demo.js';
 import { demoFiles, liveFiles } from './files.js';
@@ -180,7 +186,10 @@ export async function handleLive(
 					return finish(new Response('This request was refused.', { status: 403 }));
 				const back = new URLSearchParams({
 					ended: '1',
-					next: nextPath(pathname + withoutAction(url))
+					next:
+						path === '/two-factor'
+							? twoFactorDestination(url)
+							: nextPath(pathname + withoutAction(url))
 				});
 				const location = path === '/sign-out' ? '/sign-in' : `/sign-in?${back}`;
 				// `use:enhance` reads a redirect as JSON, the way SvelteKit answers for an action.
