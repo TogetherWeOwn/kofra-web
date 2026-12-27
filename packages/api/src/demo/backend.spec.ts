@@ -417,6 +417,16 @@ describe('demo API edge cases', () => {
 		expect(demo.listFiles('constructor', '')).toEqual({ folders: [], files: [] });
 	});
 
+	it('says that it measured the stored and uploaded amount of every day', async () => {
+		const days = (await harness().client.usage.days()).data;
+		expect(days).toHaveLength(30);
+		for (const day of days)
+			expect(day).toMatchObject({
+				peak_stored_bytes_measured: true,
+				uploaded_bytes_measured: true
+			});
+	});
+
 	it('changes only today when a file is uploaded, never a final day', async () => {
 		const { demo, client } = harness();
 		const before = (await client.usage.days()).data;
