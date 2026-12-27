@@ -135,7 +135,6 @@
 						name="bucket"
 						required
 						minlength="3"
-						maxlength="63"
 						autocomplete="off"
 						autocapitalize="none"
 						spellcheck="false"
