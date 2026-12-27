@@ -53,7 +53,7 @@ After a stable release, open the pull request that `finalize` prints.
 
 ## Recovering
 
-- A failed deploy never leaves the site on the failed version; start `Deploy production` again once the cause is fixed on `main`.
+- A failed deploy tries to put the previous version back. If that rollback fails too, restore the previous version in Cloudflare. Start `Deploy production` again once the cause is fixed on `main`.
 - A failed publisher is never cancelled by a newer run. Fix the cause and re-run the failed jobs.
 - A release stuck as a draft holds no tag. Delete it and start again.
 - If `finalize` fails, re-run the failed jobs. It picks up the branch and pull request it already made. If it reports that the branch holds other changes, delete or rename that branch first.
