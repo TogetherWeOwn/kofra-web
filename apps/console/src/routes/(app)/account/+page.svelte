@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import type { Passkey } from '#lib/server/account/types.js';
 	import Profile from '#lib/components/account/Profile.svelte';
 	import Email from '#lib/components/account/Email.svelte';
 	import Passkeys from '#lib/components/account/Passkeys.svelte';
@@ -11,6 +12,43 @@
 
 	let { data, form } = $props();
 	const user = $derived(data.user);
+	let added = $state.raw<{
+		forData: typeof data;
+		passkeys: Passkey[];
+		codesLeft: number | null;
+	} | null>(null);
+	let totpConfirmedFor = $state.raw<typeof data | null>(null);
+
+	const pending = $derived(added?.forData === data ? added : null);
+	const passkeys = $derived.by(() => {
+		if (!pending) return data.passkeys;
+		const ids = new Set(data.passkeys.map((key) => key.id));
+		return [...data.passkeys, ...pending.passkeys.filter((key) => !ids.has(key.id))];
+	});
+	const totpCodes = $derived(
+		form?.section === 'totpConfirm' && !form.problem && form.codes ? form.codes : null
+	);
+	const recoveryCodes = $derived(
+		form?.section === 'recovery' && !form.problem && form.codes ? form.codes : null
+	);
+	const newCodes = $derived(recoveryCodes ?? totpCodes);
+	$effect(() => {
+		if (totpCodes) totpConfirmedFor = data;
+	});
+	const totpEnabled = $derived(user.totp || Boolean(totpCodes) || totpConfirmedFor === data);
+	const hasPasskeys = $derived(passkeys.length > 0 || user.passkeys > 0);
+	const recoveryCodesLeft = $derived(
+		newCodes?.length ?? pending?.codesLeft ?? user.recovery_codes_left
+	);
+
+	function recordPasskey(passkey: Passkey, codes: string[] | null) {
+		const prior = added?.forData === data ? added : null;
+		added = {
+			forData: data,
+			passkeys: [...(prior?.passkeys ?? []), passkey],
+			codesLeft: codes?.length ?? prior?.codesLeft ?? null
+		};
+	}
 </script>
 
 <svelte:head><title>Account: Kofra console</title></svelte:head>
@@ -29,27 +67,27 @@
 	result={form?.section === 'password' ? form : null}
 />
 <TwoStep
-	enabled={user.totp}
-	hasPasskeys={user.passkeys > 0}
+	enabled={totpEnabled}
+	{hasPasskeys}
 	disable={data.disable}
 	csrf={data.csrf}
 	result={form?.section.startsWith('totp') ? form : null}
 />
 <Passkeys
-	passkeys={data.passkeys}
+	{passkeys}
 	defaultName={data.defaultPasskeyName}
 	removeId={data.removePasskey}
-	needsPassword={!user.totp && user.passkeys === 0}
-	recoveryCodesLeft={user.recovery_codes_left}
-	codesReplaced={!!form &&
-		!form.problem &&
-		(form.section === 'recovery' || (form.section === 'totpConfirm' && !!form.codes))}
+	needsPassword={!totpEnabled && !hasPasskeys}
+	{recoveryCodesLeft}
+	preserveCodes={Boolean(newCodes)}
+	codesReplaced={Boolean(newCodes)}
 	csrf={data.csrf}
 	result={form?.section === 'renamePasskey' || form?.section === 'removePasskey' ? form : null}
+	onregistered={recordPasskey}
 />
 <Recovery
-	enabled={user.totp || user.passkeys > 0}
-	count={user.recovery_codes_left}
+	enabled={totpEnabled || hasPasskeys}
+	count={recoveryCodesLeft}
 	csrf={data.csrf}
 	result={form?.section === 'recovery' ? form : null}
 />
