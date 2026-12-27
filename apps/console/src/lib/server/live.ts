@@ -49,6 +49,12 @@ const accountPrefixes = [
 const accountRoute = (path: string) =>
 	accountPrefixes.some((p) => path === p || path.startsWith(`${p}/`));
 
+/** The query of the page a form was on: SvelteKit names the action in it, as `?/name`. */
+const withoutAction = (url: URL) => {
+	const query = new URLSearchParams([...url.searchParams].filter(([name]) => name[0] !== '/'));
+	return query.size ? `?${query}` : '';
+};
+
 type Resolve = Parameters<Handle>[0]['resolve'];
 
 export async function handleLive(
@@ -166,14 +172,24 @@ export async function handleLive(
 				return finish(new Response('This request is too large.', { status: 413 }));
 		}
 		if (!read && (!publicRoute || me)) {
-			if (!me) return finish(new Response('This request was refused.', { status: 403 }));
 			const type = event.request.headers.get('content-type') ?? '';
+			const form =
+				!passkey && /^(application\/x-www-form-urlencoded|multipart\/form-data)\b/i.test(type);
+			if (!me) {
+				if (!form || !event.route.id)
+					return finish(new Response('This request was refused.', { status: 403 }));
+				const back = new URLSearchParams({
+					ended: '1',
+					next: nextPath(pathname + withoutAction(url))
+				});
+				const location = path === '/sign-out' ? '/sign-in' : `/sign-in?${back}`;
+				// `use:enhance` reads a redirect as JSON, the way SvelteKit answers for an action.
+				return event.request.headers.has('x-sveltekit-action')
+					? finish(Response.json({ type: 'redirect', status: 303, location }))
+					: redirect(location);
+			}
 			let csrf: FormDataEntryValue | null = event.request.headers.get('x-kofra-csrf');
-			if (
-				!passkey &&
-				csrf === null &&
-				/^(application\/x-www-form-urlencoded|multipart\/form-data)\b/i.test(type)
-			)
+			if (form && csrf === null)
 				csrf =
 					(
 						await event.request
@@ -181,8 +197,16 @@ export async function handleLive(
 							.formData()
 							.catch(() => null)
 					)?.get('_csrf') ?? null;
-			if (!checkCsrf(me.csrf, csrf))
-				return finish(new Response('This request was refused.', { status: 403 }));
+			if (!checkCsrf(me.csrf, csrf)) {
+				if (!csrf) return finish(new Response('This request was refused.', { status: 403 }));
+				// The page was opened under an earlier sign-in: another tab signed in since.
+				const message = 'You signed in again after this page was opened, so nothing was changed.';
+				return finish(
+					event.request.headers.get('accept')?.includes('text/html')
+						? new Response(`${message} Go back, reload the page and try again.`, { status: 403 })
+						: Response.json({ message, hint: 'Reload the page and try again.' }, { status: 403 })
+				);
+			}
 		}
 		if (path === '/start/first-put' && (!me || me.needs))
 			return finish(
