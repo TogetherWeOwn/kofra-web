@@ -7,6 +7,7 @@
 	import Notice from '#lib/components/Notice.svelte';
 	import UsageTile from '#lib/components/UsageTile.svelte';
 	import { bytes, count, dateTime, percent, shortDay } from '#lib/format.js';
+	import { storedDay } from '#lib/usage-days.js';
 
 	let { data } = $props();
 	const traffic = $derived(data.ws.features.traffic);
@@ -19,12 +20,11 @@
 	);
 	const dl = $derived(u.downloads);
 	const days = $derived(data.days ?? []);
-	const stored = $derived(
-		days.map((d) => ({
-			day: d.day,
-			value: d.peak_stored_bytes,
-			provisional: d.status !== 'final'
-		}))
+	const stored = $derived(days.map(storedDay));
+	const gapNote = $derived(
+		stored.some((d) => typeof d.value !== 'number')
+			? ' A gap means the amount was not measured or is unknown.'
+			: ''
 	);
 	const downloads = $derived(
 		days.map((d) => ({
@@ -143,7 +143,7 @@
 			id="stored"
 			kind="step"
 			title="Stored per day"
-			description="Highest amount stored each day, {range}. Billing uses the monthly average."
+			description="Highest amount stored each day, {range}. Billing uses the monthly average.{gapNote}"
 			valueLabel="Stored"
 			days={stored}
 			reference={u.storage_limit_bytes === null
