@@ -1,0 +1,21 @@
+{
+  "attempt": 1,
+  "environment": "github-hosted-ubuntu-24.04",
+  "fetch_sha": "f2f15e54bff542a8404c5277c3f7fc2701f0f7e4",
+  "head": "f2f15e54bff542a8404c5277c3f7fc2701f0f7e4",
+  "job_identity": "job-review-8f87ecc23954a6e68ae07-a1-0769c62d81df",
+  "mode": "review",
+  "model": "gpt-6.3-astra",
+  "pr": 142,
+  "private_work": true,
+  "reasoning_effort": "xhigh",
+  "ref_tag": "eng-queue-job-review-8f87ecc23954a6e68ae07adff8d4f550-r1",
+  "repo": "TogetherWeOwn/kofra-web",
+  "require_environment_measurement": true,
+  "require_isolation_checks": false,
+  "revision": "2176d7a8876c00460b19c3a60bc4c7696036718b",
+  "setup": "full",
+  "start_by": 1798376798,
+  "task": "job-review-8f87ecc23954a6e68ae07adff8d4f550-r1",
+  "timeout_seconds": 3600
+}
