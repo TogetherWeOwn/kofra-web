@@ -43,11 +43,10 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 				onlyUploads &&
 				open.stale > 0 &&
 				(await locals.files.access(bucket.name).catch(() => null)) === 'read_write';
-			const shown = describe(err);
 			return {
 				bucket,
 				plan: null,
-				blocked: onlyUploads ? { ...shown, hint: undefined } : shown,
+				blocked: describe(err),
 				blockedTitle: onlyUploads
 					? 'This bucket has unfinished uploads'
 					: 'This bucket still holds files',
