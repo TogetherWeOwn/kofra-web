@@ -1,6 +1,6 @@
 # Site deploy
 
-[03_release.md](./03_release.md) describes the flow: every merge to `main` deploys the marketing site to production,
+[03_release.md](./03_release.md) describes the flow: a manual run deploys the marketing site to production from `main`,
 and a PR labeled `preview` gets its own test site.
 
 ## Production

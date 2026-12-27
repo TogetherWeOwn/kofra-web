@@ -1,17 +1,24 @@
 # Release runbook
 
-How Kofra Web ships. Merging to `main` deploys production; there is no staging step and no approval. Two workflows
-carry it: `.github/workflows/deploy-production.yml` deploys, and `.github/workflows/release.yml` names what is live
-with a version tag. This page covers what a person has to know or set up once.
+How Kofra Web ships. A merge to `main` changes nothing in production; a maintainer starts each deploy by hand. There is
+no staging step and no approval. `.github/workflows/deploy-production.yml` deploys, and
+`.github/workflows/release.yml` names a commit on `main` with a version tag. This page covers what a person has to know or set up once.
 
 ## Deploying production
 
-Every push to `main` runs `Deploy production`: it builds the marketing site from the merge commit, deploys it to
+Start a deploy of the head of `main` once its `Check` is green:
+
+```sh
+gh workflow run deploy-production.yml --ref main
+```
+
+Nothing else starts `Deploy production`. `.github/scripts/release-gate.sh` runs before the job reads a secret and stops the run when `main` has moved on or its `Check` has not passed. Start a new run then; a rerun keeps the old commit.
+The job then builds the marketing site, deploys it to
 the `kofra-site` Worker, watches its health, and posts a `deploy / production` commit status
-([04_site_release.md](./04_site_release.md) has the details). The console is built and deployed by kofra-api's Deploy production; this repository's deploy does not start it. Console-only changes ship with the next kofra-api merge, or by running kofra-api's Deploy production (`workflow_dispatch`).
+([04_site_release.md](./04_site_release.md) has the details). The console is built and deployed by kofra-api's Deploy production; this repository's deploy does not start it. Console changes ship with the next run of kofra-api's Deploy production.
 
 - **Redeploy after a variable or secret change:** run `Deploy production` from `main` (`workflow_dispatch`).
-- **A bad deploy:** for a regression found after the health watch, fix forward with a normal PR, or revert the merge commit; the revert deploys like any other.
+- **A bad deploy:** for a regression found after the health watch, fix forward with a normal PR, or revert the merge commit, and deploy that.
 - **Database changes:** production is not rolled back with the code, so a migration in `apps/site/migrations` must be
   rollback-safe (expand/contract). Stop using a column in one release and drop it in the next.
 
@@ -46,7 +53,7 @@ After a stable release, open the pull request that `finalize` prints.
 
 ## Recovering
 
-- A failed deploy never leaves the site on the failed version; re-run `Deploy production` once the cause is fixed, or merge the fix.
+- A failed deploy never leaves the site on the failed version; start `Deploy production` again once the cause is fixed on `main`.
 - A failed publisher is never cancelled by a newer run. Fix the cause and re-run the failed jobs.
 - A release stuck as a draft holds no tag. Delete it and start again.
 - If `finalize` fails, re-run the failed jobs. It picks up the branch and pull request it already made. If it reports that the branch holds other changes, delete or rename that branch first.
