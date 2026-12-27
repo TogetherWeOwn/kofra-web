@@ -251,3 +251,22 @@ test('every console page fits at 390 px and 320 px with a 63-character bucket na
 
 	expect(overflows).toEqual([]);
 });
+
+test('Revoke stays fully visible for a single short key on phones', async ({ page }) => {
+	await page.goto('/keys');
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	for (const name of ['laptop-read-only', 'nightly-backup']) {
+		await page.getByRole('link', { name: `Revoke key ${name}` }).click();
+		await page.getByRole('checkbox').check();
+		await page.getByRole('button', { name: 'Revoke key' }).click();
+		await page.waitForURL('**/keys?revoked=*');
+	}
+	await page.goto('/keys');
+	await expect(page.getByRole('rowheader')).toHaveText(['photo-sync']);
+	await page.evaluate(() => document.fonts.ready.then(() => true));
+	const revoke = page.getByRole('link', { name: 'Revoke key photo-sync' });
+	for (const width of [375, 390, 432]) {
+		await page.setViewportSize({ width, height: 844 });
+		await expect.soft(revoke, `Revoke at ${width}px`).toBeInViewport({ ratio: 1 });
+	}
+});
