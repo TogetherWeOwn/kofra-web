@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
 	import Csrf from '#lib/components/account/Csrf.svelte';
-	import { focusFirstInvalid } from '#lib/forms.js';
+	import { enhanceOnce, focusFirstInvalid } from '#lib/forms.js';
 	import { resolve } from '$app/paths';
 	import { CircleAlert } from '#lib/icons.js';
 	import { enhance } from '$app/forms';
@@ -58,14 +58,20 @@
 	<form
 		class="card pad form"
 		method="POST"
-		use:enhance={() => {
+		use:enhance={enhanceOnce(({ controller }) => {
 			busy = true;
+			const reset = () => (busy = false);
+			controller.signal.addEventListener('abort', reset, { once: true });
 			return async ({ update, result }) => {
-				await update({ reset: false });
-				busy = false;
-				if (result.type === 'failure') await focusFirstInvalid();
+				controller.signal.removeEventListener('abort', reset);
+				try {
+					await update({ reset: false });
+					if (result.type === 'failure') await focusFirstInvalid();
+				} finally {
+					reset();
+				}
 			};
-		}}
+		})}
 	>
 		<Csrf />
 		{#if data.ws.features.keyNames}<div class="field">

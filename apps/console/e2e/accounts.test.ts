@@ -168,6 +168,82 @@ test('account requires CSRF and tokens can be created, rolled, and revoked', asy
 	await expect(page.getByText('No API tokens yet.')).toBeVisible();
 });
 
+test('roll token sends one request on quick double submit and allows retry after failure', async ({
+	page
+}) => {
+	await login(page, owner);
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	await page.goto('/tokens');
+	await page.getByRole('link', { name: 'Create token' }).click();
+	await page.getByLabel('Name').fill('Roll retry check');
+	await page.getByLabel('View buckets').check();
+	await page.getByRole('button', { name: 'Create token' }).click();
+	const first = await page.locator('#api-token').textContent();
+	expect(first).toBeTruthy();
+	await page.getByRole('link', { name: 'Done' }).click();
+	await page.getByRole('link', { name: 'Roll Roll retry check' }).click();
+	await expect(page.getByRole('heading', { name: 'Roll Roll retry check?' })).toBeVisible();
+
+	const posts: string[] = [];
+	const firstHeld = Promise.withResolvers<void>();
+	const retryHeld = Promise.withResolvers<void>();
+	await page.route('**/tokens/new?roll=*', async (route) => {
+		if (route.request().method() !== 'POST') {
+			await route.continue();
+			return;
+		}
+		posts.push(route.request().method());
+		if (posts.length === 1) {
+			await firstHeld.promise;
+			await route.fulfill({
+				status: 429,
+				contentType: 'application/json',
+				body: JSON.stringify({
+					type: 'failure',
+					status: 429,
+					data: JSON.stringify([
+						{ problem: 1 },
+						{ message: 2, hint: 3, requestId: 4 },
+						'Too many requests.',
+						'Wait a moment, then try again.',
+						'req_fake_roll_retry'
+					])
+				})
+			});
+			return;
+		}
+		if (posts.length === 2) {
+			await retryHeld.promise;
+		}
+		await route.continue();
+	});
+
+	const submit = page.getByRole('button', { name: 'Roll token' });
+	await submit.click({ noWaitAfter: true });
+	await expect.poll(() => posts.length).toBe(1);
+	await expect(submit).toHaveAttribute('aria-disabled', 'true');
+	await page.mouse.down();
+	await page.mouse.up();
+	firstHeld.resolve();
+	await expect(page.getByText('Too many requests.')).toBeVisible();
+	await expect(page.getByText('req_fake_roll_retry')).toBeVisible();
+	await expect(submit).not.toHaveAttribute('aria-disabled', 'true');
+	expect(posts).toEqual(['POST']);
+
+	await submit.click({ noWaitAfter: true });
+	await expect.poll(() => posts.length).toBe(2);
+	await expect(submit).toHaveAttribute('aria-disabled', 'true');
+	await page.mouse.down();
+	await page.mouse.up();
+	retryHeld.resolve();
+	await expect(page.getByRole('heading', { name: 'Token Roll retry check created' })).toBeVisible();
+	expect(posts).toEqual(['POST', 'POST']);
+	const replacement = await page.locator('#api-token').textContent();
+	expect(Boolean(first && replacement && first !== replacement)).toBe(true);
+	await page.getByRole('link', { name: 'Done' }).click();
+	await expect(page.getByRole('link', { name: 'Roll Roll retry check' })).toHaveCount(1);
+});
+
 test('password reset works with standard form submissions', async ({
 	browser,
 	baseURL,
