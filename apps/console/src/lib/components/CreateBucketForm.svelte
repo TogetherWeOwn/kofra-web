@@ -32,7 +32,7 @@
 	<form
 		class="form"
 		method="POST"
-		action="?/create"
+		action={firstBucket ? '?/create' : '?/create&create'}
 		aria-labelledby="create-h"
 		use:enhance={() => {
 			busy = true;

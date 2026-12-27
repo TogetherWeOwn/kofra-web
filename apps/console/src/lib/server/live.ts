@@ -57,8 +57,14 @@ const accountRoute = (path: string) =>
 
 /** The query of the page a form was on: SvelteKit names the action in it, as `?/name`. */
 const withoutAction = (url: URL) => {
-	const query = new URLSearchParams([...url.searchParams].filter(([name]) => name[0] !== '/'));
-	return query.size ? `?${query}` : '';
+	const parts = [...url.searchParams]
+		.filter(([name]) => name[0] !== '/')
+		.map(([name, value]) =>
+			value === ''
+				? new URLSearchParams([[name, '']]).toString().slice(0, -1)
+				: new URLSearchParams([[name, value]]).toString()
+		);
+	return parts.length ? `?${parts.join('&')}` : '';
 };
 
 type Resolve = Parameters<Handle>[0]['resolve'];

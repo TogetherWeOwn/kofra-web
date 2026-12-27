@@ -163,10 +163,39 @@ test('a form sent after the sign-in ended says so and leads back to its page', a
 	await openCreateBucket(page, 'sent-too-late');
 	await signOutInOtherTab(page);
 	await page.getByRole('button', { name: 'Create bucket' }).click();
+	await expect(page).toHaveURL('/sign-in?ended=1&next=%2Fbuckets%3Fcreate');
 	await expect(page.getByText('Your last change was not saved.')).toBeVisible();
 	await submitSignIn(page, owner);
+	await expect(page).toHaveURL('/buckets?create');
 	await expect(page.getByRole('heading', { name: 'Buckets', exact: true })).toBeVisible();
+	await expect(page.getByLabel('Bucket name')).toBeVisible();
 	await expect(page.getByRole('link', { name: 'sent-too-late' })).toHaveCount(0);
+});
+
+test('turning off the authenticator after the sign-in ended returns to the open confirmation', async ({
+	page
+}) => {
+	await login(page, mfa);
+	await page.getByLabel('Code', { exact: true }).fill('123456');
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+
+	await page.goto('/account?disable=1');
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	const confirm = page.getByRole('button', { name: 'Turn off', exact: true });
+	await expect(confirm).toBeVisible();
+
+	await signOutInOtherTab(page);
+	await confirm.click();
+	await expect(page).toHaveURL('/sign-in?ended=1&next=%2Faccount%3Fdisable%3D1');
+	await expect(page.getByText('Your last change was not saved.')).toBeVisible();
+
+	await submitSignIn(page, mfa);
+	await page.getByLabel('Code', { exact: true }).fill('123456');
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await expect(page).toHaveURL('/account?disable=1');
+	await expect(page.getByText('Turn off the authenticator app?')).toBeVisible();
+	await expect(confirm).toBeVisible();
 });
 
 test('an expired two-factor sign-in returns to the requested bucket', async ({ page }) => {

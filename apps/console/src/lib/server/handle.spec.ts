@@ -340,6 +340,45 @@ describe('self-serve /start gate', () => {
 		expect(res.status).toBe(303);
 		expect(res.headers.get('location')).toBe('/sign-in?next=%2Fstart');
 	});
+
+	it.each([
+		['/buckets?/create&create', '/(app)/buckets', '/sign-in?ended=1&next=%2Fbuckets%3Fcreate'],
+		[
+			'/account?/totpDisable&disable=1',
+			'/(app)/account',
+			'/sign-in?ended=1&next=%2Faccount%3Fdisable%3D1'
+		]
+	])(
+		'keeps the query that opens the form when %s is posted after sign-out',
+		async (path, routeId, expected) => {
+			const handle = makeHandle(() => ({
+				...readConfig({ CONSOLE_MODE: 'demo' }),
+				mode: 'live',
+				account: { fetch: account }
+			}));
+			const url = new URL(`https://console.example${path}`);
+			const res = await handle({
+				event: {
+					...event(),
+					url,
+					request: new Request(url, {
+						method: 'POST',
+						headers: {
+							'content-type': 'application/x-www-form-urlencoded',
+							'content-length': '0'
+						},
+						body: ''
+					}),
+					getClientAddress: () => '192.0.2.1',
+					cookies: { get: () => undefined, set: () => {}, delete: () => {}, serialize: () => '' },
+					route: { id: routeId }
+				},
+				resolve: async () => new Response('page')
+			} as never);
+			expect(res.status).toBe(303);
+			expect(res.headers.get('location')).toBe(expected);
+		}
+	);
 });
 
 it('lets only the open sign-up page load the Turnstile challenge', async () => {
