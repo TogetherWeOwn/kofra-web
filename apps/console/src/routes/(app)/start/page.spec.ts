@@ -71,6 +71,11 @@ describe('/start first bucket', () => {
 		expect(html).toContain(help);
 	});
 
+	it('lets the browser send a name that is too long, so it is refused and not cut short', () => {
+		expect(render_(false)).toContain('name="bucket"');
+		expect(render_(false)).not.toContain('maxlength');
+	});
+
 	it('tells someone returning before their first upload which bucket they started with', () => {
 		const html = render_(true);
 		expect(html).toContain('You started with <strong>team-photos</strong>');
