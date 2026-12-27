@@ -40,6 +40,11 @@
 	{#if data.reset}
 		<Notice tone="success"><p>Your password was changed. Sign in with the new one.</p></Notice>
 	{/if}
+	{#if data.ended}
+		<Notice tone="warning" title="You were signed out" live>
+			<p>Your last change was not saved. Sign in to go back to that page and try again.</p>
+		</Notice>
+	{/if}
 	<ActionForm csrf={data.csrf} result={form}>
 		<Field
 			name="email"
