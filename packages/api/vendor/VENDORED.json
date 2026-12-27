@@ -1,9 +1,9 @@
 {
 	"dependencies": [
 		{
-			"purl": "pkg:github/togetherweown/kofra-api@cba129b21aed735acb86f7fd80966a3944e98d7d",
+			"purl": "pkg:github/togetherweown/kofra-api@9493731389d4637ff060ae8a83fe9595ae211799",
 			"version": "0.1.0-alpha.1",
-			"upstream_commit": "cba129b21aed735acb86f7fd80966a3944e98d7d"
+			"upstream_commit": "9493731389d4637ff060ae8a83fe9595ae211799"
 		}
 	]
 }

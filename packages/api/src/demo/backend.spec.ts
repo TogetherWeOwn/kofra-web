@@ -46,8 +46,18 @@ const validator = (pointer: string) =>
 
 const NOW = Date.parse('2026-11-20T12:00:00Z');
 
-/** The console's demo keeps API tokens in its own port, and no page reads the audit log. */
-const NOT_IN_DEMO = ['audit.list', 'tokens.create', 'tokens.list', 'tokens.revoke'];
+/** The contract operations the demo API does not answer, each with the reason. */
+const NOT_IN_DEMO = {
+	'audit.list': 'no console page reads the audit log',
+	'keys.rotate': 'the console creates a new key and revokes the old one',
+	'objects.list': 'the console lists demo files with DemoApi.listFiles',
+	'objects.presign_write': 'the console records demo uploads with DemoApi.recordUpload',
+	'tokens.create': 'the console keeps demo tokens in tokensPort',
+	'tokens.list': 'the console keeps demo tokens in tokensPort',
+	'tokens.revoke': 'the console keeps demo tokens in tokensPort',
+	'tokens.roll': 'the console keeps demo tokens in tokensPort',
+	'tokens.verify': 'only a script asks about its own token'
+};
 
 function harness(state: DemoState = emptyState()) {
 	const demo = new DemoApi(state, { now: () => NOW });
@@ -211,7 +221,7 @@ describe('demo API', () => {
 		expect(await problemCode(client.account.cancelDeletion())).toBe('deletion_not_requested');
 
 		expect(problems).toEqual([]);
-		expect([...covered, ...NOT_IN_DEMO].sort()).toEqual(OPS.map((o) => o.id).sort());
+		expect([...covered, ...Object.keys(NOT_IN_DEMO)].sort()).toEqual(OPS.map((o) => o.id).sort());
 	});
 
 	it('refuses requests without a token, unknown parameters and bad cursors', async () => {

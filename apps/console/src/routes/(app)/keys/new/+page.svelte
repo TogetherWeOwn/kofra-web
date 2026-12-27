@@ -65,7 +65,8 @@
 			return async ({ update, result }) => {
 				controller.signal.removeEventListener('abort', reset);
 				try {
-					await update({ reset: false });
+					// A reload that fails would replace the secret, which is shown only once.
+					await update({ reset: false, invalidateAll: false });
 					if (result.type === 'failure') await focusFirstInvalid();
 				} finally {
 					reset();

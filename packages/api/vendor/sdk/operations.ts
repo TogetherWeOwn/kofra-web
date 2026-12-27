@@ -55,6 +55,28 @@ export class BucketsApi {
 	}
 }
 
+export class ObjectsApi {
+	private readonly core: Core;
+	constructor(core: Core) {
+		this.core = core;
+	}
+
+	/** List objects. `objects.list`. */
+	list(args: operations['objects.list']['parameters']['path'] & NonNullable<operations['objects.list']['parameters']['query']>, options?: CallOptions): Promise<Json<operations['objects.list']['responses'][200]>> {
+		return this.core.call('GET', '/v1/buckets/{bucket}/objects', args, ["bucket"], ["prefix","delimiter","limit","cursor"], options) as Promise<Json<operations['objects.list']['responses'][200]>>;
+	}
+
+	/** Create a presigned URL. `objects.presign`. */
+	presign(args: { body: operations['objects.presign']['requestBody']['content']['application/json'] }, options?: CallOptions): Promise<Json<operations['objects.presign']['responses'][200]>> {
+		return this.core.call('POST', '/v1/objects/presign', args, [], [], options) as Promise<Json<operations['objects.presign']['responses'][200]>>;
+	}
+
+	/** Create a presigned URL to change objects. `objects.presign_write`. */
+	presignWrite(args: { body: operations['objects.presign_write']['requestBody']['content']['application/json'] }, options?: CallOptions): Promise<Json<operations['objects.presign_write']['responses'][200]>> {
+		return this.core.call('POST', '/v1/objects/presign-write', args, [], [], options) as Promise<Json<operations['objects.presign_write']['responses'][200]>>;
+	}
+}
+
 export class KeysApi {
 	private readonly core: Core;
 	constructor(core: Core) {
@@ -79,6 +101,11 @@ export class KeysApi {
 	/** Revoke an access key. `keys.revoke`; pass `dry_run: true` to preview. */
 	revoke(args: operations['keys.revoke']['parameters']['path'] & NonNullable<operations['keys.revoke']['parameters']['query']>, options?: CallOptions): Promise<undefined | Plan> {
 		return this.core.call('DELETE', '/v1/keys/{key_id}', args, ["key_id"], ["dry_run"], options) as Promise<undefined | Plan>;
+	}
+
+	/** Create a replacement access key. `keys.rotate`. */
+	rotate(args: operations['keys.rotate']['parameters']['path'], options?: CallOptions): Promise<Json<operations['keys.rotate']['responses'][201]>> {
+		return this.core.call('POST', '/v1/keys/{key_id}/rotate', args, ["key_id"], [], options) as Promise<Json<operations['keys.rotate']['responses'][201]>>;
 	}
 }
 
@@ -132,9 +159,19 @@ export class TokensApi {
 		return this.core.call('POST', '/v1/tokens', args, [], [], options) as Promise<Json<operations['tokens.create']['responses'][201]>>;
 	}
 
+	/** Verify your API token. `tokens.verify`. */
+	verify(args: Record<string, never> = {}, options?: CallOptions): Promise<Json<operations['tokens.verify']['responses'][200]>> {
+		return this.core.call('GET', '/v1/tokens/verify', args, [], [], options) as Promise<Json<operations['tokens.verify']['responses'][200]>>;
+	}
+
 	/** Revoke an API token. `tokens.revoke`; pass `dry_run: true` to preview. */
 	revoke(args: operations['tokens.revoke']['parameters']['path'] & NonNullable<operations['tokens.revoke']['parameters']['query']>, options?: CallOptions): Promise<undefined | Plan> {
 		return this.core.call('DELETE', '/v1/tokens/{token_id}', args, ["token_id"], ["dry_run"], options) as Promise<undefined | Plan>;
+	}
+
+	/** Roll an API token. `tokens.roll`. */
+	roll(args: operations['tokens.roll']['parameters']['path'], options?: CallOptions): Promise<Json<operations['tokens.roll']['responses'][201]>> {
+		return this.core.call('POST', '/v1/tokens/{token_id}/roll', args, ["token_id"], [], options) as Promise<Json<operations['tokens.roll']['responses'][201]>>;
 	}
 }
 
@@ -150,28 +187,16 @@ export class AuditApi {
 	}
 }
 
-export class ObjectsApi {
-	private readonly core: Core;
-	constructor(core: Core) {
-		this.core = core;
-	}
-
-	/** Create a presigned URL. `objects.presign`. */
-	presign(args: { body: operations['objects.presign']['requestBody']['content']['application/json'] }, options?: CallOptions): Promise<Json<operations['objects.presign']['responses'][200]>> {
-		return this.core.call('POST', '/v1/objects/presign', args, [], [], options) as Promise<Json<operations['objects.presign']['responses'][200]>>;
-	}
-}
-
 /** The resources of the API, as `client.<resource>`. */
 export function resources(core: Core) {
 	return {
 		account: new AccountApi(core),
 		buckets: new BucketsApi(core),
+		objects: new ObjectsApi(core),
 		keys: new KeysApi(core),
 		usage: new UsageApi(core),
 		events: new EventsApi(core),
 		tokens: new TokensApi(core),
 		audit: new AuditApi(core),
-		objects: new ObjectsApi(core),
 	};
 }

@@ -295,7 +295,7 @@ test('an unfinished upload left behind can be stopped from the delete page', asy
 	await page.getByLabel('Type scratch to confirm').fill('scratch');
 	await page.getByRole('button', { name: 'Delete bucket' }).click();
 	// The service keeps a bucket that ever opened an upload, and the page says why.
-	await expect(page.getByText('has held files before, so it is kept')).toBeVisible();
+	await expect(page.getByText('has held a file or a multipart upload')).toBeVisible();
 });
 
 test('an upload address only works for what it was issued for', async ({ request }) => {
