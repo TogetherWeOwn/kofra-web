@@ -5,7 +5,12 @@ import Page from './+page.svelte';
 
 vi.mock('$app/state', () => ({ page: { url: new URL('https://console.example/account') } }));
 vi.mock('$app/paths', () => ({ resolve: (path: string) => path.replace('/(app)', '') }));
-vi.mock('$app/navigation', () => ({ goto: vi.fn(), invalidateAll: vi.fn() }));
+vi.mock('$app/navigation', () => ({
+	afterNavigate: vi.fn(),
+	goto: vi.fn(),
+	invalidate: vi.fn(),
+	invalidateAll: vi.fn()
+}));
 vi.mock('$app/forms', () => ({ enhance: () => ({ destroy() {} }) }));
 
 const codes = Array.from({ length: 10 }, (_, i) => `code-${String(i + 1).padStart(2, '0')}`);

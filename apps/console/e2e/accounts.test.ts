@@ -514,6 +514,38 @@ test('a lost connection does not take away the codes of a new authenticator app'
 	await expect(twoStep.getByText('Off', { exact: true })).toBeVisible();
 });
 
+test('the account page is read again once the codes of a new authenticator app are gone', async ({
+	page
+}) => {
+	const twoStep = page.getByRole('region', { name: 'Two-step verification' });
+	const recovery = page.getByRole('region', { name: 'Recovery codes' });
+	const turnedOn = page.getByText('Two-step verification turned on');
+	await login(page, 'recovery@example.com');
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	await page.goto('/account');
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	const before = await turnedOn.count();
+	await twoStep.getByRole('button', { name: 'Set up' }).click();
+	await twoStep.getByRole('link', { name: 'Start over' }).click();
+	await twoStep.getByRole('button', { name: 'Set up' }).click();
+	await page.locator('#totp-code').fill('123456');
+	await page.locator('#totp-password').fill(existingPassword);
+	await twoStep.getByRole('button', { name: 'Confirm setup' }).click();
+	await expect(twoStep.locator('pre.code-block')).toBeVisible();
+	await page.getByRole('link', { name: 'Account', exact: true }).click();
+	await expect(twoStep.locator('pre.code-block')).toHaveCount(0);
+	await expect(twoStep.getByText('On', { exact: true })).toBeVisible();
+	await expect(recovery.getByText('10 left')).toBeVisible();
+	await expect(turnedOn).toHaveCount(before + 1);
+
+	await page.goto(`/confirm-identity?${new URLSearchParams({ next: '/account?disable=1' })}`);
+	await page.getByLabel('Password').fill(existingPassword);
+	await page.getByLabel('Code').fill('123456');
+	await page.getByRole('button', { name: 'Confirm' }).click();
+	await twoStep.getByRole('button', { name: 'Turn off' }).click();
+	await expect(twoStep.getByText('Off', { exact: true })).toBeVisible();
+});
+
 test('a lost connection does not take away the codes of a first passkey', async ({ page }) => {
 	const cdp = await page.context().newCDPSession(page);
 	await cdp.send('WebAuthn.enable');
@@ -552,25 +584,35 @@ test('a lost connection does not take away the codes of a first passkey', async 
 	await expect(page.getByText('No passkeys yet.')).toBeVisible();
 });
 
-test('a lost connection does not take away replacement recovery codes', async ({ page }) => {
-	const recovery = page.getByRole('region', { name: 'Recovery codes' });
-	await login(page, mfa);
-	await expect(page.getByRole('heading', { name: 'Two-step verification' })).toBeVisible();
-	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
-	await page.getByLabel('Code', { exact: true }).fill('123456');
-	await page.getByRole('button', { name: 'Continue' }).click();
-	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
-	await page.goto('/account');
-	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
-	const reconnect = await dropDataReads(page);
-	const reads = trackAccountGets(page);
-	await recovery.getByRole('button', { name: 'Create new codes' }).click();
-	await expect(recovery.locator('pre.code-block')).toBeVisible();
-	await expect(recovery.getByText('10 left')).toBeVisible();
-	expect(reads.seen).toEqual([]);
-	reads.stop();
-	await reconnect();
-});
+for (const { open, state } of [
+	{ open: false, state: '' },
+	{ open: true, state: ' while the question to turn off the app is open' }
+])
+	test(`a lost connection does not take away replacement recovery codes${state}`, async ({
+		page
+	}) => {
+		const recovery = page.getByRole('region', { name: 'Recovery codes' });
+		await login(page, mfa);
+		await expect(page.getByRole('heading', { name: 'Two-step verification' })).toBeVisible();
+		await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+		await page.getByLabel('Code', { exact: true }).fill('123456');
+		await page.getByRole('button', { name: 'Continue' }).click();
+		await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+		await page.goto('/account');
+		await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+		if (open) {
+			await page.getByRole('link', { name: 'Turn off' }).click();
+			await expect(page.getByRole('button', { name: 'Turn off' })).toBeVisible();
+		}
+		const reconnect = await dropDataReads(page);
+		const reads = trackAccountGets(page);
+		await recovery.getByRole('button', { name: 'Create new codes' }).click();
+		await expect(recovery.locator('pre.code-block')).toBeVisible();
+		await expect(recovery.getByText('10 left')).toBeVisible();
+		expect(reads.seen).toEqual([]);
+		reads.stop();
+		await reconnect();
+	});
 
 test('a passkey-only account completes the second step with a recovery code', async ({ page }) => {
 	const cdp = await page.context().newCDPSession(page);

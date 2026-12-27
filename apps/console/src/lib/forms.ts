@@ -1,9 +1,27 @@
 import type { SubmitFunction } from '$app/forms';
+import { invalidate } from '$app/navigation';
 import { tick } from 'svelte';
 
 export async function focusFirstInvalid(root: Pick<ParentNode, 'querySelector'> = document) {
 	await tick();
 	root.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+}
+
+type Update = (options: {
+	reset: boolean;
+	invalidateAll: boolean;
+	navigate: boolean;
+}) => Promise<void>;
+
+/**
+ * Shows an answer whose secret exists nowhere else. Nothing is read, because a read that fails would
+ * replace the secret with the error page. A page that was loaded ahead on hover is older than this
+ * change, so it is dropped and the next click reads it again.
+ */
+export async function showSecret(update: Update) {
+	// The filter matches no data: this drops what was loaded ahead and requests nothing.
+	await invalidate(() => false, true);
+	await update({ reset: false, invalidateAll: false, navigate: false });
 }
 
 const buttons = (form: HTMLFormElement) =>

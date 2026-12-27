@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { afterNavigate, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { Passkey } from '#lib/server/account/types.js';
 	import Profile from '#lib/components/account/Profile.svelte';
@@ -34,6 +35,16 @@
 	const newCodes = $derived(recoveryCodes ?? totpCodes);
 	$effect(() => {
 		if (totpCodes) totpConfirmedFor = data;
+	});
+	// Nothing is read while new codes are on screen. Once they are gone, the page is read again.
+	let unread = false;
+	$effect(() => {
+		if (newCodes) unread = true;
+	});
+	afterNavigate(() => {
+		if (!unread || newCodes) return;
+		unread = false;
+		void invalidateAll();
 	});
 	const totpEnabled = $derived(user.totp || Boolean(totpCodes) || totpConfirmedFor === data);
 	const hasPasskeys = $derived(passkeys.length > 0 || user.passkeys > 0);

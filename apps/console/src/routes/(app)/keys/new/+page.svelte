@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
 	import Csrf from '#lib/components/account/Csrf.svelte';
-	import { enhanceOnce, focusFirstInvalid } from '#lib/forms.js';
+	import { enhanceOnce, focusFirstInvalid, showSecret } from '#lib/forms.js';
 	import { resolve } from '$app/paths';
 	import { CircleAlert } from '#lib/icons.js';
 	import { enhance } from '$app/forms';
@@ -65,8 +65,8 @@
 			return async ({ update, result }) => {
 				controller.signal.removeEventListener('abort', reset);
 				try {
-					// A reload that fails would replace the secret, which is shown only once.
-					await update({ reset: false, invalidateAll: false });
+					if (result.type === 'success') await showSecret(update);
+					else await update({ reset: false });
 					if (result.type === 'failure') await focusFirstInvalid();
 				} finally {
 					reset();
