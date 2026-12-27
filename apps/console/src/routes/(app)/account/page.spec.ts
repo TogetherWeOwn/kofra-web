@@ -7,6 +7,7 @@ vi.mock('$app/state', () => ({ page: { url: new URL('https://console.example/acc
 vi.mock('$app/paths', () => ({ resolve: (path: string) => path.replace('/(app)', '') }));
 vi.mock('$app/navigation', () => ({
 	afterNavigate: vi.fn(),
+	beforeNavigate: vi.fn(),
 	goto: vi.fn(),
 	invalidate: vi.fn(),
 	invalidateAll: vi.fn()

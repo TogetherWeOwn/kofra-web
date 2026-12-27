@@ -584,11 +584,23 @@ test('a lost connection does not take away the codes of a first passkey', async 
 	await expect(cell).toBeVisible();
 	await expect(recovery.getByText('10 left')).toBeVisible();
 	await expect(recovery.getByRole('button', { name: 'Create new codes' })).toBeVisible();
+	const codes = await passkeys.locator('pre.code-block').textContent();
+	expect(codes!.trim().split('\n')).toHaveLength(10);
+	await page.getByRole('link', { name: 'Account', exact: true }).dblclick();
+	await page.waitForTimeout(500);
+	await expect(passkeys.locator('pre.code-block')).toHaveText(codes!);
 	expect(reads.seen).toEqual([]);
 	reads.stop();
 	await reconnect();
 
-	await page.reload();
+	await page.getByRole('link', { name: 'Overview', exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	await page.getByRole('link', { name: 'Account', exact: true }).click();
+	await expect(cell).toBeVisible();
+	await expect(passkeys.locator('pre.code-block')).toHaveCount(0);
+	const again = page.waitForResponse('**/account/__data.json*');
+	await page.getByRole('link', { name: 'Account', exact: true }).click();
+	expect((await again).ok()).toBe(true);
 	await page.getByRole('link', { name: 'Remove Connection check' }).click();
 	await page.getByRole('button', { name: 'Remove passkey' }).click();
 	await expect(page.getByText('No passkeys yet.')).toBeVisible();
