@@ -28,6 +28,7 @@
 					The old token stops working immediately. The replacement keeps its permissions and expiry.
 				</p>
 			{:else}
+				<input type="hidden" name="idempotencyKey" value={data.idempotencyKey} />
 				<Field name="name" label="Name" defaultValue={input?.name ?? ''} result={form} />
 				{#if scopeProblem}<p class="err" id="scopes-error">{scopeProblem.message}</p>{/if}
 				{#each data.scopeGroups as group, i (group.label)}

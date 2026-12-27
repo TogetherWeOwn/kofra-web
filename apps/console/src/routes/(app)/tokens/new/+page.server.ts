@@ -31,6 +31,7 @@ export const load: PageServerLoad = async (event) => {
 			: null;
 	return {
 		rolling: roll !== null,
+		idempotencyKey: roll === null ? port.creationKey() : null,
 		name: target?.name ?? null,
 		scopeGroups: roll === null ? scopeGroups : [],
 		crumbs: [
@@ -53,12 +54,15 @@ export const actions: Actions = {
 			}
 		}
 		const form = await event.request.formData();
+		const key = field(form, 'idempotencyKey');
 		const name = field(form, 'name').trim();
 		const scopes = [...new Set(form.getAll('scopes').map(String))];
 		const buckets = field(form, 'buckets');
 		const addresses = field(form, 'addresses');
 		const expiry = field(form, 'expiry');
 		const input = { name, scopes, buckets, addresses, expiry };
+		if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(key))
+			return fail(422, { input, problem: { message: 'Reload the page and try again.' } });
 		if (!name) return fail(422, { input, field: 'name', problem: { message: 'Enter a name.' } });
 		if (!scopes.length || scopes.some((scope) => !scopeNames.has(scope)))
 			return fail(422, {
@@ -81,13 +85,16 @@ export const actions: Actions = {
 			.map((address) => address.trim())
 			.filter(Boolean);
 		try {
-			const created = await port.create({
-				name,
-				scopes,
-				buckets: bucketList.length ? bucketList : undefined,
-				allowed_ips: ipList.length ? ipList : undefined,
-				expires_in_days: expiries[expiry as keyof typeof expiries]
-			});
+			const created = await port.create(
+				{
+					name,
+					scopes,
+					buckets: bucketList.length ? bucketList : undefined,
+					allowed_ips: ipList.length ? ipList : undefined,
+					expires_in_days: expiries[expiry as keyof typeof expiries]
+				},
+				key
+			);
 			return { created };
 		} catch (err) {
 			return actionFailed(err, { input });

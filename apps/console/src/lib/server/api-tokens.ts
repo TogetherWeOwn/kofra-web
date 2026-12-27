@@ -31,12 +31,18 @@ export type ApiTokenCreated = ApiToken & { token: string | null };
 
 export interface TokensPort {
 	list(): Promise<ApiToken[]>;
-	create(input: ApiTokenCreate): Promise<ApiTokenCreated>;
+	creationKey(): string;
+	create(input: ApiTokenCreate, key?: string): Promise<ApiTokenCreated>;
 	roll(id: string): Promise<ApiTokenCreated>;
 	revoke(id: string): Promise<void>;
 }
 
-const lists = new Map<string, Map<string, ApiToken>>();
+interface SampleList {
+	tokens: Map<string, ApiToken>;
+	creations: Map<string, { body: string; result: ApiTokenCreated }>;
+}
+
+const lists = new Map<string, SampleList>();
 const alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 
 function randomBase62(length: number) {
@@ -124,8 +130,9 @@ export function liveTokensPort(apiFetch: NonNullable<App.Locals['apiFetch']>): T
 			}
 			throw new Error('More API tokens than one page can list.');
 		},
-		async create(input) {
-			return (await call('POST', '/v1/tokens', input, crypto.randomUUID())) as ApiTokenCreated;
+		creationKey: () => crypto.randomUUID(),
+		async create(input, key = crypto.randomUUID()) {
+			return (await call('POST', '/v1/tokens', input, key)) as ApiTokenCreated;
 		},
 		async roll(id) {
 			return (await call(
@@ -163,18 +170,37 @@ export function tokensPort({ locals, cookies, url }: RequestEvent): TokensPort {
 				sameSite: 'lax'
 			});
 			if (lists.size >= MAX_VISITORS) lists.delete(lists.keys().next().value!);
-			lists.set(visitor, new Map());
+			lists.set(visitor, { tokens: new Map(), creations: new Map() });
 		}
 		return lists.get(visitor)!;
 	};
 	return {
 		async list() {
-			return Array.from(existing() ?? [])
+			return Array.from(existing()?.tokens ?? [])
 				.filter(([key]) => key.startsWith(prefix))
 				.map(([, token]) => token);
 		},
-		async create(input) {
-			const list = writable();
+		creationKey() {
+			// Both native submissions need the same visitor cookie, even for the first token.
+			writable();
+			return crypto.randomUUID();
+		},
+		async create(input, key = crypto.randomUUID()) {
+			const { tokens, creations } = writable();
+			// The API binds a key to its first request for 24 hours.
+			const cutoff = Date.now() - 86_400_000;
+			for (const [creationKey, { result }] of creations) {
+				if (Date.parse(result.created_at) > cutoff) break;
+				creations.delete(creationKey);
+			}
+			const body = JSON.stringify(input);
+			const previous = creations.get(prefix + key);
+			if (previous) {
+				if (previous.body !== body) error(422, 'Open a new form to create a different token.');
+				if (!tokens.has(prefix + previous.result.id))
+					error(404, 'That token is no longer available.');
+				return previous.result;
+			}
 			const id = randomBase62(26);
 			const created: ApiToken = {
 				id,
@@ -188,15 +214,17 @@ export function tokensPort({ locals, cookies, url }: RequestEvent): TokensPort {
 				expires_at: new Date(Date.now() + input.expires_in_days * 86_400_000).toISOString(),
 				last_used_at: null
 			};
-			list.set(prefix + id, created);
-			return { ...created, token: `kofra_tok_${id}_${randomBase62(46)}` };
+			tokens.set(prefix + id, created);
+			const result = { ...created, token: `kofra_tok_${id}_${randomBase62(46)}` };
+			creations.set(prefix + key, { body, result });
+			return result;
 		},
 		async revoke(id) {
-			if (!existing()?.delete(prefix + id))
+			if (!existing()?.tokens.delete(prefix + id))
 				error(404, { message: 'That token is no longer available.' });
 		},
 		async roll(id) {
-			const list = existing();
+			const list = existing()?.tokens;
 			const old = list?.get(prefix + id);
 			if (!list || !old || (old.expires_at && Date.parse(old.expires_at) <= Date.now()))
 				error(404, { message: 'That token is no longer available.' });
