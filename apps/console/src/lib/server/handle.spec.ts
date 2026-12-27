@@ -152,11 +152,41 @@ describe('live-fake stage gating', () => {
 			resolve: async () => new Response('page')
 		} as never);
 
-	it('refuses a POST to an account route without a session', async () => {
-		const res = await run('/account?/profile', {
+	it.each([
+		['/account?/profile', '/sign-in?ended=1&next=%2Faccount'],
+		['/account?disable=1&/profile=', '/sign-in?ended=1&next=%2Faccount%3Fdisable%3D1']
+	])('sends a form posted to %s without a session to sign in, unanswered', async (path, to) => {
+		const res = await run(path, {
 			method: 'POST',
 			headers: { 'content-type': 'application/x-www-form-urlencoded', 'content-length': '6' },
 			body: 'name=x'
+		});
+		expect(res.status).toBe(303);
+		expect(res.headers.get('location')).toBe(to);
+	});
+
+	it('answers a form sent by the page itself the way SvelteKit answers an action', async () => {
+		const res = await run('/account?/profile', {
+			method: 'POST',
+			headers: {
+				'content-type': 'application/x-www-form-urlencoded',
+				'content-length': '6',
+				'x-sveltekit-action': 'true'
+			},
+			body: 'name=x'
+		});
+		expect(await res.json()).toEqual({
+			type: 'redirect',
+			status: 303,
+			location: '/sign-in?ended=1&next=%2Faccount'
+		});
+	});
+
+	it('refuses anything but a form without a session', async () => {
+		const res = await run('/account?/profile', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', 'content-length': '2' },
+			body: '{}'
 		});
 		expect(res.status).toBe(403);
 	});
@@ -242,7 +272,15 @@ it('checks session CSRF on public form posts when signed in', async () => {
 			resolve
 		});
 
-	expect((await run('token=test', 'test-session')).status).toBe(403);
+	const missing = await run('token=test', 'test-session');
+	expect(missing.status).toBe(403);
+	expect(await missing.text()).toBe('This request was refused.');
+	const older = await run('token=test&_csrf=csrf_of_an_older_session', 'test-session');
+	expect(older.status).toBe(403);
+	expect(await older.json()).toEqual({
+		message: 'You signed in again after this page was opened, so nothing was changed.',
+		hint: 'Reload the page and try again.'
+	});
 	expect(resolve).not.toHaveBeenCalled();
 	expect((await run(`token=test&_csrf=${csrf}`, 'test-session')).status).toBe(200);
 	expect((await run('token=test')).status).toBe(200);
@@ -302,6 +340,45 @@ describe('self-serve /start gate', () => {
 		expect(res.status).toBe(303);
 		expect(res.headers.get('location')).toBe('/sign-in?next=%2Fstart');
 	});
+
+	it.each([
+		['/buckets?/create&create', '/(app)/buckets', '/sign-in?ended=1&next=%2Fbuckets%3Fcreate'],
+		[
+			'/account?/totpDisable&disable=1',
+			'/(app)/account',
+			'/sign-in?ended=1&next=%2Faccount%3Fdisable%3D1'
+		]
+	])(
+		'keeps the query that opens the form when %s is posted after sign-out',
+		async (path, routeId, expected) => {
+			const handle = makeHandle(() => ({
+				...readConfig({ CONSOLE_MODE: 'demo' }),
+				mode: 'live',
+				account: { fetch: account }
+			}));
+			const url = new URL(`https://console.example${path}`);
+			const res = await handle({
+				event: {
+					...event(),
+					url,
+					request: new Request(url, {
+						method: 'POST',
+						headers: {
+							'content-type': 'application/x-www-form-urlencoded',
+							'content-length': '0'
+						},
+						body: ''
+					}),
+					getClientAddress: () => '192.0.2.1',
+					cookies: { get: () => undefined, set: () => {}, delete: () => {}, serialize: () => '' },
+					route: { id: routeId }
+				},
+				resolve: async () => new Response('page')
+			} as never);
+			expect(res.status).toBe(303);
+			expect(res.headers.get('location')).toBe(expected);
+		}
+	);
 });
 
 it('lets only the open sign-up page load the Turnstile challenge', async () => {

@@ -24,3 +24,13 @@ export function nextPath(value: string | null): string {
 	const path = new URL(value, 'https://console.invalid').pathname;
 	return /^\/(?:\/|%2f|%5c)/i.test(path) ? '/' : value;
 }
+
+export function twoFactorDestination(url: URL): string {
+	const next = nextPath(url.searchParams.get('next'));
+	try {
+		const path = decodeURI(new URL(next, url).pathname).replace(/\/+$/, '');
+		return path === '/two-factor' || path === '/sign-in' ? '/' : next;
+	} catch {
+		return '/';
+	}
+}
