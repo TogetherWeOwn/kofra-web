@@ -19,8 +19,12 @@ async function axe(page: Page) {
 	).toEqual([]);
 }
 
-async function login(page: Page, email: string, password = existingPassword) {
+async function login(page: Page, email: string, password?: string) {
 	await page.goto('/sign-in');
+	await submitSignIn(page, email, password);
+}
+
+async function submitSignIn(page: Page, email: string, password = existingPassword) {
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password', { exact: true }).fill(password);
 	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -99,6 +103,111 @@ test('access keys guide signed-in customers to their first S3 upload', async ({ 
 		'href',
 		'https://kofra.app/docs/rclone#remote'
 	);
+});
+
+/** Ends the sign-in the way another tab does, while the first page stays as it is. */
+async function signOutInOtherTab(page: Page) {
+	const other = await page.context().newPage();
+	await other.goto('/sign-out');
+	await other.getByRole('button', { name: 'Sign out', exact: true }).click();
+	await expect(other.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+	return other;
+}
+
+async function openCreateBucket(page: Page, name: string) {
+	await login(page, owner);
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	await page.goto('/buckets?create');
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	await page.getByLabel('Bucket name').fill(name);
+}
+
+test('a form sent after the sign-in ended says so and leads back to its page', async ({ page }) => {
+	await openCreateBucket(page, 'sent-too-late');
+	await signOutInOtherTab(page);
+	await page.getByRole('button', { name: 'Create bucket' }).click();
+	await expect(page).toHaveURL('/sign-in?ended=1&next=%2Fbuckets%3Fcreate');
+	await expect(page.getByText('Your last change was not saved.')).toBeVisible();
+	await submitSignIn(page, owner);
+	await expect(page).toHaveURL('/buckets?create');
+	await expect(page.getByRole('heading', { name: 'Buckets', exact: true })).toBeVisible();
+	await expect(page.getByLabel('Bucket name')).toBeVisible();
+	await expect(page.getByRole('link', { name: 'sent-too-late' })).toHaveCount(0);
+});
+
+test('turning off the authenticator after the sign-in ended returns to the open confirmation', async ({
+	page
+}) => {
+	await login(page, mfa);
+	await page.getByLabel('Code', { exact: true }).fill('123456');
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+
+	await page.goto('/account?disable=1');
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	const confirm = page.getByRole('button', { name: 'Turn off', exact: true });
+	await expect(confirm).toBeVisible();
+
+	await signOutInOtherTab(page);
+	await confirm.click();
+	await expect(page).toHaveURL('/sign-in?ended=1&next=%2Faccount%3Fdisable%3D1');
+	await expect(page.getByText('Your last change was not saved.')).toBeVisible();
+
+	await submitSignIn(page, mfa);
+	await page.getByLabel('Code', { exact: true }).fill('123456');
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await expect(page).toHaveURL('/account?disable=1');
+	await expect(page.getByText('Turn off the authenticator app?')).toBeVisible();
+	await expect(confirm).toBeVisible();
+});
+
+test('an expired two-factor sign-in returns to the requested bucket', async ({ page }) => {
+	const destination = '/keys/new?bucket=backups';
+	await page.goto(destination);
+	await submitSignIn(page, mfa);
+	const code = page.getByLabel('Code', { exact: true });
+	const submit = page.getByRole('button', { name: 'Continue' });
+	await code.fill('123456');
+	const challenge = page.url();
+	await signOutInOtherTab(page);
+	await submit.click();
+	await expect(page).toHaveURL('/sign-in?ended=1&next=%2Fkeys%2Fnew%3Fbucket%3Dbackups');
+	await expect(page.getByText('Your last change was not saved.')).toBeVisible();
+	await submitSignIn(page, mfa);
+	await code.fill('123456');
+	await submit.click();
+	await expect(page).toHaveURL(destination);
+	await expect(page.getByRole('heading', { name: 'Create access key' })).toBeVisible();
+
+	await page.goto(challenge);
+	await expect(page).toHaveURL(destination);
+});
+
+test('a plain form sent after the sign-in ended does the same', async ({ page }) => {
+	await login(page, owner);
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	await page.goto('/settings/delete-workspace');
+	await signOutInOtherTab(page);
+	await page.locator('form input[name="confirm"]').fill('any');
+	await page.locator('form button[type="submit"]').click();
+	await expect(page).toHaveURL('/sign-in?ended=1&next=%2Fsettings%2Fdelete-workspace');
+	await expect(page.getByText('Your last change was not saved.')).toBeVisible();
+});
+
+test('a form from before a newer sign-in changes nothing and says why', async ({ page }) => {
+	await openCreateBucket(page, 'from-an-old-tab');
+	const other = await signOutInOtherTab(page);
+	await login(other, owner);
+	await expect(other.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	await page.getByRole('button', { name: 'Create bucket' }).click();
+	await expect(page.getByText('You signed in again after this page was opened')).toBeVisible();
+	await expect(page.getByText('Reload the page and try again.')).toBeVisible();
+	await page.reload();
+	await page.getByLabel('Bucket name').fill('from-a-fresh-page');
+	await page.getByRole('button', { name: 'Create bucket' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('from-a-fresh-page');
+	await page.goto('/buckets');
+	await expect(page.getByRole('link', { name: 'from-an-old-tab' })).toHaveCount(0);
 });
 
 test('authenticator sign-in refuses a wrong code and accepts the fake code', async ({ page }) => {
