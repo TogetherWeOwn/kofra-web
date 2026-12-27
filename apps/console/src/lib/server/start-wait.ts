@@ -9,13 +9,20 @@ declare const limited: unique symbol;
 /** The only `http-equiv="refresh"` console markup accepts (app.d.ts): `startWait` ends every wait. */
 export type RefreshFromStartWait = 'refresh' & { readonly [limited]: true };
 
-export type StartWait = {
-	refresh: { equiv: RefreshFromStartWait; content: string } | null;
-	stalled: boolean;
-	retry: string | null;
-};
+export type StartStage =
+	| 'setting_up'
+	| 'waiting'
+	| 'choose'
+	| 'billing'
+	| 'paid'
+	| 'checkout_return';
 
-export function startWait(url: URL, stage: string): StartWait {
+export type StartWait =
+	| { refresh: { equiv: RefreshFromStartWait; content: string }; stalled: false; retry: string }
+	| { refresh: null; stalled: true; retry: string }
+	| { refresh: null; stalled: false; retry: null };
+
+export function startWait(url: URL, stage: StartStage): StartWait {
 	if (stage !== 'setting_up' && stage !== 'waiting')
 		return { refresh: null, stalled: false, retry: null };
 	const raw = url.searchParams.get(WAITED_PARAM) ?? '';
