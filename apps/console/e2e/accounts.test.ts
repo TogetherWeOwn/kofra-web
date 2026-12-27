@@ -532,11 +532,21 @@ test('the account page is read again once the codes of a new authenticator app a
 	await page.locator('#totp-password').fill(existingPassword);
 	await twoStep.getByRole('button', { name: 'Confirm setup' }).click();
 	await expect(twoStep.locator('pre.code-block')).toBeVisible();
+	const { promise: held, resolve: release } = Promise.withResolvers<void>();
+	await page.route('**/account/__data.json*', async (route) => {
+		await held;
+		await route.continue();
+	});
+	const read = page.waitForRequest('**/account/__data.json*');
 	await page.getByRole('link', { name: 'Account', exact: true }).click();
+	await read;
 	await expect(twoStep.locator('pre.code-block')).toHaveCount(0);
 	await expect(twoStep.getByText('On', { exact: true })).toBeVisible();
 	await expect(recovery.getByText('10 left')).toBeVisible();
+	await expect(turnedOn).toHaveCount(before);
+	release();
 	await expect(turnedOn).toHaveCount(before + 1);
+	await expect(recovery.getByText('10 left')).toBeVisible();
 
 	await page.goto(`/confirm-identity?${new URLSearchParams({ next: '/account?disable=1' })}`);
 	await page.getByLabel('Password').fill(existingPassword);

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { afterNavigate, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
+	import { untrack } from 'svelte';
 	import type { Passkey } from '#lib/server/account/types.js';
 	import Profile from '#lib/components/account/Profile.svelte';
 	import Email from '#lib/components/account/Email.svelte';
@@ -13,18 +14,26 @@
 
 	let { data, form } = $props();
 	const user = $derived(data.user);
-	let added = $state.raw<{
-		forData: typeof data;
+
+	/** What changed here after `data` was read. The page shows it until `data` is read again. */
+	type News = {
 		passkeys: Passkey[];
 		codesLeft: number | null;
-	} | null>(null);
-	let totpConfirmedFor = $state.raw<typeof data | null>(null);
+		totp: boolean;
+		/** Nothing was read, because new codes were on screen. Read once they are gone. */
+		readLater: boolean;
+	};
+	let learned = $state.raw<(News & { after: typeof data }) | null>(null);
+	const news = $derived(learned?.after === data ? learned : null);
+	function learn(more: Partial<News>) {
+		const known = news ?? { passkeys: [], codesLeft: null, totp: false, readLater: false };
+		learned = { ...known, ...more, after: data };
+	}
 
-	const pending = $derived(added?.forData === data ? added : null);
 	const passkeys = $derived.by(() => {
-		if (!pending) return data.passkeys;
+		if (!news) return data.passkeys;
 		const ids = new Set(data.passkeys.map((key) => key.id));
-		return [...data.passkeys, ...pending.passkeys.filter((key) => !ids.has(key.id))];
+		return [...data.passkeys, ...news.passkeys.filter((key) => !ids.has(key.id))];
 	});
 	const totpCodes = $derived(
 		form?.section === 'totpConfirm' && !form.problem && form.codes ? form.codes : null
@@ -34,31 +43,26 @@
 	);
 	const newCodes = $derived(recoveryCodes ?? totpCodes);
 	$effect(() => {
-		if (totpCodes) totpConfirmedFor = data;
-	});
-	// Nothing is read while new codes are on screen. Once they are gone, the page is read again.
-	let unread = false;
-	$effect(() => {
-		if (newCodes) unread = true;
+		if (!newCodes) return;
+		const more = { codesLeft: newCodes.length, readLater: true, ...(totpCodes && { totp: true }) };
+		untrack(() => learn(more));
 	});
 	afterNavigate(() => {
-		if (!unread || newCodes) return;
-		unread = false;
+		if (newCodes || !news?.readLater) return;
+		learn({ readLater: false });
 		void invalidateAll();
 	});
-	const totpEnabled = $derived(user.totp || Boolean(totpCodes) || totpConfirmedFor === data);
+	const totpEnabled = $derived(user.totp || Boolean(totpCodes) || Boolean(news?.totp));
 	const hasPasskeys = $derived(passkeys.length > 0 || user.passkeys > 0);
 	const recoveryCodesLeft = $derived(
-		newCodes?.length ?? pending?.codesLeft ?? user.recovery_codes_left
+		newCodes?.length ?? news?.codesLeft ?? user.recovery_codes_left
 	);
 
 	function recordPasskey(passkey: Passkey, codes: string[] | null) {
-		const prior = added?.forData === data ? added : null;
-		added = {
-			forData: data,
-			passkeys: [...(prior?.passkeys ?? []), passkey],
-			codesLeft: codes?.length ?? prior?.codesLeft ?? null
-		};
+		learn({
+			passkeys: [...(news?.passkeys ?? []), passkey],
+			...(codes && { codesLeft: codes.length })
+		});
 	}
 </script>
 
