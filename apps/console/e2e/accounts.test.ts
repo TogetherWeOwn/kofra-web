@@ -817,6 +817,23 @@ test('a refused form does not read the page while recovery codes are on screen',
 	await removeOnlyPasskey(page, 'Kept');
 });
 
+test('a refused form says why while recovery codes are on screen and the address has a query', async ({
+	page
+}) => {
+	const { passkeys, codes } = await firstPasskeyCodes(page, ['Query check']);
+	const text = (await codes.textContent())!;
+	await page.getByRole('link', { name: 'Remove Query check' }).click();
+	await expect(passkeys.getByText('Remove Query check?')).toBeVisible();
+	await expect(page).toHaveURL(/\?removePasskey=/);
+	const email = page.getByRole('region', { name: 'Email', exact: true });
+	await email.getByLabel('New email address').fill('a@b');
+	await email.getByRole('button', { name: 'Change email' }).click();
+	await expect(email.getByText('Enter a valid email address.')).toBeVisible();
+	await expect(codes).toHaveText(text);
+	await page.getByRole('button', { name: 'Remove passkey' }).click();
+	await expect(page.getByText('No passkeys yet.')).toBeVisible();
+});
+
 test('a lost answer to removing one of two passkeys takes the recovery codes away', async ({
 	page
 }) => {

@@ -56,9 +56,10 @@
 			(!invalidateAll || Boolean(result.data?.codes) || Boolean(codes?.held));
 		if (once) await showSecret(update);
 		else if (codes?.held && result.type === 'failure') {
-			// SvelteKit reads the page after a refused form too.
+			// SvelteKit reads the page after a refused form too, and leaves an address with a query for
+			// the one the form posts to. That navigation would be held and take the message with it.
 			codes.readLater();
-			await update({ reset: false, invalidateAll: false });
+			await update({ reset: false, invalidateAll: false, navigate: false });
 		} else await update({ reset: false, invalidateAll });
 		if (result.type === 'failure' && !refusedBefore(result.status)) codes?.unsure(name);
 	}
