@@ -789,6 +789,34 @@ test('recovery codes stay on screen when Account is clicked just before they arr
 	await removeOnlyPasskey(page, 'Early click');
 });
 
+test('a refused form does not read the page while recovery codes are on screen', async ({
+	page
+}) => {
+	const { disconnect } = await firstPasskeyCodes(page, ['Kept', 'Removed elsewhere']);
+	const { reconnect, kept } = await disconnect();
+	const password = page.getByRole('region', { name: 'Password', exact: true });
+	await password.getByLabel('Current password').fill('not the right password');
+	await password.getByLabel('New password').fill('temporary horse battery staple');
+	await password.getByRole('button', { name: 'Change' }).click();
+	await expect(password.getByText('That email and password do not match.')).toBeVisible();
+	await kept();
+
+	// One passkey is removed in another tab, so its new name is refused.
+	const other = await page.context().newPage();
+	await other.goto('/account');
+	await other.getByRole('link', { name: 'Remove Removed elsewhere' }).click();
+	await other.getByRole('button', { name: 'Remove passkey' }).click();
+	await expect(other.getByRole('cell', { name: 'Removed elsewhere', exact: true })).toHaveCount(0);
+	await other.close();
+	await page.getByRole('button', { name: 'Rename Removed elsewhere' }).click();
+	await page.getByRole('button', { name: 'Save name' }).click();
+	await expect(page.getByText('That item is no longer available.')).toBeVisible();
+	await kept();
+	await reconnect();
+	await page.reload();
+	await removeOnlyPasskey(page, 'Kept');
+});
+
 test('a lost answer to removing one of two passkeys takes the recovery codes away', async ({
 	page
 }) => {

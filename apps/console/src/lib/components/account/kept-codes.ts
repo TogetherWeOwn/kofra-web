@@ -8,6 +8,8 @@ export interface KeptCodes {
 	readonly held: boolean;
 	/** Holds reads until the returned function is called. */
 	hold(): () => void;
+	/** Reads the page once nothing holds it any more. */
+	readLater(): void;
 	/** Notes what a form changed, because the page is not read to find out. */
 	changed(action: string, sent: FormData, answer?: Record<string, unknown>): void;
 	/** A form failed in a way that leaves open whether it changed anything. */

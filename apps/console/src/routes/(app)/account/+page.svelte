@@ -81,6 +81,9 @@
 			waiting += 1;
 			return () => (waiting -= 1);
 		},
+		readLater() {
+			learn({ readLater: true });
+		},
 		unsure(action) {
 			// The codes on screen may have been replaced or voided already, so they are not safe to save.
 			// Which second factors are left is only certain after a read.

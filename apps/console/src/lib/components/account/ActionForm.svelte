@@ -55,7 +55,11 @@
 			result.type === 'success' &&
 			(!invalidateAll || Boolean(result.data?.codes) || Boolean(codes?.held));
 		if (once) await showSecret(update);
-		else await update({ reset: false, invalidateAll });
+		else if (codes?.held && result.type === 'failure') {
+			// SvelteKit reads the page after a refused form too.
+			codes.readLater();
+			await update({ reset: false, invalidateAll: false });
+		} else await update({ reset: false, invalidateAll });
 		if (result.type === 'failure' && !refusedBefore(result.status)) codes?.unsure(name);
 	}
 	/** A 4xx answer means that nothing was changed. After any other error it may have been. */
