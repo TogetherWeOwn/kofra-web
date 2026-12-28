@@ -197,7 +197,11 @@ test("a release stops unless its commit is the head of main with a passed Check"
   const moved = gate("b".repeat(40), passed);
   assert.equal(moved.status, 1);
   assert.match(moved.stdout, /main is at b{40}/);
-  assert.equal(gateWhile("b".repeat(40), sha, passed).status, 1, "main moved while the gate read the Check");
+  assert.equal(
+    gateWhile("b".repeat(40), sha, passed).status,
+    1,
+    "main moved while the gate read the Check",
+  );
   for (const [name, stopped] of Object.entries({
     failed: gate(sha, { status: "completed", conclusion: "failure" }),
     "still running": gate(sha, { status: "in_progress", conclusion: null }),
@@ -247,15 +251,33 @@ test("a deploy checks its migrations against the live release, not against the m
   assert.match(block, /fetch-depth: 0/, "the live release is not in a shallow checkout");
   const all = steps(block);
   const check = all.findIndex((step) => step.includes("live-release.sh"));
-  assert.ok(check > all.findIndex((step) => step.includes("release-gate.sh")), "no check follows the release gate");
+  assert.ok(
+    check > all.findIndex((step) => step.includes("release-gate.sh")),
+    "no check follows the release gate",
+  );
   assert.doesNotMatch(all[check], /^(?: {8})?(?:if|continue-on-error):/m);
-  assert.ok(all.slice(0, check).every((step) => !/secrets\./.test(step)), "a step before the check reads a secret");
+  assert.ok(
+    all.slice(0, check).every((step) => !/secrets\./.test(step)),
+    "a step before the check reads a secret",
+  );
   const script = /^ {8}run: \|\n((?: {10}.*\n)+)/m.exec(all[check])[1].replace(/^ {10}/gm, "");
 
   const repo = mkdtempSync(join(tmpdir(), "live-release-"));
   t.after(() => rmSync(repo, { recursive: true }));
   const git = (...args) => {
-    const done = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "core.hooksPath=/dev/null", ...args], { cwd: repo, encoding: "utf8" });
+    const done = spawnSync(
+      "git",
+      [
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@example.invalid",
+        "-c",
+        "core.hooksPath=/dev/null",
+        ...args,
+      ],
+      { cwd: repo, encoding: "utf8" },
+    );
     assert.equal(done.status, 0, done.stderr);
     return done.stdout.trim();
   };
@@ -270,11 +292,19 @@ test("a deploy checks its migrations against the live release, not against the m
   };
   git("init", "-q");
   const scripts = Object.fromEntries(
-    [".github/scripts/live-release.sh", ".github/scripts/check-migration-safety.cjs"].map((file) => [file, readFileSync(join(__dirname, "../..", file), "utf8")]),
+    [".github/scripts/live-release.sh", ".github/scripts/check-migration-safety.cjs"].map(
+      (file) => [file, readFileSync(join(__dirname, "../..", file), "utf8")],
+    ),
   );
-  const reads = commit({ ...scripts, "apps/site/a.ts": "SELECT live_col FROM things\n", "apps/site/migrations/0001_things.sql": "CREATE TABLE things (id TEXT, live_col TEXT);\n" });
+  const reads = commit({
+    ...scripts,
+    "apps/site/a.ts": "SELECT live_col FROM things\n",
+    "apps/site/migrations/0001_things.sql": "CREATE TABLE things (id TEXT, live_col TEXT);\n",
+  });
   const stopped = commit({ "apps/site/a.ts": "SELECT id FROM things\n" });
-  const drops = commit({ "apps/site/migrations/0002_drop.sql": "ALTER TABLE things DROP COLUMN live_col;\n" });
+  const drops = commit({
+    "apps/site/migrations/0002_drop.sql": "ALTER TABLE things DROP COLUMN live_col;\n",
+  });
   writeFileSync(
     join(repo, ".git/gh"),
     '#!/usr/bin/env bash\nsha=${2#*/commits/}; sha=${sha%%/*}\n[[ $sha != "$BROKEN" ]] || exit 1\njq -c --arg sha "$sha" ".[\\$sha] // []" <<<"$STATUSES"\n',
@@ -289,20 +319,41 @@ test("a deploy checks its migrations against the live release, not against the m
         GITHUB_REPOSITORY: "o/r",
         BROKEN: broken,
         STATUSES: JSON.stringify(
-          Object.fromEntries(Object.entries(states).map(([sha, list]) => [sha, list.map((state) => ({ context: "deploy / production", state }))])),
+          Object.fromEntries(
+            Object.entries(states).map(([sha, list]) => [
+              sha,
+              list.map((state) => ({ context: "deploy / production", state })),
+            ]),
+          ),
         ),
       },
     });
   const batch = deploy({ [reads]: ["success"] });
   assert.notEqual(batch.status, 0, "a column goes while the live release still reads it");
   assert.match(batch.stdout + batch.stderr, /live_col/);
-  assert.notEqual(deploy({ [stopped]: ["failure"], [reads]: ["success"] }).status, 0, "a failed deploy counts as live");
+  assert.notEqual(
+    deploy({ [stopped]: ["failure"], [reads]: ["success"] }).status,
+    0,
+    "a failed deploy counts as live",
+  );
   const next = deploy({ [stopped]: ["success"], [reads]: ["success"] });
   assert.equal(next.status, 0, next.stdout + next.stderr);
-  assert.equal(deploy({ [stopped]: ["failure", "success"] }).status, 0, "a later failed run hides the live release");
-  assert.equal(deploy({ [drops]: ["success"] }).status, 0, "the live release cannot be deployed again");
+  assert.equal(
+    deploy({ [stopped]: ["failure", "success"] }).status,
+    0,
+    "a later failed run hides the live release",
+  );
+  assert.equal(
+    deploy({ [drops]: ["success"] }).status,
+    0,
+    "the live release cannot be deployed again",
+  );
   assert.notEqual(deploy({}).status, 0, "a deploy goes on without a known live release");
-  assert.notEqual(deploy({ [stopped]: ["success"] }, drops).status, 0, "a deploy goes on when GitHub does not answer");
+  assert.notEqual(
+    deploy({ [stopped]: ["success"] }, drops).status,
+    0,
+    "a deploy goes on when GitHub does not answer",
+  );
 });
 
 test("every job that checks out code does not keep the token unless it pushes", () => {
