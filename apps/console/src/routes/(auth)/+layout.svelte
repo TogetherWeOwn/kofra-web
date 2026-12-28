@@ -19,6 +19,7 @@
 		margin: 0 auto;
 		padding: var(--space-16) var(--space-5);
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-6);
 	}
 	.auth :global(h1) {

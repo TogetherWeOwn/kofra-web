@@ -150,6 +150,14 @@ describe('/start provision', () => {
 		expect(result.created).toMatchObject({ bucket: 'files-ab12cd' });
 	});
 
+	it('refuses a name longer than 63 characters', async () => {
+		const bucket = 'a'.repeat(64);
+		const { create, event: e } = event({ bucket });
+		const result = (await provision(e)) as Result;
+		expect(result).toMatchObject({ status: 400, data: { bucket, invalid: 'bucket' } });
+		expect(create).not.toHaveBeenCalled();
+	});
+
 	it('still refuses a name that is invalid in any case', async () => {
 		const { create, event: e } = event({ bucket: 'My_Files' });
 		const result = (await provision(e)) as Result;
@@ -197,6 +205,15 @@ describe('/start replace', () => {
 		});
 		expect(revoke.mock.invocationCallOrder[0]).toBeLessThan(create.mock.invocationCallOrder[0]!);
 		expect(result.created).toMatchObject({ secret: 'NEWsecret', replaced: true });
+	});
+
+	it('finds the key after an empty page whose cursor moved', async () => {
+		const { revoke, event: e } = event(fields, { listed });
+		const list = vi.mocked(e.locals.api!.keys.list);
+		list.mockResolvedValueOnce({ data: [], next_cursor: 'moved' });
+		expect(((await replace(e)) as Result).created).toMatchObject({ replaced: true });
+		expect(revoke).toHaveBeenCalledExactlyOnceWith({ key_id: 'KFKEY000000001' });
+		expect(list.mock.calls).toEqual([[{ limit: 200 }], [{ limit: 200, cursor: 'moved' }]]);
 	});
 
 	it('goes on when the key is already gone', async () => {
