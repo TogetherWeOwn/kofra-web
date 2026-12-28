@@ -321,6 +321,75 @@ test("a deploy checks its migrations against every release that can be live, not
     '#!/usr/bin/env bash\n[[ -z $BROKEN || $2 != *"$BROKEN"* ]] || exit 1\npath=${2#repos/o/r/}\nif [[ $path == */statuses* ]]; then none="[]"; else none="{\\"total_count\\": 0, \\"workflow_runs\\": []}"; fi\njq -c --arg path "${path%[?&]per_page=*}" --argjson none "$none" ".[\\$path] // \\$none" <<<"$ANSWERS"\n',
     { mode: 0o755 },
   );
+  writeFileSync(
+    join(repo, ".git/curl"),
+    '#!/usr/bin/env bash\nfor url; do :; done\npath=${url##*/scripts/}\n[[ -z $BROKEN || $path != *"$BROKEN"* ]] || exit 22\nkey=${path#*/}\n[[ $key != deployments || -z $ONLY || ${path%%/*} == "$ONLY" ]] || key=unchanged\njq -ec --arg key "$key" ".[\\$key]" <<<"$SERVING"\n',
+    { mode: 0o755 },
+  );
+  // The newest success serves, and `back` serves next to it after a rollback by hand. A version was uploaded inside the
+  // run that deployed it, or by hand, when no run was going on.
+  const serving = (states, { back, by = "version_upload", hand = false, stuck } = {}) => {
+    const live = git("rev-list", "HEAD")
+      .split("\n")
+      .filter((sha) => states[sha]?.includes("success"));
+    const versions = [
+      ...(live.length ? [["now", live[0], 3]] : []),
+      ...(back ? [["back", back, 2]] : []),
+    ];
+    const list = (names) => ({
+      result: {
+        deployments: [{ versions: names.map((name) => ({ version_id: name, percentage: 50 })) }],
+      },
+    });
+    const cloudflare = {
+      deployments: list(versions.map(([name]) => name)),
+      unchanged: list(["now"]),
+    };
+    const github = {};
+    for (const [name, sha, day] of versions) {
+      const own =
+        name === "back" && hand
+          ? []
+          : [
+              {
+                head_sha: sha,
+                status: "completed",
+                conclusion: "success",
+                updated_at: `2026-01-0${day}T00:15:00Z`,
+              },
+            ];
+      cloudflare[`versions/${name}`] = {
+        result: {
+          metadata: { created_on: `2026-01-0${day}T00:10:00.123456Z` },
+          annotations: { "workers/triggered_by": name === "back" ? by : "upload" },
+        },
+      };
+      github[
+        `actions/workflows/deploy-production.yml/runs?branch=main&created=%3C%3D2026-01-0${day}T00:10:00Z`
+      ] = {
+        workflow_runs: [
+          ...(stuck
+            ? [
+                {
+                  head_sha: stuck,
+                  status: "queued",
+                  created_at: "2026-01-01T00:00:00Z",
+                  updated_at: "2026-01-01T00:00:00Z",
+                },
+              ]
+            : []),
+          ...own,
+          ...live.map((head_sha) => ({
+            head_sha,
+            status: "completed",
+            conclusion: "success",
+            updated_at: "2026-01-01T00:15:00Z",
+          })),
+        ],
+      };
+    }
+    return { cloudflare, github };
+  };
   // A started deploy is a commit, or a commit with what its migration check said in each attempt.
   const answers = (states, started) => {
     const all = {};
@@ -364,7 +433,7 @@ test("a deploy checks its migrations against every release that can be live, not
     }
     return all;
   };
-  const deploy = (states, broken = "", started = [], run = script) =>
+  const deploy = (states, broken = "", started = [], run = script, base = "", hand = {}) =>
     spawnSync("bash", ["-e", "-c", run], {
       cwd: repo,
       encoding: "utf8",
@@ -372,7 +441,13 @@ test("a deploy checks its migrations against every release that can be live, not
         PATH: `${join(repo, ".git")}:${process.env.PATH}`,
         GITHUB_REPOSITORY: "o/r",
         BROKEN: broken,
-        ANSWERS: JSON.stringify(answers(states, started)),
+        ANSWERS: JSON.stringify({ ...answers(states, started), ...serving(states, hand).github }),
+        SERVING: JSON.stringify(serving(states, hand).cloudflare),
+        ONLY: hand.only ?? "",
+        CLOUDFLARE_ACCOUNT_ID: "account",
+        CLOUDFLARE_API_TOKEN: "token",
+        API_WORKER: "API_WORKER",
+        CONSOLE_WORKER: "CONSOLE_WORKER",
       },
     });
   const batch = deploy({ [reads]: ["success"] });
@@ -426,6 +501,59 @@ test("a deploy checks its migrations against every release that can be live, not
     "a deploy goes on when the deploy runs are unreadable",
   );
 
+  // A rollback by hand puts an older release back. GitHub still calls the newer one the last success.
+  const releases = { [reads]: ["success"], [stopped]: ["success"] };
+  const after = (hand, broken) => deploy(releases, broken, [], script, "", hand);
+  assert.equal(after({}).status, 0, "a drop that no serving version reads is refused");
+  const workers = [...script.matchAll(/live-release\.sh((?: [^\s)]+)*)\)/g)]
+    .flatMap(([, list]) => list.trim().split(" "))
+    .map((name) => name.replace(/["$]|:.*/g, ""));
+  assert.deepEqual(
+    workers,
+    ["kofra-site"],
+    "the deploy ships other Workers than the check asks for",
+  );
+  for (const only of workers) {
+    const rolled = after({ back: reads, only });
+    assert.notEqual(rolled.status, 0, `a column goes while a rollback of ${only} still reads it`);
+    assert.match(rolled.stdout + rolled.stderr, /live_col/);
+  }
+  assert.notEqual(
+    after({ back: stopped, hand: true }).status,
+    0,
+    "a version that no deploy uploaded counts as the newest release",
+  );
+  assert.notEqual(
+    after({ back: stopped, by: "secret" }).status,
+    0,
+    "a secret changed by hand hides which code serves",
+  );
+  for (const broken of ["/deployments", "/versions/", "created="]) {
+    assert.notEqual(after({}, broken).status, 0, `a deploy goes on when ${broken} does not answer`);
+  }
+  assert.equal(after({ stuck: reads }).status, 0, "a deploy that never started counts as serving");
+  // A drop that is applied already must not stop the deploy that brings newer code back.
+  for (const hand of [{ back: reads }, { back: reads, by: "secret" }]) {
+    const past = deploy({ ...releases, [drops]: ["success"] }, "", [], script, "", hand);
+    assert.equal(
+      past.status,
+      0,
+      `a rollback past an applied drop stops every deploy: ${past.stdout}${past.stderr}`,
+    );
+  }
+  // The check also reads the code of this commit, so a Worker whose source did not change since needs no older release.
+  const asks = (worker) =>
+    deploy(releases, "", [], `bash .github/scripts/live-release.sh ${worker}`, "", { back: reads })
+      .stdout.trim()
+      .split("\n").length === 2;
+  assert.equal(asks("one"), true, "the release that serves again is missing");
+  assert.equal(asks("one:apps"), true, "a Worker with other source than this commit is left out");
+  assert.equal(
+    asks("one:docs"),
+    false,
+    "a Worker with the source of this commit still counts as older",
+  );
+
   // The deploy that ships a revert of the drop.
   git("rm", "-q", "apps/site/migrations/0002_drop.sql");
   commit({});
@@ -433,7 +561,7 @@ test("a deploy checks its migrations against every release that can be live, not
 
   // The live check stopped a deploy of the drop before it changed anything. That deploy must not stand in the way of the revert.
   const live = { [reads]: ["success"] };
-  const after = (checks, more) => undo(live, "", [{ sha: drops, checks, ...more }]);
+  const refusedRun = (checks, more) => undo(live, "", [{ sha: drops, checks, ...more }]);
   const names = (checks, more, sha = drops) => {
     const run = deploy(
       live,
@@ -445,7 +573,7 @@ test("a deploy checks its migrations against every release that can be live, not
     return run.stdout.split("\n").includes(sha);
   };
   for (const checks of [["failure"], ["skipped"], ["cancelled"], ["failure", "failure"]]) {
-    const refused = after(checks);
+    const refused = refusedRun(checks);
     assert.equal(
       refused.status,
       0,
