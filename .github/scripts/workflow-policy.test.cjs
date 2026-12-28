@@ -196,6 +196,121 @@ test("only a manual run starts a workflow that can reach production", () => {
   }
 });
 
+const productionTag = "refs/tags/production-20261228-180000";
+const ownIf = (block) =>
+  (/^ {4}if:(.*\n(?: {6,}.*\n)*)/m.exec(header(block))?.[1] ?? "true")
+    .replace(/^\s*[>|]-?\s*\n/, "")
+    .replace(/\$\{\{|\}\}/g, "")
+    .trim();
+const needed = (block) => {
+  const [, inline, list] = /^ {4}needs:(.*)\n((?: {6}- .*\n)*)/m.exec(header(block)) ?? [
+    null,
+    "",
+    "",
+  ];
+  return `${inline}\n${list}`.match(/[\w-]+(?=[\s,\]]|$)/g)?.filter((name) => name !== "-") ?? [];
+};
+// Whether a job can start on `ref` for some result of the jobs it needs. A job that needs a skipped one is skipped too,
+// unless its own condition asks for the state of the run.
+function canStart(all, name, ref, inputs = {}) {
+  const condition = ownIf(all[name]);
+  const needs = needed(all[name]);
+  const asks = /\b(?:always|cancelled|failure|success)\(\)/.test(condition);
+  if (!asks && !needs.every((need) => canStart(all, need, ref, inputs))) return false;
+  const evaluate = new Function(
+    "github",
+    "inputs",
+    "needs",
+    "startsWith",
+    "always",
+    "cancelled",
+    "failure",
+    `return (${condition})`,
+  );
+  const repository = { repository: "TogetherWeOwn/kofra-web" };
+  const github = {
+    ...repository,
+    ref,
+    ref_protected: true,
+    run_attempt: 1,
+    event_name: "workflow_dispatch",
+  };
+  return ["success", "failure"].some((result) =>
+    evaluate(
+      github,
+      inputs,
+      Object.fromEntries(
+        needs.map((need) => [need, { result, outputs: { pending: "true", attempt: 1 } }]),
+      ),
+      (value, prefix) => value.startsWith(prefix),
+      () => true,
+      () => false,
+      () => result === "failure",
+    ),
+  );
+}
+const environmentName = (block) => {
+  const [, inline, nested] = /^ {4}environment:(.*)\n((?: {6}.*\n)*)/m.exec(block) ?? [
+    null,
+    "",
+    "",
+  ];
+  return (/\bname: *(\$\{\{.*?\}\}[\w-]*|[\w-]+)/.exec(inline || nested)?.[1] ?? inline).trim();
+};
+// An expression can be `production`.
+const productionJobs = (all) =>
+  all.flatMap(({ file, text }) =>
+    Object.entries(jobs(text))
+      .filter(([, block]) => /production|\$\{\{/i.test(environmentName(block)))
+      .map(([name]) => ({ file, name, all: jobs(text) })),
+  );
+
+test("a job gets a production environment only on a production- tag", () => {
+  for (const [environment, count] of [
+    [" production", 1],
+    ["\n      name: production", 1],
+    [" { name: production, deployment: false }", 1],
+    [" ${{ inputs.target }}", 1],
+    ["\n      url: https://example.com\n      name: ${{ inputs.target || 'production' }}", 1],
+    [" staging", 0],
+    ["\n      name: staging\n      url: ${{ steps.x.outputs.url }}", 0],
+  ]) {
+    const text = `on: workflow_dispatch\njobs:\n  new:\n    environment:${environment}\n    steps:\n      - run: true\n`;
+    const found = productionJobs([{ file: "new.yml", text }]);
+    assert.equal(found.length, count, environment);
+    for (const { all, name } of found)
+      assert.equal(
+        canStart(all, name, "refs/heads/main"),
+        true,
+        "a job without a condition passes",
+      );
+  }
+  const found = productionJobs(workflows);
+  assert.deepEqual(found.map(({ file, name }) => `${file} ${name}`).sort(), [
+    "deploy-production.yml deploy_production",
+  ]);
+  for (const { file, name, all } of found) {
+    assert.ok(
+      [{}].some((input) => canStart(all, name, productionTag, input)),
+      `${file} ${name} refuses the tag`,
+    );
+    for (const ref of [
+      "refs/heads/main",
+      "refs/heads/production-x",
+      "refs/tags/main",
+      "refs/tags/v2026.1228.0",
+      "refs/tags/preproduction-1",
+    ]) {
+      for (const input of [{}])
+        assert.equal(
+          canStart(all, name, ref, input),
+          false,
+          `${file} ${name} gets production on ${ref}`,
+        );
+    }
+  }
+});
+
 test("the manual-run rule sees every way to name a production deploy", () => {
   for (const command of [
     "gh workflow run deploy-production.yml --ref main",
@@ -471,7 +586,7 @@ test("setup-ci-deps saves the toolchain before anything installs or runs project
   }
 });
 
-test("Cloudflare credentials reach only environment jobs, and production only from main", () => {
+test("Cloudflare credentials reach only environment jobs, and production only in the deploy", () => {
   for (const { file, text } of workflows) {
     for (const [name, block] of Object.entries(jobs(text))) {
       const environment = /^ {4}environment:(?: *\n {6}name:)? *(\S+)/m.exec(header(block))?.[1];
@@ -483,7 +598,6 @@ test("Cloudflare credentials reach only environment jobs, and production only fr
       }
       if (environment === "production") {
         assert.equal(file, "deploy-production.yml", `${file} ${name} uses production`);
-        assert.match(field(block, "if"), /github\.ref == 'refs\/heads\/main'/);
       }
     }
   }
