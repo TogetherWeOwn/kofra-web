@@ -51,6 +51,20 @@ for (const { file, text } of [...workflows, ...actions]) {
   });
 }
 
+// Outside the steps of a job the word may not appear at all, because YAML can spread one expression over several lines.
+// An escape such as "\\x73" could spell it, so that counts too.
+function sharedSecrets(text) {
+  const named = /secrets|\\[xu]/i;
+  const outsideSteps = (block) => block.replace(/^ {4}steps:\n(?: {6}.*\n| *\n)*/m, "");
+  return [
+    ...(named.test(text.split(/^jobs:\n/m)[0]) ? ["the workflow"] : []),
+    ...Object.entries(jobs(text))
+      // A call of a reusable workflow passes secrets: explicitly.
+      .filter(([, block]) => !/^ {4}uses: /m.test(block) && named.test(outsideSteps(block)))
+      .map(([name]) => name),
+  ];
+}
+
 for (const { file, text } of workflows) {
   test(`${file}: permissions are declared, at the top or on every job`, () => {
     if (/^permissions:/m.test(text)) return;
@@ -60,21 +74,7 @@ for (const { file, text } of workflows) {
   });
 
   test(`${file}: secrets reach steps, never the whole workflow or job`, () => {
-    const top = text.split(/^jobs:\n/m)[0];
-    assert.doesNotMatch(
-      top,
-      /\$\{\{(?:(?!\}\}).)*\bsecrets\b/i,
-      "workflow-level env holds a secret",
-    );
-    for (const [name, block] of Object.entries(jobs(text))) {
-      if (/^ {4}uses: /m.test(block)) continue; // reusable workflow call passes secrets: explicitly
-      const env = /^ {4}env:\n((?: {6}.*\n)*)/m.exec(header(block))?.[1] ?? "";
-      assert.doesNotMatch(
-        env,
-        /\$\{\{(?:(?!\}\}).)*\bsecrets\b/i,
-        `${name} puts a secret in job-level env`,
-      );
-    }
+    assert.deepEqual(sharedSecrets(text), []);
   });
 
   test(`${file}: no job both holds a write token and installs or runs project code`, () => {
@@ -121,6 +121,45 @@ function skipsWithItsNeeds(text) {
 
 test("ci.yml: no required job skips just because a job it needs was skipped", () => {
   assert.deepEqual(skipsWithItsNeeds(workflows.find((w) => w.file === "ci.yml").text), []);
+});
+
+test("a secret for a whole workflow or job is seen in every form, in any workflow", () => {
+  for (const file of ["ci.yml", "site-preview.yml", "deploy-production.yml"]) {
+    const text = workflow(file);
+    const [first] = Object.keys(jobs(text));
+    for (const env of [
+      "env:\n  TOKEN: ${{ secrets.EXAMPLE }}\n",
+      "env:\n  TOKEN: >-\n    ${{\n    secrets.EXAMPLE\n    }}\n",
+      "env:\n  TOKEN: |\n    ${{\n\n    secrets['EXAMPLE'] }}\n",
+      "env:\n  A: b\n\n  ALL: ${{ toJSON(secrets) }}\n",
+      "env: { TOKEN: '${{ secrets.EXAMPLE }}' }\n",
+      'env: { TOKEN: "${{ \\x73ecrets.EXAMPLE }}" }\n',
+    ]) {
+      const inJob = env.replace(/^(?=.)/gm, "    ");
+      const inStep = env.replace(/^(?=.)/gm, "        ");
+      const step = `      - run: echo\n${inStep}`;
+      assert.deepEqual(
+        sharedSecrets(text.replace(/^jobs:\n/m, (jobsKey) => env + jobsKey)),
+        ["the workflow"],
+        `${file}: ${env}`,
+      );
+      assert.deepEqual(
+        sharedSecrets(text.replace(/^ {4}steps:\n/m, (stepsKey) => inJob + stepsKey)),
+        [first],
+        `${file}, before the steps: ${env}`,
+      );
+      assert.deepEqual(
+        sharedSecrets(`on: push\njobs:\n  a:\n    steps:\n${step}${inJob}`),
+        ["a"],
+        `after the steps: ${env}`,
+      );
+      assert.deepEqual(
+        sharedSecrets(text.replace(/^ {4}steps:\n/m, (stepsKey) => stepsKey + step)),
+        [],
+        `${file}, in one step: ${env}`,
+      );
+    }
+  }
 });
 
 // The names under `on:`, in any of the forms that GitHub accepts. An inline mapping also returns its inner keys.
