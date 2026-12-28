@@ -72,13 +72,15 @@ export const load: PageServerLoad = async ({
 	const stage =
 		live.capacity_status === 'paid'
 			? ('paid' as const)
-			: returned
-				? ('checkout_return' as const)
-				: live.checkout && live.options.length
-					? ('choose' as const)
-					: live.plan
-						? ('billing' as const)
-						: ('waiting' as const);
+			: live.card_missing
+				? ('billing' as const)
+				: returned
+					? ('checkout_return' as const)
+					: live.checkout && live.options.length
+						? ('choose' as const)
+						: live.plan
+							? ('billing' as const)
+							: ('waiting' as const);
 	const [firstStored, started] =
 		stage === 'paid'
 			? await Promise.all([

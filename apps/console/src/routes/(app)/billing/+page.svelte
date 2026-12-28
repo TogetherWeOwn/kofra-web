@@ -13,6 +13,13 @@
 	const l = $derived(data.limits);
 	const live = $derived(data.live);
 	const paymentOverdue = $derived(live?.status === 'past_due' || live?.status === 'unpaid');
+	const portalLabel = $derived(
+		paymentOverdue
+			? 'Open Stripe payment portal'
+			: live?.card_missing
+				? 'Add a card in Stripe'
+				: 'Manage payment details'
+	);
 </script>
 
 <svelte:head>
@@ -50,8 +57,16 @@
 		<section class="card pad" aria-labelledby="live-plan-h">
 			<h2 id="live-plan-h">Plan</h2>
 			<p class="big">{live.plan ?? 'No paid plan'}</p>
-			<p>{paymentOverdue ? 'Payment overdue' : live.status.replaceAll('_', ' ')}</p>
-			{#if live.plan && live.capacity_status === 'awaiting_payment'}
+			<p>
+				{paymentOverdue
+					? 'Payment overdue'
+					: live.card_missing
+						? 'Card missing'
+						: live.status.replaceAll('_', ' ')}
+			</p>
+			{#if live.card_missing}
+				<p>Paid storage is paused because your subscription has no card.</p>
+			{:else if live.plan && live.capacity_status === 'awaiting_payment'}
 				<p>Storage access starts after your payment is confirmed.</p>
 			{:else if live.plan && live.capacity_status === 'paused'}
 				<p>{paymentOverdue ? 'Uploads are paused.' : 'Paid storage capacity is paused.'}</p>
@@ -98,6 +113,16 @@
 						<a href="https://kofra.app/support">Contact Kofra support</a> for help with your overdue payment.
 					{/if}
 				</p>
+			{:else if live.card_missing}
+				<p id="payment-help">
+					{#if live.portal}
+						Add a card in Stripe, then return here to check your plan. If the card still shows as
+						missing, <a href="https://kofra.app/support">contact Kofra support</a>.
+					{:else}
+						The payment portal is unavailable for this workspace.
+						<a href="https://kofra.app/support">Contact Kofra support</a> to add a card.
+					{/if}
+				</p>
 			{:else}
 				<p class="muted">Stripe hosts payment methods and invoices.</p>
 			{/if}
@@ -107,9 +132,9 @@
 					<button
 						class="btn-plain"
 						type="submit"
-						aria-describedby={paymentOverdue ? 'payment-help' : undefined}
+						aria-describedby={paymentOverdue || live.card_missing ? 'payment-help' : undefined}
 					>
-						{paymentOverdue ? 'Open Stripe payment portal' : 'Manage payment details'}
+						{portalLabel}
 					</button>
 				</form>
 			{/if}

@@ -12,9 +12,11 @@ export type LabelledPlan = ReturnType<typeof labelPlan>;
 
 export function checkoutReturnState({
 	capacity_status,
+	card_missing,
 	status
-}: Pick<BillingState, 'capacity_status' | 'status'>) {
+}: Pick<BillingState, 'capacity_status' | 'card_missing' | 'status'>) {
 	if (capacity_status === 'paid') return 'paid';
+	if (card_missing) return 'failed';
 	if (['past_due', 'unpaid', 'canceled', 'suspended'].includes(status)) return 'failed';
 	return 'pending';
 }
