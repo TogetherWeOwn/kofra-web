@@ -607,12 +607,14 @@ export class DemoApi {
 			storage_limit_bytes: DEMO_LIMITS.storage_bytes,
 			over_limit: null,
 			upload_24h: {
+				measured: true,
 				limit_bytes: DEMO_LIMITS.upload_24h_bytes,
 				used_bytes: uploadedToday,
 				remaining_bytes: Math.max(0, DEMO_LIMITS.upload_24h_bytes - uploadedToday),
 				resets_at: iso((Math.floor(now / DAY) + 1) * DAY)
 			},
 			downloads: {
+				measured: true,
 				period_start: iso(periodStart),
 				allowance_bytes: allowance,
 				used_bytes: downloaded,

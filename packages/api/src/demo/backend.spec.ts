@@ -183,6 +183,8 @@ describe('demo API', () => {
 		expect(await problemCode(client.keys.revoke({ key_id: key.id }))).toBe('key_not_found');
 
 		const usage = await client.usage.get();
+		expect(usage.upload_24h.measured).toBe(true);
+		expect(usage.downloads.measured).toBe(true);
 		const buckets = (await client.buckets.list()).data;
 		expect(usage.stored_bytes).toBe(buckets.reduce((n, b) => n + b.stored_bytes, 0));
 		const days = await client.usage.days();
