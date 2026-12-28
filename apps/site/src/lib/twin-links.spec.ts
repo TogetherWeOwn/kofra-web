@@ -214,10 +214,41 @@ describe('missingTwinLinks rejects prefix and plain-text false passes', () => {
 			'/pricing'
 		],
 		['unused reference definition', `[p]: ${ORIGIN}/pricing\n`, '/pricing'],
-		['un-absolutised relative Markdown link', '[Pricing](/pricing)', '/pricing']
+		['un-absolutised relative Markdown link', '[Pricing](/pricing)', '/pricing'],
+		[
+			'single-slash https URL (https:/host/path)',
+			'[Pricing](https:/kofra.app/pricing)',
+			'/pricing'
+		],
+		['single-slash https autolink', '<https:/kofra.app/pricing>', '/pricing'],
+		['single-slash https path (https:/x)', '[Pricing](https:/pricing)', '/pricing'],
+		['slashless https URL (https:host/path)', '[Pricing](https:kofra.app/pricing)', '/pricing'],
+		['slashless https autolink', '<https:kofra.app/pricing>', '/pricing'],
+		['slashless https path (https:x)', '[Pricing](https:pricing)', '/pricing'],
+		['triple-slash https URL', '[Pricing](https:///kofra.app/pricing)', '/pricing'],
+		['scheme-relative URL (//x)', '[Pricing](//kofra.app/pricing)', '/pricing'],
+		['single-slash http URL', '[Pricing](http:/kofra.app/pricing)', 'http://kofra.app/pricing'],
+		['slashless http URL', '[Pricing](http:kofra.app/pricing)', 'http://kofra.app/pricing'],
+		['escaped single slash in https URL', '[Pricing](https:\\/kofra.app/pricing)', '/pricing'],
+		['backslash after scheme', '[Pricing](https:\\kofra.app/pricing)', '/pricing'],
+		['double backslash after scheme', '[Pricing](https:\\\\kofra.app/pricing)', '/pricing'],
+		['backslash before path segment', '[Pricing](https://kofra.app\\pricing)', '/pricing'],
+		['autolink with double backslash after scheme', '<https:\\\\kofra.app/pricing>', '/pricing'],
+		['backslash-prefixed relative path', '[Pricing](\\\\kofra.app\\pricing)', '/pricing']
 	])('rejects %s', (_, md, href) => {
 		const target = resolveLinkTarget(href, '/', ORIGIN);
 		expect(missingTwinLinks(md, '/', [href], ORIGIN)).toEqual([target]);
+	});
+
+	it('does not rewrite malformed single-slash URLs in extractMarkdownLinkTargets', () => {
+		const md = '[Pricing](https:/kofra.app/pricing)';
+		expect([...extractMarkdownLinkTargets(md)]).toEqual(['https:/kofra.app/pricing']);
+		expect([...extractMarkdownLinkTargets(md, `${ORIGIN}/index.md`)]).toEqual([
+			'https:/kofra.app/pricing'
+		]);
+		expect(missingTwinLinks(md, '/docs/webdav', ['/pricing'], ORIGIN)).toEqual([
+			`${ORIGIN}/pricing`
+		]);
 	});
 });
 

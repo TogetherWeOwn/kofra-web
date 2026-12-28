@@ -5,12 +5,27 @@ export const TWIN_LINK_SELECTOR = 'main a[href]:not([data-twin-skip], [data-twin
 const parser = new MarkdownIt('commonmark');
 parser.validateLink = () => true;
 
+const SPECIAL_SCHEME = /^(?:https?|wss?|ftp):/i;
+const SPECIAL_AUTHORITY = /^(?:https?|wss?|ftp):\/\/[^/\\]/i;
+
 export function resolveLinkTarget(href: string, pagePath: string, origin: string): string {
 	const base = new URL(pagePath, origin);
 	return URL.canParse(href, base) ? new URL(href, base).href : href.trim();
 }
 
-export function extractMarkdownLinkTargets(markdown: string): Set<string> {
+function normalizeMarkdownTarget(href: string, base?: URL): string {
+	if (href.includes('\\')) return href;
+	if (SPECIAL_SCHEME.test(href) && !SPECIAL_AUTHORITY.test(href)) return href;
+	if (!URL.canParse(href)) return href;
+	const standalone = new URL(href).href;
+	if (!base) return standalone;
+	if (!URL.canParse(href, base)) return href;
+	const fromPage = new URL(href, base).href;
+	return fromPage === standalone ? fromPage : href;
+}
+
+export function extractMarkdownLinkTargets(markdown: string, pageUrl?: string | URL): Set<string> {
+	const base = pageUrl ? new URL(pageUrl) : undefined;
 	const targets = new Set<string>();
 	for (const { children } of parser.parse(markdown, {})) {
 		let href: string | null = null;
@@ -22,7 +37,7 @@ export function extractMarkdownLinkTargets(markdown: string): Set<string> {
 				label = '';
 			} else if (token.type === 'link_close') {
 				if (href && label.trim()) {
-					targets.add(URL.canParse(href) ? new URL(href).href : href);
+					targets.add(normalizeMarkdownTarget(href, base));
 				}
 				href = null;
 			} else if (href !== null && token.type !== 'html_inline') {
@@ -39,7 +54,8 @@ export function missingTwinLinks(
 	hrefs: Iterable<string>,
 	origin: string
 ): string[] {
-	const twinTargets = extractMarkdownLinkTargets(markdown);
+	const base = new URL(pagePath, origin);
+	const twinTargets = extractMarkdownLinkTargets(markdown, base);
 	return [...new Set([...hrefs].map((href) => resolveLinkTarget(href, pagePath, origin)))].filter(
 		(target) => !twinTargets.has(target)
 	);
