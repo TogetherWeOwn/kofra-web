@@ -28,6 +28,8 @@ function jobs(text) {
   return found;
 }
 
+// A shell other than bash can skip a script and still succeed.
+const otherShell = (text) => /^ *["']?shell["']?\s*:(?! *bash *$)/m.test(text);
 const header = (block) => block.split(/^ {4}steps:\n/m)[0];
 const field = (block, key) =>
   new RegExp(`^ {4}${key}:(.*\\n(?: {6,}.*\\n)*)`, "m").exec(header(block))?.[1] ?? "";
@@ -270,6 +272,7 @@ test("a release stops unless its commit is the head of main with a passed Check"
 // The gate counts only as a step of its own that always runs and whose failure stops the job.
 const gateStep = (step) =>
   /^ {8}run: bash \.github\/scripts\/release-gate\.sh$/m.test(step) &&
+  !otherShell(step) &&
   !/^(?: {8})?["']?(?:if|continue-on-error)["']?\s*:/m.test(step);
 
 function ungatedJobs(text) {
@@ -280,6 +283,8 @@ function ungatedJobs(text) {
       const gate = all.findIndex(gateStep);
       return (
         /^ {4}["']?continue-on-error["']?\s*:/m.test(header(block)) ||
+        otherShell(text.split(/^jobs:/m)[0]) ||
+        otherShell(header(block)) ||
         (secret >= 0 && (gate < 0 || gate >= secret))
       );
     })
@@ -294,6 +299,7 @@ test("each production job checks its commit before it reads a secret", () => {
     "",
     `        if: false\n${run}`,
     `        continue-on-error: true\n${run}`,
+    `        shell: echo {0}\n${run}`,
     `        "continue-on-error": true\n${run}`,
     `        'if': false\n${run}`,
     `${run}        env:\n          TOKEN: \${{ secrets.TOKEN }}\n`,
@@ -301,6 +307,13 @@ test("each production job checks its commit before it reads a secret", () => {
     `${run}        env:\n          ALL: \${{ toJSON(secrets) }}\n`,
   ]) {
     assert.notDeepEqual(ungatedJobs(text.replace(run, broken)), [], broken || "the gate removed");
+  }
+  const shell = "defaults:\n  run:\n    shell: echo {0}\n";
+  for (const broken of [
+    text.replace(/^jobs:/m, `${shell}$&`),
+    text.replace(/^ {4}steps:/gm, `${shell.replace(/^/gm, "    ").trimEnd()}\n$&`),
+  ]) {
+    assert.notDeepEqual(ungatedJobs(broken), [], "a shell that does not run the gate");
   }
 });
 
@@ -380,7 +393,7 @@ test("a deploy checks its migrations against every release that can be live, not
   });
   writeFileSync(
     join(repo, ".git/gh"),
-    '#!/usr/bin/env bash\n[[ -z $BROKEN || $2 != *"$BROKEN"* ]] || exit 1\npath=${2#repos/o/r/}\nif [[ $path == *created=* ]]; then\n  range=${path#*created=} range=${range%%&*} range=${range/"%3C%3D"/0..}\n  jq -c --arg from "${range%..*}" --arg to "${range#*..}" --argjson all "$([[ $* == *--paginate* ]] && echo true || echo false)" "[.runs[] | select(.created_at >= \\$from and .created_at <= \\$to)] | sort_by(.created_at) | reverse | (length + (\\$ENV.UNLISTED | tonumber)) as \\$total | range(0; if \\$all then ([length, 1] | max) else 1 end; 100) as \\$i | {total_count: \\$total, workflow_runs: .[\\$i:\\$i + 100]}" <<<"$ANSWERS"\n  exit\nfi\nif [[ $path == */statuses* ]]; then none="[]"; else none="{\\"total_count\\": 0, \\"workflow_runs\\": []}"; fi\njq -c --arg path "${path%[?&]per_page=*}" --argjson none "$none" ".[\\$path] // \\$none" <<<"$ANSWERS"\n',
+    '#!/usr/bin/env bash\n[[ -z $BROKEN || $2 != *"$BROKEN"* ]] || exit 1\npath=${2#repos/o/r/}\nif [[ $path == *created=* ]]; then\n  [[ -z $EMPTY ]] || exit 0\n  range=${path#*created=} range=${range%%&*} range=${range/"%3C%3D"/0..}\n  jq -c --arg from "${range%..*}" --arg to "${range#*..}" --argjson all "$([[ $* == *--paginate* ]] && echo true || echo false)" "[.runs[] | select(.created_at >= \\$from and .created_at <= \\$to)] | sort_by(.created_at) | reverse | (length + (\\$ENV.UNLISTED | tonumber)) as \\$total | range(0; if \\$all then ([length, 1] | max) else 1 end; 100) as \\$i | {total_count: \\$total, workflow_runs: .[\\$i:\\$i + 100]}" <<<"$ANSWERS"\n  exit\nfi\nif [[ $path == */statuses* ]]; then none="[]"; else none="{\\"total_count\\": 0, \\"workflow_runs\\": []}"; fi\njq -c --arg path "${path%[?&]per_page=*}" --argjson none "$none" ".[\\$path] // \\$none" <<<"$ANSWERS"\n',
     { mode: 0o755 },
   );
   writeFileSync(
@@ -407,6 +420,8 @@ test("a deploy checks its migrations against every release that can be live, not
       spans,
       earlier,
       lost,
+      late,
+      blank,
     } = {},
   ) => {
     const live = git("rev-list", "HEAD")
@@ -436,6 +451,16 @@ test("a deploy checks its migrations against every release that can be live, not
     const runs = lost
       ? []
       : live.map((sha) => ran(sha, "2026-01-01T00:00:00Z", "2026-01-01T00:15:00Z"));
+    if (late)
+      runs.push({
+        ...ran(late, "2026-01-02T00:12:00Z", "2026-01-02T00:15:00Z"),
+        created_at: "2026-01-02T00:00:00Z",
+      });
+    if (blank)
+      runs.push({
+        ...ran(live[0], "2026-01-02T00:05:00Z", "2026-01-02T00:06:00Z"),
+        [blank]: undefined,
+      });
     if (stuck)
       runs.push({
         id: 1,
@@ -555,6 +580,7 @@ test("a deploy checks its migrations against every release that can be live, not
         PATH: `${join(repo, ".git")}:${process.env.PATH}`,
         GITHUB_REPOSITORY: "o/r",
         BROKEN: broken,
+        EMPTY: hand.empty ? "1" : "",
         UNLISTED: String(hand.unlisted ?? 0),
         BASE_SHA: base,
         ANSWERS: JSON.stringify({ ...answers(states, started), ...serving(states, hand).github }),
@@ -722,6 +748,23 @@ test("a deploy checks its migrations against every release that can be live, not
     after({ gap: reads }, "/attempts/").status,
     0,
     "a deploy goes on when the attempts of a run are unreadable",
+  );
+  const early = deploy({ [stopped]: ["success"] }, "", [], script, "", {
+    back: stopped,
+    hand: true,
+    late: stopped,
+  });
+  assert.match(
+    early.stderr,
+    /No deploy uploaded the code/,
+    "an upload counts for a run that had not started yet",
+  );
+  for (const bad of ["updated_at", "status"])
+    assert.notEqual(after({ blank: bad }).status, 0, `a deploy goes on when a run has no ${bad}`);
+  assert.match(
+    after({ empty: true }).stderr,
+    /Could not find out which release is live/,
+    "a deploy goes on when GitHub answers nothing",
   );
   assert.equal(after({ stuck: reads }).status, 0, "a deploy that never started counts as serving");
   // A drop that is applied already must not stop the deploy that brings newer code back.
@@ -996,6 +1039,15 @@ test("a deploy checks its migrations against every release that can be live, not
           "0003_again.sql": "ALTER TABLE things ADD COLUMN live_col TEXT;\n",
         },
         ["0003_again.sql"],
+      ],
+      [
+        "drops a table whose index name a later one uses",
+        {
+          "0002_a.sql": "CREATE TABLE history (id TEXT);\nCREATE INDEX by_id ON history (id);\n",
+          "0003_drop.sql": "DROP TABLE history;\n",
+          "0004_b.sql": "CREATE INDEX by_id ON things (id);\n",
+        },
+        ["0002_a.sql", "0004_b.sql"],
       ],
       [
         "drops what other tables hold on to",
