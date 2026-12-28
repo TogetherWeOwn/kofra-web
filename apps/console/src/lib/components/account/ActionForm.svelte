@@ -1,9 +1,11 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
-	import { enhanceOnce, focusFirstInvalid, showSecret } from '#lib/forms.js';
+	import { applyAction, enhance } from '$app/forms';
+	import { page } from '$app/state';
+	import { dropLoadedAhead, enhanceOnce, focusFirstInvalid, showSecret } from '#lib/forms.js';
 	import type { Snippet } from 'svelte';
 	import type { ShownProblem } from '#lib/types.js';
 	import ProblemNotice from '../ProblemNotice.svelte';
+	import { keptCodes } from './kept-codes.js';
 
 	let {
 		action,
@@ -20,18 +22,47 @@
 		children: Snippet;
 		styled?: boolean;
 	} = $props();
+
+	const codes = keptCodes();
+	/** `?/renamePasskey&…` posts to the action `renamePasskey`. */
+	const actionName = (url: URL) => url.search.slice(2).split('&', 1)[0]!;
 </script>
 
 <form
 	method="POST"
 	{action}
 	class:form={styled}
-	use:enhance={enhanceOnce(({ formElement }) => async ({ update, result }) => {
-		const once = result.type === 'success' && (!invalidateAll || Boolean(result.data?.codes));
-		if (once) await showSecret(update);
-		else await update({ reset: false, invalidateAll });
-		if (result.type === 'failure') await focusFirstInvalid(formElement);
-	})}
+	use:enhance={enhanceOnce(
+		({ action: url, formData, formElement }) =>
+			async ({ update, result }) => {
+				const name = actionName(url);
+				if (codes?.shown && result.type === 'error') {
+					// The error page would replace the codes, so the form says what went wrong.
+					const { message, hint } = result.error;
+					await applyAction({
+						type: 'failure',
+						status: result.status ?? 500,
+						location: location.href,
+						data: { section: name, confirming: name === 'totpConfirm', problem: { message, hint } }
+					});
+					return;
+				}
+				const done =
+					result.type === 'success' ||
+					(result.type === 'redirect' &&
+						new URL(result.location, location.href).pathname === page.url.pathname);
+				if (codes?.shown && done) {
+					await dropLoadedAhead();
+					codes.changed(name, formData, result.type === 'success' ? result.data : undefined);
+				}
+				const once =
+					result.type === 'success' &&
+					(!invalidateAll || Boolean(result.data?.codes) || Boolean(codes?.shown));
+				if (once) await showSecret(update);
+				else await update({ reset: false, invalidateAll });
+				if (result.type === 'failure') await focusFirstInvalid(formElement);
+			}
+	)}
 >
 	{#if csrf}<input type="hidden" name="_csrf" value={csrf} />{/if}
 	{#if result?.problem && !result.field}<ProblemNotice problem={result.problem} />{/if}

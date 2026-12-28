@@ -7,13 +7,15 @@
 	let {
 		enabled,
 		count,
+		codes,
 		csrf,
 		result
 	}: {
 		enabled: boolean;
 		count: number;
+		codes: string[] | null;
 		csrf?: string;
-		result: { codes?: string[] | null; field?: string; problem?: ShownProblem } | null;
+		result: { field?: string; problem?: ShownProblem } | null;
 	} = $props();
 </script>
 
@@ -21,7 +23,7 @@
 	<h2 id="recovery">Recovery codes</h2>
 	<p>Use a recovery code if you lose access to your authenticator app or passkey.</p>
 	<p>{count} left</p>
-	{#if result?.codes}<RecoveryReveal codes={result.codes} />{/if}
+	{#if codes}<RecoveryReveal {codes} />{/if}
 	{#if enabled}
 		<ActionForm action="?/recovery" {csrf} {result}>
 			<div class="actions"><Button type="submit">Create new codes</Button></div>

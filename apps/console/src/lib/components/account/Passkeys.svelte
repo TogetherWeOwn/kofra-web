@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { beforeNavigate, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { Button } from '@kofra/ui';
 	import { onMount, tick } from 'svelte';
@@ -18,23 +17,19 @@
 		defaultName,
 		removeId,
 		needsPassword,
-		recoveryCodesLeft,
-		codesReplaced = false,
-		preserveCodes = false,
+		codes,
 		csrf,
 		result,
 		onregistered
 	}: {
-		recoveryCodesLeft: number;
-		codesReplaced?: boolean;
-		preserveCodes?: boolean;
+		codes: string[] | null;
 		passkeys: Passkey[];
 		needsPassword: boolean;
 		defaultName: string;
 		removeId: string | null;
 		csrf?: string;
 		result: { saved?: boolean; problem?: ShownProblem } | null;
-		onregistered?: (passkey: Passkey, codes: string[] | null) => void;
+		onregistered: (passkey: Passkey, codes: string[] | null) => Promise<void>;
 	} = $props();
 
 	const accountUrl = resolve('/(app)/account');
@@ -47,16 +42,6 @@
 	});
 	let busy = $state(false);
 	let problem = $state('');
-	let codes = $state<string[] | null>(null);
-	$effect(() => {
-		if (codesReplaced || recoveryCodesLeft === 0) codes = null;
-	});
-	beforeNavigate((navigation) => {
-		if (!codes || navigation.type !== 'link' || !(navigation.event.target instanceof Element))
-			return;
-		// The link of this page only reads it again, and a failed read puts the error page over the codes.
-		if (navigation.event.target.closest('a')?.ariaCurrent === 'page') navigation.cancel();
-	});
 
 	onMount(() => {
 		supported = supportsPasskeys();
@@ -94,14 +79,7 @@
 			>('/account/passkey', createPasskey, csrf, name, password);
 			if (answer) {
 				adding = false;
-				if (answer.recovery_codes) {
-					codes = answer.recovery_codes;
-					onregistered?.(answer.passkey, answer.recovery_codes);
-				} else if (codes || preserveCodes) {
-					onregistered?.(answer.passkey, null);
-				} else {
-					await invalidateAll();
-				}
+				await onregistered(answer.passkey, answer.recovery_codes);
 			}
 		} catch (err) {
 			problem = err instanceof Error ? err.message : 'The passkey did not work. Try again.';

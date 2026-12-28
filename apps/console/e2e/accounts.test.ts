@@ -612,6 +612,174 @@ test('a lost connection does not take away the codes of a first passkey', async 
 	await expect(page.getByText('No passkeys yet.')).toBeVisible();
 });
 
+/** Shows the ten codes of a first passkey. */
+async function firstPasskeyCodes(page: Page, names: string[]) {
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send('WebAuthn.enable');
+	const passkeys = page.getByRole('region', { name: 'Passkeys' });
+	const codes = page.locator('pre.code-block');
+	await login(page, 'recovery@example.com');
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	await page.goto('/account');
+	for (const [index, name] of names.entries()) {
+		const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
+			options: {
+				protocol: 'ctap2',
+				transport: 'internal',
+				hasResidentKey: true,
+				hasUserVerification: true,
+				isUserVerified: true
+			}
+		});
+		await page.getByRole('button', { name: 'Add a passkey' }).click();
+		await page.getByLabel('Passkey name').fill(name);
+		if (index === 0) await page.locator('#new-passkey-password').fill(existingPassword);
+		await page.getByRole('button', { name: 'Create passkey' }).click();
+		await expect(passkeys.getByRole('cell', { name, exact: true })).toBeVisible();
+		await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId });
+	}
+	const text = (await codes.textContent())!;
+	expect(text.trim().split('\n')).toHaveLength(10);
+	return {
+		passkeys,
+		codes,
+		/** Drops every read of page data from here on. */
+		async disconnect() {
+			const reconnect = await dropDataReads(page);
+			const reads = trackAccountGets(page);
+			return {
+				reconnect,
+				/**
+				 * The same ten codes are there, and nothing has tried to read the page. A link under the
+				 * mouse is loaded ahead: that read may fail, because it never replaces the page.
+				 */
+				async kept({ hovered = false } = {}) {
+					await expect(codes).toHaveText(text);
+					if (!hovered) expect(reads.seen).toEqual([]);
+				}
+			};
+		}
+	};
+}
+
+async function removeOnlyPasskey(page: Page, name: string) {
+	await page.getByRole('link', { name: `Remove ${name}` }).click();
+	await page.getByRole('button', { name: 'Remove passkey' }).click();
+	await expect(page.getByText('No passkeys yet.')).toBeVisible();
+}
+
+test('a lost connection does not take away recovery codes when a passkey is removed', async ({
+	page
+}) => {
+	const { passkeys, codes, disconnect } = await firstPasskeyCodes(page, ['Keep', 'Discard']);
+	const { reconnect, kept } = await disconnect();
+	const question = passkeys.getByText('Remove Discard?');
+	await page.getByRole('link', { name: 'Remove Discard' }).click();
+	await expect(question).toBeVisible();
+	await kept({ hovered: true });
+	await passkeys.getByRole('link', { name: 'Cancel' }).click();
+	await expect(question).toHaveCount(0);
+	await page.goBack();
+	await expect(question).toBeVisible();
+	await page.getByRole('button', { name: 'Remove passkey' }).click();
+	await expect(passkeys.getByRole('cell', { name: 'Discard', exact: true })).toHaveCount(0);
+	await expect(passkeys.getByRole('cell', { name: 'Keep', exact: true })).toBeVisible();
+	await expect(question).toHaveCount(0);
+	await kept({ hovered: true });
+	await reconnect();
+
+	// Without a second factor the codes no longer apply, so they go and the page is read again.
+	const read = page.waitForResponse('**/account/__data.json*');
+	await removeOnlyPasskey(page, 'Keep');
+	expect((await read).ok()).toBe(true);
+	await expect(codes).toHaveCount(0);
+	await expect(
+		page.getByRole('region', { name: 'Recovery codes' }).getByText('0 left')
+	).toBeVisible();
+});
+
+test('a lost connection does not take away recovery codes when a passkey is renamed', async ({
+	page
+}) => {
+	const { passkeys, codes, disconnect } = await firstPasskeyCodes(page, ['Old name']);
+	const { reconnect, kept } = await disconnect();
+	const renamed = passkeys.getByRole('cell', { name: 'New name', exact: true });
+	await page.getByRole('button', { name: 'Rename Old name' }).click();
+	await passkeys.getByLabel('Passkey name').fill('New name');
+	await page.getByRole('button', { name: 'Save name' }).click();
+	await expect(passkeys.getByText('Passkey renamed.')).toBeVisible();
+	await expect(renamed).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Save name' })).toHaveCount(0);
+	await kept();
+	await reconnect();
+
+	await page.getByRole('link', { name: 'Overview', exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	await page.getByRole('link', { name: 'Account', exact: true }).click();
+	await expect(renamed).toBeVisible();
+	await expect(codes).toHaveCount(0);
+	await removeOnlyPasskey(page, 'New name');
+});
+
+test('a lost connection does not take away recovery codes when the authenticator setup starts over', async ({
+	page
+}) => {
+	const { codes, disconnect } = await firstPasskeyCodes(page, ['Start over check']);
+	const twoStep = page.getByRole('region', { name: 'Two-step verification' });
+	const setUp = twoStep.getByRole('button', { name: 'Set up' });
+	await setUp.click();
+	await expect(page.locator('#authenticator-secret')).toBeVisible();
+	const { reconnect, kept } = await disconnect();
+	await twoStep.getByRole('link', { name: 'Start over' }).click();
+	await expect(setUp).toBeVisible();
+	await expect(page.locator('#authenticator-secret')).toHaveCount(0);
+	await kept();
+	await reconnect();
+
+	// Replacement codes go with a click on Account, and only then is the page read again.
+	const old = (await codes.textContent())!;
+	await page.getByRole('button', { name: 'Create new codes' }).click();
+	await expect(codes).toHaveCount(1);
+	await expect(codes).not.toHaveText(old);
+	const read = page.waitForResponse('**/account/__data.json*');
+	await page.getByRole('link', { name: 'Account', exact: true }).click();
+	expect((await read).ok()).toBe(true);
+	await expect(codes).toHaveCount(0);
+	await removeOnlyPasskey(page, 'Start over check');
+});
+
+test('recovery codes stay on screen when the password changes or a form cannot be sent', async ({
+	page
+}) => {
+	const { passkeys, disconnect } = await firstPasskeyCodes(page, ['Other forms']);
+	const { reconnect, kept } = await disconnect();
+	const password = page.getByRole('region', { name: 'Password', exact: true });
+	const temporary = 'temporary horse battery staple';
+	// The second change works only if the page knows the session that the first one began.
+	for (const [current, next] of [
+		[existingPassword, temporary],
+		[temporary, existingPassword]
+	]) {
+		await password.getByLabel('Current password').fill(current!);
+		await password.getByLabel('New password').fill(next!);
+		const answer = page.waitForResponse((res) => res.request().method() === 'POST');
+		await password.getByRole('button', { name: 'Change' }).click();
+		expect(await (await answer).json()).toMatchObject({ type: 'success' });
+		await expect(password.getByText('Password changed.')).toBeVisible();
+		await kept();
+	}
+
+	const posts = '**/account?/renamePasskey';
+	await page.route(posts, (route) => route.abort('connectionreset'));
+	await page.getByRole('button', { name: 'Rename Other forms' }).click();
+	await page.getByRole('button', { name: 'Save name' }).click();
+	await expect(passkeys.getByText('That did not work')).toBeVisible();
+	await kept();
+	await page.unroute(posts);
+	await reconnect();
+	await removeOnlyPasskey(page, 'Other forms');
+});
+
 for (const { open, state } of [
 	{ open: false, state: '' },
 	{ open: true, state: ' while the question to turn off the app is open' }
@@ -637,6 +805,10 @@ for (const { open, state } of [
 		await recovery.getByRole('button', { name: 'Create new codes' }).click();
 		await expect(recovery.locator('pre.code-block')).toBeVisible();
 		await expect(recovery.getByText('10 left')).toBeVisible();
+		const text = (await recovery.locator('pre.code-block').textContent())!;
+		await page.getByRole('button', { name: 'Save', exact: true }).click();
+		await expect(page.getByText('Profile saved.')).toBeVisible();
+		await expect(recovery.locator('pre.code-block')).toHaveText(text);
 		expect(reads.seen).toEqual([]);
 		reads.stop();
 		await reconnect();

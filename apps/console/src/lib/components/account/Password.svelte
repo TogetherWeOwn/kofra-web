@@ -4,6 +4,7 @@
 	import Notice from '../Notice.svelte';
 	import ActionForm from './ActionForm.svelte';
 	import Field from './Field.svelte';
+	import { keptCodes } from './kept-codes.js';
 
 	let {
 		csrf,
@@ -14,15 +15,18 @@
 		csrf?: string;
 		changed: boolean;
 		passwordOptional: boolean;
-		result: { field?: string; problem?: ShownProblem } | null;
+		result: { changed?: boolean; field?: string; problem?: ShownProblem } | null;
 	} = $props();
+
+	const codes = keptCodes();
 </script>
 
 <section class="card pad" aria-labelledby="password-heading">
 	<h2 id="password-heading">Password</h2>
 	<p>Changing your password signs out your other devices.</p>
-	{#if changed}<Notice tone="success" live><p>Password changed.</p></Notice>{/if}
+	{#if changed || result?.changed}<Notice tone="success" live><p>Password changed.</p></Notice>{/if}
 	<ActionForm action="?/password" {csrf} {result}>
+		{#if codes?.shown}<input type="hidden" name="stay" value="1" />{/if}
 		{#if passwordOptional}
 			<p>You signed in with a passkey, so your current password is not needed.</p>
 		{:else}

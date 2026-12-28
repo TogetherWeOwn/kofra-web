@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { afterNavigate, invalidateAll } from '$app/navigation';
+	import { applyAction } from '$app/forms';
+	import { afterNavigate, beforeNavigate, goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
-	import type { Passkey } from '#lib/server/account/types.js';
+	import type { Passkey, SessionRow } from '#lib/server/account/types.js';
 	import Profile from '#lib/components/account/Profile.svelte';
 	import Email from '#lib/components/account/Email.svelte';
 	import Passkeys from '#lib/components/account/Passkeys.svelte';
@@ -11,6 +12,7 @@
 	import Recovery from '#lib/components/account/Recovery.svelte';
 	import Devices from '#lib/components/account/Devices.svelte';
 	import SecurityLog from '#lib/components/account/SecurityLog.svelte';
+	import { provideKeptCodes } from '#lib/components/account/kept-codes.js';
 
 	let { data, form } = $props();
 	const user = $derived(data.user);
@@ -18,97 +20,150 @@
 	/** What changed here after `data` was read. The page shows it until `data` is read again. */
 	type News = {
 		passkeys: Passkey[];
-		codesLeft: number | null;
+		sessions: SessionRow[];
+		codesLeft: number;
 		totp: boolean;
+		csrf: string;
 		/** Nothing was read, because new codes were on screen. Read once they are gone. */
 		readLater: boolean;
 	};
-	let learned = $state.raw<(News & { after: typeof data }) | null>(null);
+	let learned = $state.raw<(Partial<News> & { after: typeof data }) | null>(null);
 	const news = $derived(learned?.after === data ? learned : null);
 	function learn(more: Partial<News>) {
-		const known = news ?? { passkeys: [], codesLeft: null, totp: false, readLater: false };
-		learned = { ...known, ...more, after: data };
+		learned = { ...news, ...more, after: data };
 	}
 
-	const passkeys = $derived.by(() => {
-		if (!news) return data.passkeys;
-		const ids = new Set(data.passkeys.map((key) => key.id));
-		return [...data.passkeys, ...news.passkeys.filter((key) => !ids.has(key.id))];
+	/**
+	 * New recovery codes, shown once. While they are here nothing reads the page, because a read that
+	 * fails puts the error page in their place.
+	 */
+	type Codes = { from: 'passkeys' | 'totpConfirm' | 'recovery'; list: string[] };
+	const answered = $derived.by((): Codes | null => {
+		if (!form || form.problem || !('codes' in form) || !form.codes) return null;
+		return { from: form.section === 'recovery' ? 'recovery' : 'totpConfirm', list: form.codes };
 	});
-	const totpCodes = $derived(
-		form?.section === 'totpConfirm' && !form.problem && form.codes ? form.codes : null
+	let codes = $state.raw(untrack(() => answered));
+	$effect.pre(() => {
+		const fresh = answered;
+		if (fresh) untrack(() => show(fresh));
+	});
+	function show(fresh: Codes) {
+		codes = fresh;
+		const totp = fresh.from === 'totpConfirm' && { totp: true };
+		learn({ codesLeft: fresh.list.length, readLater: true, ...totp });
+	}
+	const codesOf = (from: Codes['from']) => (codes?.from === from ? codes.list : null);
+
+	const passkeys = $derived(news?.passkeys ?? data.passkeys);
+	const sessions = $derived(news?.sessions ?? data.sessions);
+	const csrf = $derived(news?.csrf ?? data.csrf);
+	const totpEnabled = $derived(news?.totp ?? (user.totp || codes?.from === 'totpConfirm'));
+	const hasPasskeys = $derived(passkeys.length > 0 || (!news?.passkeys && user.passkeys > 0));
+	const recoveryCodesLeft = $derived(
+		codes?.list.length ?? news?.codesLeft ?? user.recovery_codes_left
 	);
-	const recoveryCodes = $derived(
-		form?.section === 'recovery' && !form.problem && form.codes ? form.codes : null
-	);
-	const newCodes = $derived(recoveryCodes ?? totpCodes);
+	/** The question a link opened. A shallow navigation changes the address and not `data`. */
+	const asked = $derived(page.shallow?.url.searchParams);
+	const disable = $derived(asked ? asked.get('disable') === '1' : data.disable);
+	const removeId = $derived(asked ? asked.get('removePasskey') : data.removePasskey);
+
+	provideKeptCodes({
+		get shown() {
+			return codes !== null;
+		},
+		changed(action, sent, answer) {
+			const id = sent.get('id');
+			if (action === 'removePasskey') learn({ passkeys: passkeys.filter((key) => key.id !== id) });
+			else if (action === 'renamePasskey') {
+				const name = String(sent.get('name')).trim();
+				learn({ passkeys: passkeys.map((key) => (key.id === id ? { ...key, name } : key)) });
+			} else if (action === 'totpConfirm') learn({ totp: true });
+			else if (action === 'totpDisable') learn({ totp: false });
+			else if (action === 'revoke') learn({ sessions: sessions.filter((row) => row.id !== id) });
+			else if (action === 'revokeOthers')
+				learn({ sessions: sessions.filter((row) => row.current) });
+			else if (action === 'password' && answer?.csrf) {
+				const row = { ...sessions.find((session) => session.current)!, id: String(answer.session) };
+				learn({ csrf: String(answer.csrf), sessions: [row] });
+			}
+			// Without a second factor the codes no longer work, and the form reads the page as usual.
+			if (!totpEnabled && !hasPasskeys) {
+				codes = null;
+				learn({ readLater: false });
+			}
+		}
+	});
+
+	beforeNavigate((navigation) => {
+		const { from, to, type } = navigation;
+		if (!codes || navigation.shallow || !to || to.route.id !== from?.route.id) return;
+		// The sidebar link starts this page over. It always kept the codes of a first passkey.
+		const link = type === 'link' && navigation.event.target;
+		const again = link instanceof Element && link.closest('a')?.ariaCurrent === 'page';
+		if (again && codes.from !== 'passkeys') return;
+		navigation.cancel();
+		if (type !== 'popstate') void stay(to.url);
+	});
+	/** Goes to an address of this page as usual, only without the read. */
+	async function stay(url: URL) {
+		await applyAction({ type: 'success', status: 200, location: url.href });
+		await goto(url, { shallow: true, reset: true, replace: url.href === location.href });
+	}
+	afterNavigate(({ type, shallow }) => {
+		if (type !== 'enter' && !shallow) codes = null;
+	});
 	$effect(() => {
-		if (!newCodes) return;
-		const more = { codesLeft: newCodes.length, readLater: true, ...(totpCodes && { totp: true }) };
-		untrack(() => learn(more));
-	});
-	afterNavigate(() => {
-		if (newCodes || !news?.readLater) return;
-		learn({ readLater: false });
+		if (codes || !news?.readLater) return;
+		untrack(() => learn({ readLater: false }));
 		void invalidateAll();
 	});
-	const totpEnabled = $derived(user.totp || Boolean(totpCodes) || Boolean(news?.totp));
-	const hasPasskeys = $derived(passkeys.length > 0 || user.passkeys > 0);
-	const recoveryCodesLeft = $derived(
-		newCodes?.length ?? news?.codesLeft ?? user.recovery_codes_left
-	);
 
-	function recordPasskey(passkey: Passkey, codes: string[] | null) {
-		learn({
-			passkeys: [...(news?.passkeys ?? []), passkey],
-			...(codes && { codesLeft: codes.length })
-		});
+	async function recordPasskey(passkey: Passkey, list: string[] | null) {
+		if (!list && !codes) return invalidateAll();
+		learn({ passkeys: [...passkeys, passkey] });
+		if (list) show({ from: 'passkeys', list });
 	}
 </script>
 
 <svelte:head><title>Account: Kofra console</title></svelte:head>
 <div class="ph"><h1>Account</h1></div>
-<Profile name={user.name} csrf={data.csrf} result={form?.section === 'profile' ? form : null} />
+<Profile name={user.name} {csrf} result={form?.section === 'profile' ? form : null} />
 <Email
 	email={user.email}
 	verified={user.email_verified}
-	csrf={data.csrf}
+	{csrf}
 	result={form?.section === 'email' ? form : null}
 />
 <Password
 	passwordOptional={data.passwordOptional}
 	changed={page.url.searchParams.get('password') === 'changed'}
-	csrf={data.csrf}
+	{csrf}
 	result={form?.section === 'password' ? form : null}
 />
 <TwoStep
 	enabled={totpEnabled}
 	{hasPasskeys}
-	disable={data.disable}
-	csrf={data.csrf}
+	{disable}
+	codes={codesOf('totpConfirm')}
+	{csrf}
 	result={form?.section.startsWith('totp') ? form : null}
 />
 <Passkeys
 	{passkeys}
 	defaultName={data.defaultPasskeyName}
-	removeId={data.removePasskey}
+	{removeId}
 	needsPassword={!totpEnabled && !hasPasskeys}
-	{recoveryCodesLeft}
-	preserveCodes={Boolean(newCodes)}
-	codesReplaced={Boolean(newCodes)}
-	csrf={data.csrf}
+	codes={codesOf('passkeys')}
+	{csrf}
 	result={form?.section === 'renamePasskey' || form?.section === 'removePasskey' ? form : null}
 	onregistered={recordPasskey}
 />
 <Recovery
 	enabled={totpEnabled || hasPasskeys}
 	count={recoveryCodesLeft}
-	csrf={data.csrf}
+	codes={codesOf('recovery')}
+	{csrf}
 	result={form?.section === 'recovery' ? form : null}
 />
-<Devices
-	sessions={data.sessions}
-	csrf={data.csrf}
-	result={form?.section.startsWith('revoke') ? form : null}
-/>
+<Devices {sessions} {csrf} result={form?.section.startsWith('revoke') ? form : null} />
 <SecurityLog events={data.security} />

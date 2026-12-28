@@ -13,14 +13,16 @@ type Update = (options: {
 	navigate: boolean;
 }) => Promise<void>;
 
+/** The filter matches no data: this drops what was loaded ahead on hover and requests nothing. */
+export const dropLoadedAhead = () => invalidate(() => false, true);
+
 /**
  * Shows an answer whose secret exists nowhere else. Nothing is read, because a read that fails would
  * replace the secret with the error page. A page that was loaded ahead on hover is older than this
  * change, so it is dropped and the next click reads it again.
  */
 export async function showSecret(update: Update) {
-	// The filter matches no data: this drops what was loaded ahead and requests nothing.
-	await invalidate(() => false, true);
+	await dropLoadedAhead();
 	await update({ reset: false, invalidateAll: false, navigate: false });
 }
 
