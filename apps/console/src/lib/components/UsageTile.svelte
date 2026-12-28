@@ -4,6 +4,7 @@
 
 	let {
 		label,
+		measured,
 		used,
 		limit,
 		meterLabel,
@@ -11,6 +12,7 @@
 		noLimit = 'No limit applies'
 	}: {
 		label: string;
+		measured: boolean | undefined;
 		used: number;
 		limit: number | null;
 		meterLabel: string;
@@ -29,7 +31,11 @@
 
 <li class="tile">
 	<p class="tile-l">{label}</p>
-	<p class="tile-v">{bytes(used)}</p>
-	{#if limit !== null}<Meter value={used} max={limit} label={meterLabel} text={valueText} />{/if}
-	<p class="tile-s">{sub}</p>
+	{#if measured}
+		<p class="tile-v">{bytes(used)}</p>
+		{#if limit !== null}<Meter value={used} max={limit} label={meterLabel} text={valueText} />{/if}
+		<p class="tile-s">{sub}</p>
+	{:else}
+		<p class="tile-v">{measured === false ? 'Not measured' : 'Unknown'}</p>
+	{/if}
 </li>

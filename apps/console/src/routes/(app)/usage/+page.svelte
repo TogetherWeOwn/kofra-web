@@ -93,6 +93,7 @@
 <ul class="tiles">
 	<UsageTile
 		label="Stored now"
+		measured
 		used={u.stored_bytes}
 		limit={u.storage_limit_bytes}
 		meterLabel="Storage used of the plan"
@@ -101,6 +102,7 @@
 	{#if traffic}
 		<UsageTile
 			label="Uploads, last 24 hours"
+			measured={u.upload_24h.measured}
 			used={u.upload_24h.used_bytes}
 			limit={u.upload_24h.limit_bytes}
 			meterLabel="Uploads used of the 24-hour limit"
@@ -108,6 +110,7 @@
 		/>
 		<UsageTile
 			label="Downloads this month"
+			measured={dl.measured}
 			used={dl.used_bytes}
 			limit={dl.allowance_bytes}
 			meterLabel="Downloads used of the included allowance"
