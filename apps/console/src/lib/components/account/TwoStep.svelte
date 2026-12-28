@@ -50,7 +50,7 @@
 				Turn off the authenticator app? {#if !hasPasskeys}Your recovery codes will also stop
 					working.{/if}
 			</p>
-			<ActionForm action="?/totpDisable" {csrf} {result}>
+			<ActionForm action="?/totpDisable&disable=1" {csrf} {result}>
 				<div class="actions">
 					<Button type="submit">Turn off</Button>
 					<a href="{accountUrl}?resetSetup=1#two-step" onclick={discardSetup}>Cancel</a>

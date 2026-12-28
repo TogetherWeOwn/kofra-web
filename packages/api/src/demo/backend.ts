@@ -1,5 +1,6 @@
 import catalogue from '../../vendor/errors.json';
 import type { components } from '../../vendor/sdk/schema.ts';
+import type { UsageDay } from '../index.ts';
 import {
 	DEMO_LIMITS,
 	DEMO_WORKSPACE_CREATED_DAYS_AGO,
@@ -553,13 +554,13 @@ export class DemoApi {
 	}
 
 	/** Daily figures for the last 30 days, oldest first; the last two days are provisional. */
-	usageDays(): S['UsageDay'][] {
+	usageDays(): UsageDay[] {
 		const now = this.#now();
 		const today = Math.floor(now / DAY);
 		const seedStored = SEED_BUCKETS.reduce((n, b) => n + b.storedBytes, 0);
 		const uploadedBy = (end: number) =>
 			this.state.o.filter((o) => o[4] * 1000 < end).reduce((n, o) => n + o[2], 0);
-		const days: S['UsageDay'][] = [];
+		const days: UsageDay[] = [];
 		for (let i = 29; i >= 0; i--) {
 			const d = today - i;
 			const r = noise(d);
@@ -570,8 +571,10 @@ export class DemoApi {
 				peak_stored_bytes:
 					Math.max(0, Math.round(seedStored - i * 1.35e9 - r * 0.6e9)) +
 					(i <= 1 ? uploadedBy(end) : 0),
+				peak_stored_bytes_measured: true,
 				uploaded_bytes:
 					Math.round(1.1e9 + r * 4.8e9) + (i <= 1 ? uploadedBy(end) - uploadedBy(d * DAY) : 0),
+				uploaded_bytes_measured: true,
 				downloaded_bytes: Math.round(
 					1.8e9 + noise(d + 7) * 15e9 * (new Date(d * DAY).getUTCDay() % 6 === 0 ? 0.4 : 1)
 				),
