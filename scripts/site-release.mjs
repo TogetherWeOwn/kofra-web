@@ -193,8 +193,13 @@ async function deploy() {
 		assert.equal(config.observability?.redact_query_string, true, 'Missing URL redaction');
 		assert.equal(config.observability?.logs?.invocation_logs, false, 'Unsafe invocation logs');
 	} else {
-		config.observability = { enabled: false, redact_query_string: true };
+		config.observability = {
+			enabled: false,
+			redact_query_string: true,
+			issues: config.observability.issues
+		};
 	}
+	if (preview) delete config.observability.issues;
 	writeFileSync(configPath, JSON.stringify(config));
 	// With no routes configured, Wrangler updates the Worker and its schedule without
 	// republishing Custom Domains. Attach only missing domains via the API below.

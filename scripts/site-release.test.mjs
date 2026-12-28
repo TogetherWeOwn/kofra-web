@@ -7,6 +7,9 @@ import { after, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 
 const script = join(import.meta.dirname, 'site-release.mjs');
+const { observability } = JSON.parse(
+	readFileSync(new URL('../apps/site/wrangler.jsonc', import.meta.url), 'utf8')
+);
 const root = mkdtempSync(join(tmpdir(), 'site-release-test-'));
 after(() => rmSync(root, { recursive: true, force: true }));
 
@@ -57,6 +60,7 @@ function release(command, env, overrides = {}) {
 		configPath,
 		JSON.stringify({
 			name: 'kofra-site',
+			observability,
 			workers_dev: false,
 			routes: [{ pattern: 'kofra.app/*' }],
 			triggers: { crons: ['*/5 * * * *'] },
@@ -93,6 +97,7 @@ function release(command, env, overrides = {}) {
 
 const preview = (env = {}) =>
 	release('deploy', { TARGET: 'preview', PREVIEW_STAGE: 'pr42', ...env });
+const production = { TARGET: 'production', GITHUB_RUN_ID: '9', GITHUB_RUN_ATTEMPT: '1' };
 
 test('a preview deploys to its own workers.dev Worker and claims no domain, route or schedule', () => {
 	const run = preview();
@@ -105,6 +110,26 @@ test('a preview deploys to its own workers.dev Worker and claims no domain, rout
 	assert.deepEqual(run.requests, [
 		'GET /client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/workers/subdomain'
 	]);
+});
+
+test('production keeps Workers Issues on independently of Logs and Traces', () => {
+	const domains = ['kofra.app', 'www.kofra.app'].map((hostname) => ({
+		hostname,
+		service: 'kofra-site'
+	}));
+	for (const flag of ['', 'false', 'true']) {
+		const run = release(
+			'deploy',
+			{ ...production, WORKERS_OBSERVABILITY_ENABLED: flag },
+			{ '/workers/domains': [200, { success: true, result: domains }] }
+		);
+		assert.equal(run.status, 0, run.stderr);
+		const settings = run.config().observability;
+		assert.equal(settings.issues?.enabled, true);
+		assert.equal(settings.enabled, flag === 'true');
+		assert.equal(settings.redact_query_string, true);
+	}
+	assert.equal(preview().config().observability.issues, undefined);
 });
 
 test('live prices and plan sign-up links turn on only for exactly "true"', () => {
@@ -130,7 +155,6 @@ test('preview plan buttons never send testers to the production console', () => 
 });
 
 test('capture proves the token can read analytics before recording the live version', () => {
-	const production = { TARGET: 'production', GITHUB_RUN_ID: '9', GITHUB_RUN_ATTEMPT: '1' };
 	const ok = release('capture', production);
 	assert.equal(ok.status, 0, ok.stderr);
 	assert.equal(ok.captured(), true);
