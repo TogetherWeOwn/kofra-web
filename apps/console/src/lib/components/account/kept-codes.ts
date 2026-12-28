@@ -2,10 +2,16 @@ import { getContext, setContext } from 'svelte';
 
 /** The page that shows new recovery codes, for the forms on it. */
 export interface KeptCodes {
-	/** New codes are on screen. They exist nowhere else, so nothing may read the page. */
+	/** New codes are on screen. They exist nowhere else. */
 	readonly shown: boolean;
+	/** Nothing may read the page: codes are on screen, or an answer that can bring them is on its way. */
+	readonly held: boolean;
+	/** Holds reads until the returned function is called. */
+	hold(): () => void;
 	/** Notes what a form changed, because the page is not read to find out. */
 	changed(action: string, sent: FormData, answer?: Record<string, unknown>): void;
+	/** A form failed in a way that leaves open whether it changed anything. */
+	unsure(action: string): void;
 }
 
 const key = Symbol('kept recovery codes');

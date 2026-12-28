@@ -471,6 +471,15 @@ test('a lost connection does not take away a new API token', async ({ page }) =>
 	await expect(page.locator('#api-token')).toHaveText(/.+/);
 });
 
+/** A click on a link starts its read one frame and one task later. */
+const afterClick = (page: Page) =>
+	page.evaluate(
+		() =>
+			new Promise((done) =>
+				requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done)))
+			)
+	);
+
 const accountPaths = new Set(['/account', '/account/__data.json']);
 
 function trackAccountGets(page: Page) {
@@ -587,13 +596,7 @@ test('a lost connection does not take away the codes of a first passkey', async 
 	const codes = await passkeys.locator('pre.code-block').textContent();
 	expect(codes!.trim().split('\n')).toHaveLength(10);
 	await page.getByRole('link', { name: 'Account', exact: true }).dblclick();
-	// A click on a link starts its read one frame and one task later.
-	await page.evaluate(
-		() =>
-			new Promise((done) =>
-				requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done)))
-			)
-	);
+	await afterClick(page);
 	expect(reads.seen).toEqual([]);
 	await expect(passkeys.locator('pre.code-block')).toHaveText(codes!);
 	reads.stop();
@@ -613,7 +616,7 @@ test('a lost connection does not take away the codes of a first passkey', async 
 });
 
 /** Shows the ten codes of a first passkey. */
-async function firstPasskeyCodes(page: Page, names: string[]) {
+async function firstPasskeyCodes(page: Page, names: string[], whileSaving?: () => Promise<void>) {
 	const cdp = await page.context().newCDPSession(page);
 	await cdp.send('WebAuthn.enable');
 	const passkeys = page.getByRole('region', { name: 'Passkeys' });
@@ -634,7 +637,17 @@ async function firstPasskeyCodes(page: Page, names: string[]) {
 		await page.getByRole('button', { name: 'Add a passkey' }).click();
 		await page.getByLabel('Passkey name').fill(name);
 		if (index === 0) await page.locator('#new-passkey-password').fill(existingPassword);
+		const { promise: held, resolve: answer } = Promise.withResolvers<void>();
+		const finish = '**/account/passkey/finish';
+		await page.route(finish, async (route) => {
+			await held;
+			await route.continue();
+		});
+		const saving = page.waitForRequest(finish);
 		await page.getByRole('button', { name: 'Create passkey' }).click();
+		await saving;
+		await whileSaving?.();
+		answer();
 		await expect(passkeys.getByRole('cell', { name, exact: true })).toBeVisible();
 		await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId });
 	}
@@ -746,6 +759,30 @@ test('a lost connection does not take away recovery codes when the authenticator
 	expect((await read).ok()).toBe(true);
 	await expect(codes).toHaveCount(0);
 	await removeOnlyPasskey(page, 'Start over check');
+});
+
+test('recovery codes stay on screen when Account is clicked just before they arrive', async ({
+	page
+}) => {
+	const account = page.getByRole('link', { name: 'Account', exact: true });
+	const { codes, disconnect } = await firstPasskeyCodes(page, ['Early click'], async () => {
+		await account.click();
+		await afterClick(page);
+	});
+	const { reconnect, kept } = await disconnect();
+	await kept();
+
+	// The answer to this request is lost, so the codes on screen may no longer be the valid ones.
+	const posts = '**/account?/recovery';
+	await page.route(posts, (route) => route.abort('connectionreset'));
+	await reconnect();
+	const read = page.waitForResponse('**/account/__data.json*');
+	await page.getByRole('button', { name: 'Create new codes' }).click();
+	await expect(codes).toHaveCount(0);
+	await expect(page.getByText('That did not work')).toBeVisible();
+	expect((await read).ok()).toBe(true);
+	await page.unroute(posts);
+	await removeOnlyPasskey(page, 'Early click');
 });
 
 test('recovery codes stay on screen when the password changes or a form cannot be sent', async ({

@@ -34,8 +34,8 @@
 	}
 
 	/**
-	 * New recovery codes, shown once. While they are here nothing reads the page, because a read that
-	 * fails puts the error page in their place.
+	 * New recovery codes, shown once. While they are here or on their way nothing reads the page,
+	 * because a read that fails puts the error page in their place.
 	 */
 	type Codes = { from: 'passkeys' | 'totpConfirm' | 'recovery'; list: string[] };
 	const answered = $derived.by((): Codes | null => {
@@ -52,6 +52,9 @@
 		const totp = fresh.from === 'totpConfirm' && { totp: true };
 		learn({ codesLeft: fresh.list.length, readLater: true, ...totp });
 	}
+	/** Answers on their way that can bring codes. */
+	let waiting = $state(0);
+	const held = $derived(codes !== null || waiting > 0);
 	const codesOf = (from: Codes['from']) => (codes?.from === from ? codes.list : null);
 
 	const passkeys = $derived(news?.passkeys ?? data.passkeys);
@@ -71,8 +74,20 @@
 		get shown() {
 			return codes !== null;
 		},
+		get held() {
+			return held;
+		},
+		hold() {
+			waiting += 1;
+			return () => (waiting -= 1);
+		},
+		unsure(action) {
+			// The codes on screen may have been replaced already, so they are not safe to save.
+			if (action === 'recovery') codes = null;
+		},
 		changed(action, sent, answer) {
 			const id = sent.get('id');
+			learn({ readLater: true });
 			if (action === 'removePasskey') learn({ passkeys: passkeys.filter((key) => key.id !== id) });
 			else if (action === 'renamePasskey') {
 				const name = String(sent.get('name')).trim();
@@ -87,25 +102,26 @@
 				learn({ csrf: String(answer.csrf), sessions: [row] });
 			}
 			// Without a second factor the codes no longer work, and the form reads the page as usual.
-			if (!totpEnabled && !hasPasskeys) {
+			if (codes && !totpEnabled && !hasPasskeys) {
 				codes = null;
-				learn({ readLater: false });
+				learn({ codesLeft: 0, readLater: false });
 			}
 		}
 	});
 
 	beforeNavigate((navigation) => {
 		const { from, to, type } = navigation;
-		if (!codes || navigation.shallow || !to || to.route.id !== from?.route.id) return;
+		if (!held || navigation.shallow || !to || to.route.id !== from?.route.id) return;
 		// The sidebar link starts this page over. It always kept the codes of a first passkey.
 		const link = type === 'link' && navigation.event.target;
 		const again = link instanceof Element && link.closest('a')?.ariaCurrent === 'page';
-		if (again && codes.from !== 'passkeys') return;
+		if (again && !waiting && codes?.from !== 'passkeys') return;
 		navigation.cancel();
 		if (type !== 'popstate') void stay(to.url);
 	});
 	/** Goes to an address of this page as usual, only without the read. */
 	async function stay(url: URL) {
+		learn({ readLater: true });
 		await applyAction({ type: 'success', status: 200, location: url.href });
 		await goto(url, { shallow: true, reset: true, replace: url.href === location.href });
 	}
@@ -113,7 +129,7 @@
 		if (type !== 'enter' && !shallow) codes = null;
 	});
 	$effect(() => {
-		if (codes || !news?.readLater) return;
+		if (held || !news?.readLater) return;
 		untrack(() => learn({ readLater: false }));
 		void invalidateAll();
 	});

@@ -11,6 +11,7 @@
 	import ActionForm from './ActionForm.svelte';
 	import Field from './Field.svelte';
 	import RecoveryReveal from './RecoveryReveal.svelte';
+	import { keptCodes } from './kept-codes.js';
 
 	let {
 		passkeys,
@@ -32,6 +33,7 @@
 		onregistered: (passkey: Passkey, codes: string[] | null) => Promise<void>;
 	} = $props();
 
+	const kept = keptCodes();
 	const accountUrl = resolve('/(app)/account');
 	const removing = $derived(passkeys.find((key) => key.id === removeId));
 	let supported = $state(false);
@@ -68,6 +70,7 @@
 			return;
 		}
 		busy = true;
+		const release = kept?.hold();
 		problem = '';
 		try {
 			const answer = await passkeyCeremony<
@@ -85,6 +88,7 @@
 			problem = err instanceof Error ? err.message : 'The passkey did not work. Try again.';
 		} finally {
 			busy = false;
+			release?.();
 		}
 	}
 </script>
