@@ -319,9 +319,19 @@ test("each production job checks its commit before it reads a secret", () => {
 
 // The site has no database in production. Once it has one, the deploy has to ask it which migrations it has.
 test("the deploy checks its migrations as soon as the site has a database", () => {
-  const site = ["apps/site/wrangler.jsonc", "scripts/site-release.mjs", "scripts/release-deploy.sh"];
-  const usesDatabase = site.some((file) => /d1_databases|\bd1\b/i.test(readFileSync(join(__dirname, "..", "..", file), "utf8")));
-  assert.equal(usesDatabase, workflow("deploy-production.yml").includes("shared-check live-base"), "add checks/live-base from mausbot-tools to the deploy");
+  const site = [
+    "apps/site/wrangler.jsonc",
+    "scripts/site-release.mjs",
+    "scripts/release-deploy.sh",
+  ];
+  const usesDatabase = site.some((file) =>
+    /d1_databases|\bd1\b/i.test(readFileSync(join(__dirname, "..", "..", file), "utf8")),
+  );
+  assert.equal(
+    usesDatabase,
+    workflow("deploy-production.yml").includes("shared-check live-base"),
+    "add checks/live-base from mausbot-tools to the deploy",
+  );
 });
 
 test("every job that checks out code does not keep the token unless it pushes", () => {
