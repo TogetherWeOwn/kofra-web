@@ -28,8 +28,6 @@ function jobs(text) {
   return found;
 }
 
-// A shell other than bash can skip a script and still succeed.
-const otherShell = (text) => /^ *["']?shell["']?\s*:(?! *bash *$)/m.test(text);
 const header = (block) => block.split(/^ {4}steps:\n/m)[0];
 const field = (block, key) =>
   new RegExp(`^ {4}${key}:(.*\\n(?: {6,}.*\\n)*)`, "m").exec(header(block))?.[1] ?? "";
@@ -269,23 +267,29 @@ test("a release stops unless its commit is the head of main with a passed Check"
   }
 });
 
-// The gate counts only as a step of its own that always runs and whose failure stops the job.
-const gateStep = (step) =>
-  /^ {8}run: bash \.github\/scripts\/release-gate\.sh$/m.test(step) &&
-  !otherShell(step) &&
-  !/^(?: {8})?["']?(?:if|continue-on-error)["']?\s*:/m.test(step);
+// Nothing here reads YAML, which can write one thing in many ways. So the gate has exactly one form, the text before it
+// may not name a secret or change how a step runs, and nothing may follow the steps of a job.
+const GATE = `name: Check the release commit
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: bash .github/scripts/release-gate.sh
+
+`;
 
 function ungatedJobs(text) {
+  const [top] = text.split(/^jobs:\n/m);
   return Object.entries(jobs(text))
     .filter(([, block]) => {
       const all = steps(block);
-      const secret = all.findIndex((step) => /\$\{\{(?:(?!\}\}).)*\bsecrets\b/i.test(step));
-      const gate = all.findIndex(gateStep);
+      const gate = all.indexOf(GATE);
+      const before = [top, header(block), ...all.slice(0, gate)].join("");
+      const list = block.split(/^ {4}steps:\n/m)[1] ?? "";
       return (
-        /^ {4}["']?continue-on-error["']?\s*:/m.test(header(block)) ||
-        otherShell(text.split(/^jobs:/m)[0]) ||
-        otherShell(header(block)) ||
-        (secret >= 0 && (gate < 0 || gate >= secret))
+        (gate < 0 && /secret/i.test(block)) ||
+        /secret|shell|defaults|continue-on-error|\\/i.test(
+          gate < 0 ? top + header(block) : before,
+        ) ||
+        !/^(?: {6}.*\n|\n)*$/.test(list)
       );
     })
     .map(([name]) => name);
@@ -305,33 +309,69 @@ test("each production job checks its commit before it reads a secret", () => {
     `${run}        env:\n          TOKEN: \${{ secrets.TOKEN }}\n`,
     `${run}        env:\n          TOKEN: \${{ secrets['TOKEN'] }}\n`,
     `${run}        env:\n          ALL: \${{ toJSON(secrets) }}\n`,
+    `${run}        env:\n          TOKEN: >-\n            \${{\n            secrets.TOKEN }}\n`,
+    `${run}        shell: "bash"\n`,
   ]) {
     assert.notDeepEqual(ungatedJobs(text.replace(run, broken)), [], broken || "the gate removed");
   }
-  const shell = "defaults:\n  run:\n    shell: echo {0}\n";
-  for (const broken of [
-    text.replace(/^jobs:/m, `${shell}$&`),
-    text.replace(/^ {4}steps:/gm, `${shell.replace(/^/gm, "    ").trimEnd()}\n$&`),
+  const env = "env:\n  TOKEN: >-\n    ${{\n    secrets.TOKEN }}\n";
+  for (const added of [
+    "defaults:\n  run:\n    shell: echo {0}\n",
+    "defaults: { run: { shell: 'echo {0}' } }\n",
+    '"defaults": { "run": { "shell": "echo {0}" } }\n',
+    env,
+    'env: { TOKEN: "${{ \\x73ecrets.TOKEN }}" }\n',
   ]) {
-    assert.notDeepEqual(ungatedJobs(broken), [], "a shell that does not run the gate");
+    const inJob = added.replace(/^(?=.)/gm, "    ");
+    for (const broken of [
+      text.replace(/^jobs:/m, () => `${added}jobs:`),
+      text.replace(/^ {4}steps:/gm, () => `${inJob}    steps:`),
+      `${text}${inJob}`,
+    ]) {
+      assert.notDeepEqual(ungatedJobs(broken), [], added);
+    }
   }
 });
 
 // The site has no database in production. Once it has one, the deploy has to ask it which migrations it has.
+const asksProduction = (text) =>
+  steps(text).some(
+    (step) =>
+      /^ {8}run: (?:\|\n {10})?scripts\/shared-check live-base /m.test(step) &&
+      !/^(?: {8})?["']?(?:if|continue-on-error|shell)["']?\s*:/m.test(step),
+  );
+const unasked = (files, deploy) =>
+  [...files, deploy].some((text) =>
+    /\bd1(?:_databases)?\b/i.test(text.replace(/@[0-9a-f]{40}/g, "")),
+  ) && !asksProduction(deploy);
+
 test("the deploy checks its migrations as soon as the site has a database", () => {
-  const site = [
-    "apps/site/wrangler.jsonc",
+  const root = join(__dirname, "..", "..");
+  const configs = readdirSync(join(root, "apps/site")).filter((f) =>
+    /^[^.].*\.(?:jsonc?|toml)$/.test(f),
+  );
+  const files = [
+    ...configs.map((f) => `apps/site/${f}`),
     "scripts/site-release.mjs",
     "scripts/release-deploy.sh",
-  ];
-  const usesDatabase = site.some((file) =>
-    /d1_databases|\bd1\b/i.test(readFileSync(join(__dirname, "..", "..", file), "utf8")),
-  );
-  assert.equal(
-    usesDatabase,
-    workflow("deploy-production.yml").includes("shared-check live-base"),
-    "add checks/live-base from mausbot-tools to the deploy",
-  );
+  ].map((f) => readFileSync(join(root, f), "utf8"));
+  const deploy = workflow("deploy-production.yml");
+  assert.equal(unasked(files, deploy), false, "add checks/live-base from mausbot-tools");
+
+  const add = (step) => deploy.replace("      - name: Setup dependencies\n", (next) => step + next);
+  const migrates =
+    "      - run: wrangler d1 migrations apply SITE_DB --remote --config other.jsonc\n";
+  const asks = "      - name: Ask\n        run: scripts/shared-check live-base --worker w\n";
+  assert.equal(unasked(files, add(migrates)), true, "a command in the workflow");
+  assert.equal(unasked([...files, '{ "d1_databases": [] }'], deploy), true, "a binding");
+  assert.equal(unasked(files, add(asks + migrates)), false);
+  for (const broken of [
+    "      - name: shared-check live-base\n        run: echo\n",
+    asks.replace("scripts/", "echo scripts/"),
+    `${asks}        if: false\n`,
+  ]) {
+    assert.equal(unasked(files, add(broken + migrates)), true, broken);
+  }
 });
 
 test("every job that checks out code does not keep the token unless it pushes", () => {
