@@ -105,7 +105,7 @@
 					{#each data.keys as k (k.id)}
 						<tr>
 							{#if f.keyNames}
-								<th scope="row">{k.name ?? 'Unnamed key'}</th>
+								<th scope="row"><span class="key-name">{k.name ?? 'Unnamed key'}</span></th>
 								<td class="hs mono">{k.id}</td>
 							{:else}
 								<th scope="row" class="mono">{k.id}</th>
@@ -144,6 +144,14 @@
 </section>
 
 <style>
+	.key-name {
+		display: block;
+		width: max-content;
+		max-width: 12em;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+
 	.conn {
 		display: flex;
 		flex-wrap: wrap;

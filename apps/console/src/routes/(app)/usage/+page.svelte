@@ -188,7 +188,7 @@
 			<tbody>
 				{#each sorted as b (b.bucket)}
 					<tr>
-						<th scope="row">
+						<th scope="row" class="wrap-cell">
 							{#if !data.open || data.open.includes(b.bucket)}
 								<a class="cell-link" href={bucketHref(b.bucket)}>{b.bucket}</a>
 							{:else}

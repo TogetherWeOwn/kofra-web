@@ -159,4 +159,10 @@
 		font-weight: var(--font-weight-regular);
 		overflow-wrap: anywhere;
 	}
+	@media (max-width: 520px) {
+		.grants li {
+			grid-template-columns: minmax(0, 1fr);
+			gap: var(--space-2);
+		}
+	}
 </style>
