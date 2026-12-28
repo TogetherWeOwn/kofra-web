@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
+	import { beforeNavigate, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { Button } from '@kofra/ui';
 	import { onMount, tick } from 'svelte';
@@ -50,6 +50,12 @@
 	let codes = $state<string[] | null>(null);
 	$effect(() => {
 		if (codesReplaced || recoveryCodesLeft === 0) codes = null;
+	});
+	beforeNavigate((navigation) => {
+		if (!codes || navigation.type !== 'link' || !(navigation.event.target instanceof Element))
+			return;
+		// The link of this page only reads it again, and a failed read puts the error page over the codes.
+		if (navigation.event.target.closest('a')?.ariaCurrent === 'page') navigation.cancel();
 	});
 
 	onMount(() => {

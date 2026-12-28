@@ -240,6 +240,37 @@ test('a lost connection does not take away the secret of a new access key', asyn
 	await expect(page.locator('#key-secret')).toHaveText(/^[A-Za-z0-9]{40}$/);
 });
 
+for (const { list, fill, create, reveal } of [
+	{
+		list: '/keys',
+		fill: (page: Page) => page.getByLabel('projects').selectOption('read'),
+		create: 'Create access key',
+		reveal: '#key-secret'
+	},
+	{
+		list: '/tokens',
+		fill: (page: Page) => page.getByLabel('View buckets').check(),
+		create: 'Create token',
+		reveal: '#api-token'
+	}
+])
+	test(`what was just created is in ${list}, also when the list was loaded ahead on hover`, async ({
+		page
+	}) => {
+		await page.goto(`${list}/new`);
+		await ready(page);
+		await page.locator('#name').fill('loaded-ahead');
+		await fill(page);
+		const ahead = page.waitForResponse(`**${list}/__data.json*`);
+		await page.getByRole('link', { name: 'Cancel' }).hover();
+		await (await ahead).finished();
+		await page.getByRole('button', { name: create }).click();
+		await expect(page.locator(reveal)).toHaveText(/.+/);
+		await page.getByRole('link', { name: 'Done' }).click();
+		await expect(page).toHaveURL(new RegExp(`${list}$`));
+		await expect(page.getByRole('row', { name: /loaded-ahead/ })).toHaveCount(1);
+	});
+
 test('the server refuses destructive actions without confirmation', async ({ page, request }) => {
 	await page.goto('/keys');
 	const origin = new URL(page.url()).origin;
