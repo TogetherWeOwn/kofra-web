@@ -789,6 +789,58 @@ test('recovery codes stay on screen when Account is clicked just before they arr
 	await removeOnlyPasskey(page, 'Early click');
 });
 
+test('a lost answer to removing one of two passkeys takes the recovery codes away', async ({
+	page
+}) => {
+	const { passkeys, codes } = await firstPasskeyCodes(page, ['First', 'Second']);
+	const posts = '**/account?/removePasskey*';
+	// The passkey is removed, but the page never hears of it.
+	await page.route(posts, async (route) => {
+		await route.fetch({ maxRedirects: 0 });
+		await route.abort('connectionreset');
+	});
+	await page.getByRole('link', { name: 'Remove First' }).click();
+	await page.getByRole('button', { name: 'Remove passkey' }).click();
+	await expect(codes).toHaveCount(0);
+	await expect(passkeys.getByRole('cell', { name: 'First', exact: true })).toHaveCount(0);
+	await page.unroute(posts);
+	await removeOnlyPasskey(page, 'Second');
+});
+
+test('forms still work after a password change while new recovery codes are on their way', async ({
+	page
+}) => {
+	await login(page, mfa);
+	await expect(page.getByRole('heading', { name: 'Two-step verification' })).toBeVisible();
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	await page.getByLabel('Code', { exact: true }).fill('123456');
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	await page.goto('/account');
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	const { promise: held, resolve: answer } = Promise.withResolvers<void>();
+	const { promise: made, resolve: done } = Promise.withResolvers<void>();
+	await page.route('**/account?/recovery', async (route) => {
+		const response = await route.fetch();
+		done();
+		await held;
+		await route.fulfill({ response });
+	});
+	await page.getByRole('button', { name: 'Create new codes' }).click();
+	await made;
+	const password = page.getByRole('region', { name: 'Password', exact: true });
+	const current = password.getByLabel('Current password');
+	if (await current.count()) await current.fill(existingPassword);
+	await password.getByLabel('New password').fill(existingPassword);
+	await password.getByRole('button', { name: 'Change' }).click();
+	await expect(password.getByText('Password changed.')).toBeVisible();
+	answer();
+	await expect(page.locator('pre.code-block')).toBeVisible();
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(page.getByText('Profile saved.')).toBeVisible();
+	await expect(page.locator('pre.code-block')).toBeVisible();
+});
+
 test('a password change without script still works while recovery codes are on screen', async ({
 	browser,
 	baseURL

@@ -83,10 +83,8 @@
 		},
 		unsure(action) {
 			// The codes on screen may have been replaced or voided already, so they are not safe to save.
-			const lastFactor =
-				(action === 'removePasskey' && !totpEnabled && passkeys.length <= 1) ||
-				(action === 'totpDisable' && !hasPasskeys);
-			if (action === 'recovery' || lastFactor) codes = null;
+			// Which second factors are left is only certain after a read.
+			if (['recovery', 'removePasskey', 'totpDisable'].includes(action)) codes = null;
 		},
 		changed(action, sent, answer) {
 			const id = sent.get('id');

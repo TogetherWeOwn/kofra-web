@@ -26,7 +26,7 @@
 	<p>Changing your password signs out your other devices.</p>
 	{#if changed || result?.changed}<Notice tone="success" live><p>Password changed.</p></Notice>{/if}
 	<ActionForm action="?/password" {csrf} {result}>
-		{#if codes?.shown}<input type="hidden" name="stay" value="1" />{/if}
+		{#if codes?.held}<input type="hidden" name="stay" value="1" />{/if}
 		{#if passwordOptional}
 			<p>You signed in with a passkey, so your current password is not needed.</p>
 		{:else}
