@@ -82,8 +82,11 @@
 			return () => (waiting -= 1);
 		},
 		unsure(action) {
-			// The codes on screen may have been replaced already, so they are not safe to save.
-			if (action === 'recovery') codes = null;
+			// The codes on screen may have been replaced or voided already, so they are not safe to save.
+			const lastFactor =
+				(action === 'removePasskey' && !totpEnabled && passkeys.length <= 1) ||
+				(action === 'totpDisable' && !hasPasskeys);
+			if (action === 'recovery' || lastFactor) codes = null;
 		},
 		changed(action, sent, answer) {
 			const id = sent.get('id');

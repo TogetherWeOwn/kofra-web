@@ -70,7 +70,8 @@ export const actions = {
 				field(form, 'password')
 			);
 			setSession(event.cookies, answer.session);
-			if (form.has('stay')) {
+			// Without script the browser has to ask for the page again: this request has the old session.
+			if (form.has('stay') && event.request.headers.has('x-sveltekit-action')) {
 				// The page shows recovery codes and is not read again, so its forms need the new session.
 				const me = await client
 					.withSession(answer.session.token)

@@ -701,11 +701,15 @@ test('a lost connection does not take away recovery codes when a passkey is remo
 	await kept({ hovered: true });
 	await reconnect();
 
-	// Without a second factor the codes no longer apply, so they go and the page is read again.
-	const read = page.waitForResponse('**/account/__data.json*');
-	await removeOnlyPasskey(page, 'Keep');
-	expect((await read).ok()).toBe(true);
+	// If the answer is lost, the last passkey may be gone and the codes with it.
+	const posts = '**/account?/removePasskey*';
+	await page.route(posts, (route) => route.abort('connectionreset'));
+	await page.getByRole('link', { name: 'Remove Keep' }).click();
+	await page.getByRole('button', { name: 'Remove passkey' }).click();
+	await expect(passkeys.getByText('That did not work')).toBeVisible();
 	await expect(codes).toHaveCount(0);
+	await page.unroute(posts);
+	await removeOnlyPasskey(page, 'Keep');
 	await expect(
 		page.getByRole('region', { name: 'Recovery codes' }).getByText('0 left')
 	).toBeVisible();
@@ -783,6 +787,27 @@ test('recovery codes stay on screen when Account is clicked just before they arr
 	expect((await read).ok()).toBe(true);
 	await page.unroute(posts);
 	await removeOnlyPasskey(page, 'Early click');
+});
+
+test('a password change without script still works while recovery codes are on screen', async ({
+	browser,
+	baseURL
+}) => {
+	const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
+	const page = await context.newPage();
+	await login(page, mfa);
+	await page.getByLabel('Code', { exact: true }).fill('123456');
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await page.goto('/account');
+	await page.getByRole('button', { name: 'Create new codes' }).click();
+	await expect(page.locator('pre.code-block')).toBeVisible();
+	const password = page.getByRole('region', { name: 'Password', exact: true });
+	const current = password.getByLabel('Current password');
+	if (await current.count()) await current.fill(existingPassword);
+	await password.getByLabel('New password').fill(existingPassword);
+	await password.getByRole('button', { name: 'Change' }).click();
+	await expect(page.getByText('Password changed.')).toBeVisible();
+	await context.close();
 });
 
 test('recovery codes stay on screen when the password changes or a form cannot be sent', async ({
