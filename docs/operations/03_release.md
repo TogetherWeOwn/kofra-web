@@ -21,6 +21,7 @@ the `kofra-site` Worker, watches its health, and posts a `deploy / production` c
 - **A bad deploy:** for a regression found after the health watch, fix forward with a normal PR, or revert the merge commit, and deploy that.
 - **Database changes:** production is not rolled back with the code, so a migration in `apps/site/migrations` must be
   rollback-safe (expand/contract). Stop using a column in one release and drop it in the next.
+  A deploy ships every merge since the live release, so `.github/scripts/live-release.sh` finds that release and the same check runs against it before anything migrates. When it stops the deploy, revert the migration that drops or renames, deploy, and merge it again.
 
 ## Previews
 

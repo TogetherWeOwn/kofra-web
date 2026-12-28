@@ -35,12 +35,20 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Check the release commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/release-gate.sh
+
+      - name: Check the migrations against the live release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          live=$(bash .github/scripts/live-release.sh)
+          node .github/scripts/check-migration-safety.cjs "$live" apps/site/migrations/
 
       - name: Setup dependencies
         uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
