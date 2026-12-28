@@ -336,14 +336,16 @@ test("a deploy checks its migrations against every release that can be live, not
       writeFileSync(join(repo, file), text);
     }
     git("add", "-A");
-    git("commit", "-qm", "x");
+    git("commit", "--allow-empty", "-qm", "x");
     return git("rev-parse", "HEAD");
   };
   git("init", "-q");
   const scripts = Object.fromEntries(
-    [".github/scripts/live-release.sh", ".github/scripts/check-migration-safety.cjs"].map(
-      (file) => [file, readFileSync(join(__dirname, "../..", file), "utf8")],
-    ),
+    [
+      ".github/scripts/live-release.sh",
+      ".github/scripts/removed-migrations.cjs",
+      ".github/scripts/check-migration-safety.cjs",
+    ].map((file) => [file, readFileSync(join(__dirname, "../..", file), "utf8")]),
   );
   const before = commit({
     ...scripts,
@@ -389,21 +391,43 @@ test("a deploy checks its migrations against every release that can be live, not
       other,
       during,
       stuck,
+      gap,
+      spans,
+      earlier,
+      lost,
     } = {},
   ) => {
     const live = git("rev-list", "HEAD")
       .split("\n")
       .filter((sha) => states[sha]?.includes("success"));
-    const ran = (head_sha, from, to, conclusion = "success") => ({
-      head_sha,
-      status: "completed",
-      conclusion,
-      created_at: from,
-      updated_at: to,
-    });
-    const runs = live.map((sha) => ran(sha, "2026-01-01T00:00:00Z", "2026-01-01T00:15:00Z"));
+    const github = {};
+    // Each attempt is when it started and when it ended.
+    let id = 1000;
+    const ran = (head_sha, from, to, conclusion = "success", attempts = [[from, to]]) => {
+      id++;
+      for (const [n, [run_started_at, updated_at]] of attempts.entries())
+        github[`actions/runs/${id}/attempts/${n + 1}`] = {
+          status: "completed",
+          run_started_at,
+          updated_at,
+        };
+      return {
+        id,
+        run_attempt: attempts.length,
+        head_sha,
+        status: "completed",
+        conclusion,
+        created_at: from,
+        updated_at: to,
+      };
+    };
+    const runs = lost
+      ? []
+      : live.map((sha) => ran(sha, "2026-01-01T00:00:00Z", "2026-01-01T00:15:00Z"));
     if (stuck)
       runs.push({
+        id: 1,
+        run_attempt: 1,
         head_sha: stuck,
         status: "queued",
         created_at: "2026-01-01T00:00:00Z",
@@ -435,16 +459,22 @@ test("a deploy checks its migrations against every release that can be live, not
     const secret = back && by === "secret";
     if (twin) {
       version("twin", 5, back, 1, "upload", false);
-      runs.push(ran(twin, "2026-01-01T00:00:00Z", "2026-01-01T00:15:00Z"));
+      if (lost !== "twin") runs.push(ran(twin, "2026-01-01T00:00:00Z", "2026-01-01T00:15:00Z"));
     }
     if (other) {
       version("other", 6, other, 1, "upload", false);
       runs.push(ran(other, "2026-01-01T00:00:00Z", "2026-01-01T00:15:00Z"));
     }
     if (during) runs.push(ran(during, "2026-01-04T00:00:00Z", "2026-01-04T00:15:00Z"));
-    if (secret) version("source", 10, back, 2, "upload", !rerun);
-    if (back && !secret) version("back", 20, back, 2, by, !hand && !rerun);
-    if (back && rerun) runs.push(ran(back, "2025-12-10T00:00:00Z", "2026-01-02T00:15:00Z"));
+    if (secret) version("source", 10, back, 2, "upload", !rerun && lost !== "source");
+    if (back && !secret) version("back", 20, back, 2, by, !hand && !rerun && !earlier);
+    const day = (date) => [`${date}T00:00:00Z`, `${date}T00:15:00Z`];
+    const again = (sha, ...days) =>
+      runs.push(ran(sha, day(days[0])[0], day(days.at(-1))[1], "failure", days.map(day)));
+    if (back && rerun) again(back, "2025-12-10", "2026-01-02");
+    if (back && earlier) again(back, "2026-01-02", "2026-01-05");
+    if (gap) again(gap, "2026-01-02", "2026-01-04");
+    if (spans) again(spans, "2026-01-01", "2026-01-03");
     if (live.length) version("now", 30, live[0], 3, "upload", true);
     if (secret) version("back", 40, back, 4, by, false);
     const list = (names) => ({
@@ -458,7 +488,7 @@ test("a deploy checks its migrations against every release that can be live, not
       unchanged: list(["now"]),
       "versions?per_page=100": { result: { items } },
     });
-    return { cloudflare, github: { runs } };
+    return { cloudflare, github: { ...github, runs } };
   };
   // A started deploy is a commit, or a commit with what its migration check said in each attempt.
   const answers = (states, started) => {
@@ -512,6 +542,7 @@ test("a deploy checks its migrations against every release that can be live, not
         GITHUB_REPOSITORY: "o/r",
         BROKEN: broken,
         UNLISTED: String(hand.unlisted ?? 0),
+        BASE_SHA: base,
         ANSWERS: JSON.stringify({ ...answers(states, started), ...serving(states, hand).github }),
         SERVING: JSON.stringify(serving(states, hand).cloudflare),
         ONLY: hand.only ?? "",
@@ -596,12 +627,36 @@ test("a deploy checks its migrations against every release that can be live, not
     "a version that no deploy uploaded counts as the newest release",
   );
   assert.match(unknown.stderr, /No deploy uploaded the code/);
+  // Another upload of the same code can have a known deploy, but it can have come with another container.
+  for (const [why, hand] of Object.entries({
+    "the older upload": { back: stopped, by: "secret", twin: reads, lost: "twin" },
+    "the newer upload": { back: reads, by: "secret", twin: stopped, lost: "source" },
+    "the upload that serves": { back: reads, twin: stopped, hand: true },
+  })) {
+    const missing = deploy({ [stopped]: ["success"] }, "", [], script, "", hand);
+    assert.notEqual(
+      missing.status,
+      0,
+      `a deploy goes on when GitHub does not know the run of ${why}`,
+    );
+    assert.match(missing.stderr, /not every upload of it has a known deploy/, why);
+  }
+  assert.equal(
+    deploy({ [stopped]: ["success"] }, "", [], script, "", {
+      back: stopped,
+      by: "secret",
+      twin: stopped,
+    }).status,
+    0,
+    "two uploads with known deploys stop a safe drop",
+  );
   // A changed secret makes a new version of older code, so the upload of that code tells which releases it can be.
   for (const [why, hand] of Object.entries({
     "after a hundred later runs": { back: reads, by: "secret", busy: true },
     "from a deploy that failed later": { back: reads, by: "secret", ended: "failure" },
     "that two releases share": { back: stopped, by: "secret", twin: reads },
     "when the secret changed during another deploy": { back: reads, by: "secret", during: stopped },
+    "from the first attempt of a run that started again later": { back: reads, earlier: true },
     "from a run that started again after a hundred others": {
       back: reads,
       rerun: true,
@@ -625,6 +680,25 @@ test("a deploy checks its migrations against every release that can be live, not
   for (const broken of ["/deployments", "/versions/", "created=", "created=2025-12-02"]) {
     assert.notEqual(after({}, broken).status, 0, `a deploy goes on when ${broken} does not answer`);
   }
+  assert.notEqual(
+    deploy({ [stopped]: ["success"] }, "", [], script, "", {
+      back: reads,
+      hand: true,
+      spans: stopped,
+    }).status,
+    0,
+    "an upload by hand counts as that of a run whose attempts lie around it",
+  );
+  assert.equal(
+    after({ gap: reads }).status,
+    0,
+    "a run counts as serving although the upload came between its attempts",
+  );
+  assert.notEqual(
+    after({ gap: reads }, "/attempts/").status,
+    0,
+    "a deploy goes on when the attempts of a run are unreadable",
+  );
   assert.equal(after({ stuck: reads }).status, 0, "a deploy that never started counts as serving");
   // A drop that is applied already must not stop the deploy that brings newer code back.
   for (const hand of [{ back: reads }, { back: reads, by: "secret" }]) {
@@ -706,6 +780,232 @@ test("a deploy checks its migrations against every release that can be live, not
     0,
     "a deploy goes on when the jobs of a run are unreadable",
   );
+
+  const commands = [...workflow("ci.yml").matchAll(/^ {8}run: \|\n((?: {10}.*\n)+)/gm)].map(
+    ([, lines]) => lines.replace(/^ {10}/gm, ""),
+  );
+  const ci = commands.find((run) => run.includes("removed-migrations.cjs"));
+  // Code that stays can need what a merged migration adds. The live release is `stopped`, and `more` is another merge.
+  const clean = git("rev-parse", "HEAD");
+  const listed = () => ({});
+  const more = { "apps/site/b.ts": "SELECT 1\n" };
+  const takeOut = (sql, stays, broken) => {
+    git("reset", "-q", "--hard", clean);
+    commit({ "apps/site/migrations/0002_next.sql": sql, ...stays });
+    const both = commit(listed("0001_things.sql", "0002_next.sql"));
+    git("rm", "-q", "apps/site/migrations/0002_next.sql");
+    commit(listed("0001_things.sql"));
+    return deploy({ [stopped]: ["success"] }, broken, [], ci, both);
+  };
+  const column = "ALTER TABLE things ADD COLUMN generation INTEGER NOT NULL DEFAULT 0;\n";
+  const index = "CREATE UNIQUE INDEX things_id ON things (id);\n";
+  const reader = (text) => ({ "apps/site/a.ts": `${text}\n` });
+  for (const [why, sql, stays] of [
+    ["adds a column that the code reads", column, reader("SELECT generation FROM things")],
+    [
+      "adds a table that the code reads",
+      "CREATE TABLE extra (id TEXT);\n",
+      reader("SELECT id FROM extra"),
+    ],
+    [
+      "renames a column that the code reads",
+      "ALTER TABLE things RENAME COLUMN live_col TO new_col;\n",
+      reader("SELECT new_col FROM things"),
+    ],
+    [
+      "adds an index that the code relies on",
+      index,
+      reader("INSERT INTO things (id) VALUES (1) ON CONFLICT (id) DO NOTHING"),
+    ],
+    [
+      "drops one column and adds another",
+      `ALTER TABLE things DROP COLUMN live_col;\n${column}`,
+      reader("SELECT generation FROM things"),
+    ],
+    [
+      "hides an addition behind a comment",
+      `-- '\n${column}-- '\n`,
+      reader("SELECT generation FROM things"),
+    ],
+    ["adds a column that no code names", column, more],
+    ["writes rows", "INSERT INTO things (id) VALUES ('a');\n", more],
+  ]) {
+    const partial = takeOut(sql, stays);
+    assert.notEqual(partial.status, 0, `a migration goes that ${why}`);
+    assert.match(
+      partial.stdout,
+      /Keep this migration/,
+      `${why}: ${partial.stdout}${partial.stderr}`,
+    );
+  }
+  for (const [why, sql, stays] of [
+    ["only drops a column", "-- Unused.\nALTER TABLE things DROP COLUMN live_col;\n", more],
+    ["adds an index, with all code as in the live release", index, {}],
+  ]) {
+    const whole = takeOut(sql, stays);
+    assert.equal(
+      whole.status,
+      0,
+      `a migration has to stay that ${why}: ${whole.stdout}${whole.stderr}`,
+    );
+  }
+  // Only what the same database still gets in the same order is kept. Both sides are what follows the first migration.
+  const single = { "0002_next.sql": column };
+  const swap = (why, from, to) => {
+    git("reset", "-q", "--hard", clean);
+    const put = (files) => {
+      commit(
+        Object.fromEntries(
+          Object.entries(files).map(([file, sql]) => [
+            file.startsWith("/") ? file.slice(1) : `apps/site/migrations/${file}`,
+            sql,
+          ]),
+        ),
+      );
+      return git("rev-parse", "HEAD");
+    };
+    commit(reader("SELECT generation FROM things"));
+    const both = put(from);
+    for (const file of Object.keys(from))
+      if (!to[file]) git("rm", "-q", `apps/site/migrations/${file}`);
+    put(to);
+    return deploy(
+      { [stopped]: ["success"] },
+      "",
+      [],
+      `node .github/scripts/removed-migrations.cjs ${both} ${stopped} apps/site/migrations/`,
+    );
+  };
+  const fill = "UPDATE things SET generation = 1;\nUPDATE things SET generation = 2;\n";
+  const dropped = "ALTER TABLE things DROP COLUMN generation;\n";
+  for (const [why, from, to] of [
+    ["leaves a copy in the docs", single, { "/docs/design/schema.sql": column }],
+    ["leaves a copy without a number", single, { "next.sql": column }],
+    ["leaves a copy for another database", single, { "/other/migrations/0002_next.sql": column }],
+    [
+      "has an older twin that was dropped again",
+      { ...single, "0003_drop.sql": dropped, "0004_again.sql": column },
+      { ...single, "0003_drop.sql": dropped },
+    ],
+    [
+      "now comes before the drop",
+      { "0002_drop.sql": dropped, "0003_next.sql": column },
+      { "0002_next.sql": column, "0003_drop.sql": dropped },
+    ],
+    [
+      "is used after the drop now",
+      { ...single, "0003_fill.sql": fill, "0004_drop.sql": dropped },
+      { ...single, "0003_drop.sql": dropped, "0004_fill.sql": fill },
+    ],
+    ["was replaced in its file", single, { "0002_next.sql": index }],
+  ]) {
+    const moved = swap(why, from, to);
+    assert.notEqual(moved.status, 0, `the code loses a column when its migration ${why}`);
+    assert.match(moved.stdout, /Keep this migration/, `${why}: ${moved.stderr}`);
+  }
+  for (const [why, from, to] of [
+    ["has another name", single, { "0003_next.sql": column }],
+    ["has a new comment", single, { "0002_next.sql": `-- For the counter.\n${column}` }],
+    [
+      "loses a drop with a time limit",
+      { "0002_drop.sql": "SET lock_timeout = '5s';\nALTER TABLE things DROP COLUMN live_col;\n" },
+      {},
+    ],
+    [
+      "is split",
+      { "0002_next.sql": `BEGIN;\n${column}${index}COMMIT;\n` },
+      { "0002_next.sql": column, "0003_index.sql": index },
+    ],
+  ]) {
+    const same = swap(why, from, to);
+    assert.equal(
+      same.status,
+      0,
+      `a migration is refused although it only ${why}: ${same.stdout}${same.stderr}`,
+    );
+  }
+  // SQL that stays can need it too, also when the code is that of the live release.
+  const trigger =
+    "CREATE TRIGGER note AFTER INSERT ON things BEGIN INSERT INTO history (id) VALUES (NEW.id); END;\n";
+  const history = "CREATE TABLE history (id TEXT);\n";
+  const unused = "ALTER TABLE things DROP COLUMN live_col;\n";
+  const pending = (from, keep, code, how = ci) => {
+    git("reset", "-q", "--hard", clean);
+    const files = Object.keys(from);
+    commit({
+      ...Object.fromEntries(files.map((file) => [`apps/site/migrations/${file}`, from[file]])),
+      ...code,
+    });
+    const both = commit(listed("0001_things.sql", ...files));
+    for (const file of files)
+      if (!keep.includes(file)) git("rm", "-q", `apps/site/migrations/${file}`);
+    commit(listed("0001_things.sql", ...keep));
+    return deploy({ [stopped]: ["success"] }, "", [], how.replace("BOTH", both), both);
+  };
+  for (const code of [{}, more]) {
+    const because = `with ${code === more ? "other" : "the live"} code`;
+    for (const [why, from, keep] of [
+      [
+        "makes the table that a trigger writes to",
+        { "0002_history.sql": history, "0003_note.sql": trigger },
+        ["0003_note.sql"],
+      ],
+      [
+        "drops what a later one adds again",
+        {
+          "0002_drop.sql": unused,
+          "0003_again.sql": "ALTER TABLE things ADD COLUMN live_col TEXT;\n",
+        },
+        ["0003_again.sql"],
+      ],
+      [
+        "drops the table that a later one makes again",
+        { "0002_drop.sql": "DROP TABLE IF EXISTS history;\n", "0003_history.sql": history },
+        ["0003_history.sql"],
+      ],
+    ]) {
+      const partial = pending(from, keep, code);
+      assert.notEqual(partial.status, 0, `a migration goes that ${why}, ${because}`);
+      assert.match(
+        partial.stdout,
+        /Keep this migration/,
+        `${why}, ${because}: ${partial.stdout}${partial.stderr}`,
+      );
+    }
+    const apart = pending(
+      { "0002_drop.sql": unused, "0003_history.sql": history },
+      ["0003_history.sql"],
+      code,
+      `node .github/scripts/removed-migrations.cjs BOTH ${stopped} apps/site/migrations/`,
+    );
+    assert.equal(
+      apart.status,
+      0,
+      `a drop has to stay that no later migration builds on, ${because}: ${apart.stdout}${apart.stderr}`,
+    );
+  }
+  const whole = pending({ "0002_history.sql": history, "0003_note.sql": trigger }, [], {});
+  assert.equal(whole.status, 0, `a full revert is refused: ${whole.stdout}${whole.stderr}`);
+  // CI asks this for a file that is edited in place too.
+  git("reset", "-q", "--hard", clean);
+  commit({
+    "apps/site/migrations/0002_next.sql": column,
+    ...reader("SELECT generation FROM things"),
+  });
+  const added = commit(listed("0001_things.sql", "0002_next.sql"));
+  commit({ "apps/site/migrations/0002_next.sql": index });
+  commit(listed("0001_things.sql", "0002_next.sql"));
+  assert.notEqual(
+    deploy({ [stopped]: ["success"] }, "", [], ci, added).status,
+    0,
+    "CI lets an edit take out what the code needs",
+  );
+  assert.notEqual(
+    takeOut(column, more, "/statuses").status,
+    0,
+    "a migration goes when the live release is unknown",
+  );
+  git("reset", "-q", "--hard", clean);
 
   // Main reads the column again and nothing is deployed yet. A drop now breaks the code that the same deploy ships.
   commit({ "apps/site/a.ts": "SELECT live_col FROM things\n" });
