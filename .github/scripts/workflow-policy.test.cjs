@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");
-const { readdirSync, readFileSync } = require("node:fs");
+const { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } = require("node:fs");
+const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const { test } = require("node:test");
 
@@ -50,6 +51,20 @@ for (const { file, text } of [...workflows, ...actions]) {
   });
 }
 
+// Outside the steps of a job the word may not appear at all, because YAML can spread one expression over several lines.
+// An escape such as "\\x73" could spell it, so that counts too.
+function sharedSecrets(text) {
+  const named = /secrets|\\[xu]/i;
+  const outsideSteps = (block) => block.replace(/^ {4}steps:\n(?: {6}.*\n| *\n)*/m, "");
+  return [
+    ...(named.test(text.split(/^jobs:\n/m)[0]) ? ["the workflow"] : []),
+    ...Object.entries(jobs(text))
+      // A call of a reusable workflow passes secrets: explicitly.
+      .filter(([, block]) => !/^ {4}uses: /m.test(block) && named.test(outsideSteps(block)))
+      .map(([name]) => name),
+  ];
+}
+
 for (const { file, text } of workflows) {
   test(`${file}: permissions are declared, at the top or on every job`, () => {
     if (/^permissions:/m.test(text)) return;
@@ -59,13 +74,7 @@ for (const { file, text } of workflows) {
   });
 
   test(`${file}: secrets reach steps, never the whole workflow or job`, () => {
-    const top = text.split(/^jobs:\n/m)[0];
-    assert.doesNotMatch(top, /secrets\./, "workflow-level env holds a secret");
-    for (const [name, block] of Object.entries(jobs(text))) {
-      if (/^ {4}uses: /m.test(block)) continue; // reusable workflow call passes secrets: explicitly
-      const env = /^ {4}env:\n((?: {6}.*\n)*)/m.exec(header(block))?.[1] ?? "";
-      assert.doesNotMatch(env, /secrets\./, `${name} puts a secret in job-level env`);
-    }
+    assert.deepEqual(sharedSecrets(text), []);
   });
 
   test(`${file}: no job both holds a write token and installs or runs project code`, () => {
@@ -112,6 +121,296 @@ function skipsWithItsNeeds(text) {
 
 test("ci.yml: no required job skips just because a job it needs was skipped", () => {
   assert.deepEqual(skipsWithItsNeeds(workflows.find((w) => w.file === "ci.yml").text), []);
+});
+
+test("a secret for a whole workflow or job is seen in every form, in any workflow", () => {
+  for (const file of ["ci.yml", "site-preview.yml", "deploy-production.yml"]) {
+    const text = workflow(file);
+    const [first] = Object.keys(jobs(text));
+    for (const env of [
+      "env:\n  TOKEN: ${{ secrets.EXAMPLE }}\n",
+      "env:\n  TOKEN: >-\n    ${{\n    secrets.EXAMPLE\n    }}\n",
+      "env:\n  TOKEN: |\n    ${{\n\n    secrets['EXAMPLE'] }}\n",
+      "env:\n  A: b\n\n  ALL: ${{ toJSON(secrets) }}\n",
+      "env: { TOKEN: '${{ secrets.EXAMPLE }}' }\n",
+      'env: { TOKEN: "${{ \\x73ecrets.EXAMPLE }}" }\n',
+    ]) {
+      const inJob = env.replace(/^(?=.)/gm, "    ");
+      const inStep = env.replace(/^(?=.)/gm, "        ");
+      const step = `      - run: echo\n${inStep}`;
+      assert.deepEqual(
+        sharedSecrets(text.replace(/^jobs:\n/m, (jobsKey) => env + jobsKey)),
+        ["the workflow"],
+        `${file}: ${env}`,
+      );
+      assert.deepEqual(
+        sharedSecrets(text.replace(/^ {4}steps:\n/m, (stepsKey) => inJob + stepsKey)),
+        [first],
+        `${file}, before the steps: ${env}`,
+      );
+      assert.deepEqual(
+        sharedSecrets(`on: push\njobs:\n  a:\n    steps:\n${step}${inJob}`),
+        ["a"],
+        `after the steps: ${env}`,
+      );
+      assert.deepEqual(
+        sharedSecrets(text.replace(/^ {4}steps:\n/m, (stepsKey) => stepsKey + step)),
+        [],
+        `${file}, in one step: ${env}`,
+      );
+    }
+  }
+});
+
+// The names under `on:`, in any of the forms that GitHub accepts. An inline mapping also returns its inner keys.
+function triggers(text) {
+  const [, inline, block] = /^["']?on["']?:(.*)\n((?:(?: .*)?\n)*)/m.exec(text);
+  const flow = inline.replace(/#.*/, "").trim();
+  if (flow) return `${flow}\n${block.replace(/#.*/g, "")}`.match(/\w+/g) ?? [];
+  const indent = /^ +/.exec(block)[0];
+  return [...block.matchAll(new RegExp(`^${indent}(?:- *)?["']?(\\w+)`, "gm"))].map((m) => m[1]);
+}
+
+// A job reaches production through the environment that holds its credentials, or by starting a workflow that does.
+// A workflow that names a production deploy counts, however it would start one. A message about it does not.
+const reachesProduction = (text) =>
+  Object.values(jobs(text)).some((block) =>
+    /production|\$\{\{/i.test(/^ {4}environment:(.*\n(?: {6}.*\n)*)/m.exec(block)?.[1] ?? ""),
+  ) ||
+  /deploy(?:-[\w-]*| )production/i.test(
+    text.replace(/^name:.*$|^ *#.*$|^ *echo "(?:[^"$`]|\$\{?\w)*"(?: >&2)?$/gm, ""),
+  );
+
+test("only a manual run starts a workflow that can reach production", () => {
+  const reaching = workflows.filter(({ text }) => reachesProduction(text));
+  assert.ok(
+    reaching.some(({ file }) => file === "deploy-production.yml"),
+    "deploy-production.yml is not recognized",
+  );
+  for (const { file, text } of reaching) {
+    assert.deepEqual(
+      triggers(text),
+      ["workflow_dispatch"],
+      `${file} can reach production without a manual run`,
+    );
+  }
+});
+
+test("the manual-run rule sees every way to name a production deploy", () => {
+  for (const command of [
+    "gh workflow run deploy-production.yml --ref main",
+    "gh workflow run \\\n            deploy-production.yml",
+    "gh workflow run --ref main deploy-production.yml",
+    "gh workflow run -R o/r 'Deploy production'",
+    "gh api -X POST repos/o/r/actions/workflows/deploy-production.yml/dispatches",
+    'echo "$(gh workflow run --ref main deploy-production.yml)"',
+  ]) {
+    assert.equal(
+      reachesProduction(
+        `on: push\njobs:\n  a:\n    steps:\n      - run: |\n            ${command}\n`,
+      ),
+      true,
+      command,
+    );
+  }
+  assert.equal(
+    reachesProduction(
+      'on: push\njobs:\n  a:\n    steps:\n      # deploy-production.yml\n      - run: |\n          echo "Start deploy-production.yml."\n',
+    ),
+    false,
+  );
+});
+
+test("no automatic workflow has a token that can start another workflow", () => {
+  const starts = (text) =>
+    /actions["']?: *["']?write|write-all/.test(text) || !/^permissions:/m.test(text);
+  // Closes issues without an answer; it needs the permission for its own saved state.
+  const allowed = ["stale-needs-more-info.yml"];
+  const found = workflows.filter(
+    ({ file, text }) =>
+      starts(text) &&
+      triggers(text).some((name) => name !== "workflow_dispatch") &&
+      !allowed.includes(file),
+  );
+  assert.deepEqual(
+    found.map(({ file }) => file),
+    [],
+  );
+});
+
+test("the manual-run rule sees an automatic trigger in every form", () => {
+  for (const on of [
+    "on:\n  push:\n    branches:\n      - main\n  workflow_dispatch:\n",
+    'on:\n  workflow_dispatch:\n  schedule:\n    - cron: "17 9 * * *"\n',
+    "on:\n  workflow_run: # after CI\n    workflows: [CI]\n",
+    "on:\n  - workflow_dispatch\n  - push\n",
+    "on: [push, workflow_dispatch]\n",
+    "on: [workflow_dispatch,\n  push]\n",
+    "on: [\n  workflow_dispatch, push]\n",
+    "on: push\n",
+    "on: { push: { branches: [main] } }\n",
+  ]) {
+    assert.notDeepEqual(triggers(`name: x\n\n${on}\njobs:\n`), ["workflow_dispatch"], on);
+  }
+  assert.deepEqual(
+    triggers(
+      "on:\n  workflow_dispatch:\n    inputs:\n      push:\n        type: string\n\njobs:\n",
+    ),
+    ["workflow_dispatch"],
+  );
+});
+
+test("a release stops unless its commit is the head of main with a passed Check", (t) => {
+  const bin = mkdtempSync(join(tmpdir(), "release-gate-"));
+  t.after(() => rmSync(bin, { recursive: true }));
+  writeFileSync(
+    join(bin, "gh"),
+    '#!/usr/bin/env bash\ncase $2 in\n  */commits/main) cat "$MAIN" ;;\n  */check-runs\\?check_name=Check*) echo "$CHECKS"; [[ -z $NEXT ]] || echo "$NEXT" > "$MAIN" ;;\n  *) exit 1 ;;\nesac\n',
+    { mode: 0o755 },
+  );
+  const sha = "a".repeat(40);
+  // `next` is where main moves to while the gate reads the Check.
+  const gateWhile = (next, main, ...check_runs) => {
+    writeFileSync(join(bin, "main"), main && JSON.stringify({ sha: main }));
+    return spawnSync("bash", [join(__dirname, "release-gate.sh")], {
+      encoding: "utf8",
+      env: {
+        PATH: `${bin}:${process.env.PATH}`,
+        GITHUB_REPOSITORY: "o/r",
+        GITHUB_SHA: sha,
+        MAIN: join(bin, "main"),
+        NEXT: next && JSON.stringify({ sha: next }),
+        CHECKS: JSON.stringify({ check_runs }),
+      },
+    });
+  };
+  const gate = (...answers) => gateWhile("", ...answers);
+  const passed = { status: "completed", conclusion: "success" };
+  assert.equal(gate(sha, passed).status, 0);
+  const moved = gate("b".repeat(40), passed);
+  assert.equal(moved.status, 1);
+  assert.match(moved.stdout, /main is at b{40}/);
+  assert.equal(
+    gateWhile("b".repeat(40), sha, passed).status,
+    1,
+    "main moved while the gate read the Check",
+  );
+  for (const [name, stopped] of Object.entries({
+    failed: gate(sha, { status: "completed", conclusion: "failure" }),
+    "still running": gate(sha, { status: "in_progress", conclusion: null }),
+    "one of two failed": gate(sha, passed, { status: "completed", conclusion: "failure" }),
+    missing: gate(sha),
+    "unreadable main": gate("", passed),
+  })) {
+    assert.notEqual(stopped.status, 0, `a release starts with a Check that is ${name}`);
+  }
+});
+
+// Nothing here reads YAML, which can write one thing in many ways. So the gate has exactly one form, the text before it
+// may not name a secret or change how a step runs, and nothing may follow the steps of a job.
+const GATE = `name: Check the release commit
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: bash .github/scripts/release-gate.sh
+
+`;
+
+function ungatedJobs(text) {
+  const [top] = text.split(/^jobs:\n/m);
+  return Object.entries(jobs(text))
+    .filter(([, block]) => {
+      const all = steps(block);
+      const gate = all.indexOf(GATE);
+      const before = [top, header(block), ...all.slice(0, gate)].join("");
+      const list = block.split(/^ {4}steps:\n/m)[1] ?? "";
+      return (
+        (gate < 0 && /secret/i.test(block)) ||
+        /secret|shell|defaults|continue-on-error|\\/i.test(
+          gate < 0 ? top + header(block) : before,
+        ) ||
+        !/^(?: {6}.*\n|\n)*$/.test(list)
+      );
+    })
+    .map(([name]) => name);
+}
+
+test("each production job checks its commit before it reads a secret", () => {
+  const text = workflow("deploy-production.yml");
+  assert.deepEqual(ungatedJobs(text), []);
+  const run = "        run: bash .github/scripts/release-gate.sh\n";
+  for (const broken of [
+    "",
+    `        if: false\n${run}`,
+    `        continue-on-error: true\n${run}`,
+    `        shell: echo {0}\n${run}`,
+    `        "continue-on-error": true\n${run}`,
+    `        'if': false\n${run}`,
+    `${run}        env:\n          TOKEN: \${{ secrets.TOKEN }}\n`,
+    `${run}        env:\n          TOKEN: \${{ secrets['TOKEN'] }}\n`,
+    `${run}        env:\n          ALL: \${{ toJSON(secrets) }}\n`,
+    `${run}        env:\n          TOKEN: >-\n            \${{\n            secrets.TOKEN }}\n`,
+    `${run}        shell: "bash"\n`,
+  ]) {
+    assert.notDeepEqual(ungatedJobs(text.replace(run, broken)), [], broken || "the gate removed");
+  }
+  const env = "env:\n  TOKEN: >-\n    ${{\n    secrets.TOKEN }}\n";
+  for (const added of [
+    "defaults:\n  run:\n    shell: echo {0}\n",
+    "defaults: { run: { shell: 'echo {0}' } }\n",
+    '"defaults": { "run": { "shell": "echo {0}" } }\n',
+    env,
+    'env: { TOKEN: "${{ \\x73ecrets.TOKEN }}" }\n',
+  ]) {
+    const inJob = added.replace(/^(?=.)/gm, "    ");
+    for (const broken of [
+      text.replace(/^jobs:/m, () => `${added}jobs:`),
+      text.replace(/^ {4}steps:/gm, () => `${inJob}    steps:`),
+      `${text}${inJob}`,
+    ]) {
+      assert.notDeepEqual(ungatedJobs(broken), [], added);
+    }
+  }
+});
+
+// The site has no database in production. Once it has one, the deploy has to ask it which migrations it has.
+const asksProduction = (text) =>
+  steps(text).some(
+    (step) =>
+      /^ {8}run: (?:\|\n {10})?scripts\/shared-check live-base /m.test(step) &&
+      !/^(?: {8})?["']?(?:if|continue-on-error|shell)["']?\s*:/m.test(step),
+  );
+const unasked = (files, deploy) =>
+  [...files, deploy].some((text) =>
+    /\bd1(?:_databases)?\b/i.test(text.replace(/@[0-9a-f]{40}/g, "")),
+  ) && !asksProduction(deploy);
+
+test("the deploy checks its migrations as soon as the site has a database", () => {
+  const root = join(__dirname, "..", "..");
+  const configs = readdirSync(join(root, "apps/site")).filter((f) =>
+    /^[^.].*\.(?:jsonc?|toml)$/.test(f),
+  );
+  const files = [
+    ...configs.map((f) => `apps/site/${f}`),
+    "scripts/site-release.mjs",
+    "scripts/release-deploy.sh",
+  ].map((f) => readFileSync(join(root, f), "utf8"));
+  const deploy = workflow("deploy-production.yml");
+  assert.equal(unasked(files, deploy), false, "add checks/live-base from mausbot-tools");
+
+  const add = (step) => deploy.replace("      - name: Setup dependencies\n", (next) => step + next);
+  const migrates =
+    "      - run: wrangler d1 migrations apply SITE_DB --remote --config other.jsonc\n";
+  const asks = "      - name: Ask\n        run: scripts/shared-check live-base --worker w\n";
+  assert.equal(unasked(files, add(migrates)), true, "a command in the workflow");
+  assert.equal(unasked([...files, '{ "d1_databases": [] }'], deploy), true, "a binding");
+  assert.equal(unasked(files, add(asks + migrates)), false);
+  for (const broken of [
+    "      - name: shared-check live-base\n        run: echo\n",
+    asks.replace("scripts/", "echo scripts/"),
+    `${asks}        if: false\n`,
+  ]) {
+    assert.equal(unasked(files, add(broken + migrates)), true, broken);
+  }
 });
 
 test("every job that checks out code does not keep the token unless it pushes", () => {
