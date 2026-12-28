@@ -5,6 +5,8 @@ export interface BillingState {
 	plan: string | null;
 	status: string;
 	capacity_status: 'awaiting_payment' | 'paid' | 'paused';
+	/** The subscription runs in Stripe without a card. Older APIs do not send this. */
+	card_missing?: boolean;
 	checkout: boolean;
 	checkout_unavailable: boolean;
 	preferred_plan: string | null;
@@ -72,8 +74,18 @@ async function call<T>(fetch: ApiFetch, operation: string, init?: RequestInit): 
 	}
 }
 
+/** The API calls every inactive plan paused, also one whose first payment is not confirmed yet. */
+async function readState(fetch: ApiFetch): Promise<BillingState> {
+	const state = await call<BillingState>(fetch, 'state');
+	return state.status === 'checkout_pending' &&
+		state.capacity_status === 'paused' &&
+		!state.card_missing
+		? { ...state, capacity_status: 'awaiting_payment' }
+		: state;
+}
+
 export async function getBilling(fetch: ApiFetch, signal?: AbortSignal): Promise<BillingState> {
-	if (!signal) return call<BillingState>(fetch, 'state');
+	if (!signal) return readState(fetch);
 	if (signal.aborted) throw new BillingError(503);
 
 	// Workerd service bindings can reject a serialized AbortSignal. Bound the wait
@@ -82,7 +94,7 @@ export async function getBilling(fetch: ApiFetch, signal?: AbortSignal): Promise
 	const onAbort = () => deadline.reject(new BillingError(503));
 	signal.addEventListener('abort', onAbort, { once: true });
 	try {
-		return await Promise.race([call<BillingState>(fetch, 'state'), deadline.promise]);
+		return await Promise.race([readState(fetch), deadline.promise]);
 	} finally {
 		signal.removeEventListener('abort', onAbort);
 	}
