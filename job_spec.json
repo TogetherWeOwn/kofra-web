@@ -1,0 +1,18 @@
+{
+  "attempt": 1,
+  "environment": "github-hosted-ubuntu-24.04",
+  "job_identity": "job-kweb-184-link-space-check-r1-a1-8ad6bc96e95f",
+  "mode": "patch",
+  "model": "gpt-6.3-astra",
+  "private_work": true,
+  "reasoning_effort": "high",
+  "ref_tag": "eng-queue-job-kweb-184-link-space-check-r1",
+  "repo": "TogetherWeOwn/kofra-web",
+  "require_environment_measurement": true,
+  "require_isolation_checks": false,
+  "revision": "a0de0e1b5d738f50ccd6c04bc953fbf8ec8e82da",
+  "setup": "full",
+  "start_by": 1798533548,
+  "task": "job-kweb-184-link-space-check-r1",
+  "timeout_seconds": 3600
+}
