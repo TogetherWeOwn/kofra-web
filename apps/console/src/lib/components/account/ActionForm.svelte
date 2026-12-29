@@ -2,7 +2,7 @@
 	import { applyAction, enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
 	import { page } from '$app/state';
-	import { dropLoadedAhead, enhanceOnce, focusFirstInvalid, showSecret } from '#lib/forms.js';
+	import { enhanceOnce, focusFirstInvalid, showSecret } from '#lib/forms.js';
 	import type { Snippet } from 'svelte';
 	import type { ShownProblem } from '#lib/types.js';
 	import ProblemNotice from '../ProblemNotice.svelte';
@@ -48,14 +48,15 @@
 			(result.type === 'redirect' &&
 				new URL(result.location, location.href).pathname === page.url.pathname);
 		if (codes?.held && done) {
-			await dropLoadedAhead();
 			codes.changed(name, sent, result.type === 'success' ? result.data : undefined);
 		}
 		const once =
 			result.type === 'success' &&
 			(!invalidateAll || Boolean(result.data?.codes) || Boolean(codes?.held));
-		if (once) await showSecret(update);
-		else if (codes?.held && result.type === 'failure') {
+		if (once) {
+			if (codes?.held) await update({ reset: false, invalidateAll: false, navigate: false });
+			else await showSecret(update);
+		} else if (codes?.held && result.type === 'failure') {
 			// SvelteKit reads the page after a refused form too, and leaves an address with a query for
 			// the one the form posts to. That navigation would be held and take the message with it.
 			codes.readLater();

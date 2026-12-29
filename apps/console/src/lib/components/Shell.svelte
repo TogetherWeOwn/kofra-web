@@ -62,7 +62,16 @@
 
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="app">
-	<aside class="side" class:open id="side" aria-label="Console" bind:this={side}>
+	<!-- Account can rotate the session without a reload. Back would reuse a preloaded form. -->
+	<aside
+		class="side"
+		class:open
+		id="side"
+		aria-label="Console"
+		bind:this={side}
+		data-sveltekit-preload-data={path === '/account' ? 'false' : undefined}
+		data-sveltekit-preload-code="hover"
+	>
 		<div class="side-top">
 			<Logo href={resolve('/(app)')} />
 		</div>

@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PageProps } from './$types';
 import Page from './+page.svelte';
 
-vi.mock('$app/state', () => ({ page: { url: new URL('https://console.example/account') } }));
+const state = vi.hoisted(() => ({ url: new URL('https://console.example/account') }));
+vi.mock('$app/state', () => ({ page: state, navigating: { to: null } }));
 vi.mock('$app/paths', () => ({ resolve: (path: string) => path.replace('/(app)', '') }));
 vi.mock('$app/navigation', () => ({
 	afterNavigate: vi.fn(),
@@ -66,5 +67,27 @@ describe('Account recovery-code reveal without a reload', () => {
 
 		expect(body).toContain('code-10');
 		expect(body).toMatch(/<p>(?:<!---->)?10 left(?:<!---->)?<\/p>/);
+	});
+
+	it('hides the earlier password changed notice when a password change is refused', () => {
+		const previous = state.url;
+		state.url = new URL('https://console.example/account?password=changed');
+		try {
+			const { body } = render(Page, {
+				props: {
+					data: accountData({ totp: true, recovery_codes_left: 10 }),
+					form: {
+						section: 'password',
+						field: 'current',
+						problem: { message: 'That email and password do not match.' }
+					} as PageProps['form']
+				}
+			});
+
+			expect(body).toContain('That email and password do not match.');
+			expect(body).not.toContain('Password changed.');
+		} finally {
+			state.url = previous;
+		}
 	});
 });
