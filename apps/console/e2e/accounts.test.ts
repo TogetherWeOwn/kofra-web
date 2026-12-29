@@ -1192,3 +1192,37 @@ test('an address change is confirmed without a password and the new address sign
 	await login(page, 'changed@example.com');
 	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
 });
+
+test('Back after changing the password with recovery codes visible leaves Overview forms usable', async ({
+	page,
+	baseURL
+}) => {
+	await emptyDemoBuckets(page, baseURL!);
+	await login(page, mfa);
+	await page.getByLabel('Code', { exact: true }).fill('123456');
+	await page.getByRole('button', { name: 'Continue' }).click();
+	const create = page.getByRole('form', { name: 'Create your first bucket' });
+	await expect(create).toBeVisible();
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	await page.getByRole('link', { name: 'Account', exact: true }).click();
+	const recovery = page.getByRole('region', { name: 'Recovery codes' });
+	await recovery.getByRole('button', { name: 'Create new codes' }).click();
+	const codes = recovery.locator('pre.code-block');
+	await expect(codes).toBeVisible();
+
+	// Start a preload without following the link. Back can reuse it after the password changes.
+	await page.getByRole('link', { name: 'Overview', exact: true }).dispatchEvent('mousedown');
+	const password = page.getByRole('region', { name: 'Password', exact: true });
+	const current = password.getByLabel('Current password');
+	if (await current.count()) await current.fill(existingPassword);
+	await password.getByLabel('New password').fill(existingPassword);
+	await password.getByRole('button', { name: 'Change' }).click();
+	await expect(password.getByText('Password changed.')).toBeVisible();
+	await expect(codes).toBeVisible();
+
+	await page.goBack();
+	await expect(page).toHaveURL('/');
+	await create.getByLabel('Bucket name').fill('after-back');
+	await create.getByRole('button', { name: 'Create bucket' }).click();
+	await expect(page).toHaveURL('/buckets/after-back?created=1');
+});
