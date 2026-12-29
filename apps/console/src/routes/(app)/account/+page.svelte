@@ -129,7 +129,13 @@
 		const { from, to, type } = navigation;
 		if (!held || navigation.shallow || !to) return;
 		if (to.route.id !== from?.route.id) {
-			if (news?.csrf && !leaving && type !== 'popstate') {
+			if (
+				news?.csrf &&
+				!leaving &&
+				type !== 'popstate' &&
+				!navigation.willUnload &&
+				to.route.id !== null
+			) {
 				navigation.cancel();
 				leaving = true;
 				void goto(to.url, { refreshAll: true }).finally(() => (leaving = false));

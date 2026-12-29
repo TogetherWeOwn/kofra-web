@@ -996,6 +996,64 @@ test('a read of Account that began before recovery codes arrived does not take t
 	await page.unroute(dataUrl);
 });
 
+test('external links work and internal links refresh after a password change under recovery codes', async ({
+	page
+}) => {
+	const password = page.getByRole('region', { name: 'Password', exact: true });
+	const recovery = page.getByRole('region', { name: 'Recovery codes' });
+	const codes = recovery.locator('pre.code-block');
+	const errors: string[] = [];
+	page.on('pageerror', (err) => errors.push(err.message));
+
+	await login(page, mfa);
+	await expect(page.getByRole('heading', { name: 'Two-step verification' })).toBeVisible();
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	await page.getByLabel('Code', { exact: true }).fill('123456');
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+
+	for (const name of ['Documentation', 'Licences']) {
+		await page.goto('/account');
+		await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+		await recovery.getByRole('button', { name: 'Create new codes' }).click();
+		await expect(codes).toBeVisible();
+		const current = password.getByLabel('Current password');
+		if (await current.count()) await current.fill(existingPassword);
+		await password.getByLabel('New password').fill(existingPassword);
+		await password.getByRole('button', { name: 'Change' }).click();
+		await expect(password.getByText('Password changed.')).toBeVisible();
+		const link = page.getByRole('link', { name });
+		const href = (await link.getAttribute('href'))!;
+		await page.route(href, (route) =>
+			route.fulfill({ status: 200, contentType: 'text/html', body: `<h1>${name}</h1>` })
+		);
+		await link.click();
+		await expect(page).toHaveURL(href);
+		await expect(page.getByRole('heading', { name })).toBeVisible();
+		await page.unroute(href);
+	}
+	expect(errors).toEqual([]);
+
+	await page.goto('/account');
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	const tokensLink = page.getByRole('link', { name: 'API tokens', exact: true });
+	const preload = page.waitForResponse('**/tokens/__data.json*');
+	await tokensLink.hover();
+	await (await preload).finished();
+	await recovery.getByRole('button', { name: 'Create new codes' }).click();
+	await expect(codes).toBeVisible();
+	const current = password.getByLabel('Current password');
+	if (await current.count()) await current.fill(existingPassword);
+	await password.getByLabel('New password').fill(existingPassword);
+	await password.getByRole('button', { name: 'Change' }).click();
+	await expect(password.getByText('Password changed.')).toBeVisible();
+	const fresh = page.waitForResponse('**/tokens/__data.json*');
+	await tokensLink.click();
+	expect((await fresh).ok()).toBe(true);
+	await expect(page).toHaveURL('/tokens');
+	expect(errors).toEqual([]);
+});
+
 test('a password change without script still works while recovery codes are on screen', async ({
 	browser,
 	baseURL
