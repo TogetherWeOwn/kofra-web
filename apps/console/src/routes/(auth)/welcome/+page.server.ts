@@ -1,5 +1,6 @@
 import { redirect, type RequestEvent } from '@sveltejs/kit';
 import { account, field, refused } from '#lib/server/account/actions.js';
+import { FIRST_WORKSPACE_KEY } from '#lib/server/account/client.js';
 import { chosenPlan, defaultWorkspaceName } from '#lib/server/self-serve.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -18,7 +19,7 @@ export const actions: Actions = {
 		const client = account(event);
 		const name = field(await event.request.formData(), 'name').trim();
 		try {
-			await client.createWorkspace(name);
+			await client.createWorkspace(name, FIRST_WORKSPACE_KEY);
 		} catch (err) {
 			return refused(err, resumeStart(event) ? '/welcome?next=%2Fstart' : '/welcome', { name });
 		}

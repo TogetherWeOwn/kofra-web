@@ -1,4 +1,4 @@
-import type { AccountClient } from './client.js';
+import { FIRST_WORKSPACE_KEY, type AccountClient } from './client.js';
 import { defaultWorkspaceName } from '../self-serve.js';
 import type { SignInAnswer } from './types.js';
 
@@ -11,7 +11,7 @@ export async function afterSignIn(client: AccountClient, answer: SignInAnswer): 
 		const session = client.withSession(answer.session.token);
 		const me = await session.resolve();
 		if (me.needs === 'workspace' && me.workspaces.length === 0)
-			await session.createWorkspace(defaultWorkspaceName(me.user.name));
+			await session.createWorkspace(defaultWorkspaceName(me.user.name), FIRST_WORKSPACE_KEY);
 	} catch {}
 	return START_PATH;
 }

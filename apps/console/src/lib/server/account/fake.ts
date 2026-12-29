@@ -20,6 +20,7 @@ interface Person {
 	user: User;
 	password: string;
 	workspaces: WorkspaceSummary[];
+	workspaceKeys: Map<string, WorkspaceSummary>;
 	codes: string[];
 	passkeys: (Passkey & { credentialId: string })[];
 	events: SecurityEvent[];
@@ -73,12 +74,15 @@ const refuse = (code: keyof typeof statuses, detail?: string): never => {
 const json = (data: unknown = {}, status = 200) => Response.json(data, { status });
 const empty = () => new Response(null, { status: 204 });
 
-export function createFakeAccount(): Upstream {
+export function createFakeAccount() {
 	const people = new Map<string, Person>();
 	const sessions = new Map<string, Session>();
 	const links = new Map<string, Mail>();
 	const last = new Map<string, string>();
 	const challenges = new Map<string, { flow: string; session?: Session; expires: number }>();
+	const tenants: { workspaceId: string; userId: string }[] = [];
+	let holdNextSave: Promise<void> | undefined;
+	let onSaveHeld: (() => void) | undefined;
 	let inviteUsed = false;
 
 	function add(
@@ -104,6 +108,7 @@ export function createFakeAccount(): Upstream {
 			codes: [],
 			passkeys: [],
 			events: [],
+			workspaceKeys: new Map(),
 			workspaces: workspace
 				? [{ id: id('ws_'), name: `${name}'s workspace`, role: 'owner', state: 'active' }]
 				: []
@@ -587,7 +592,20 @@ export function createFakeAccount(): Upstream {
 			case 'POST workspaces': {
 				fields(['name']);
 				if (!person.user.email_verified) return refuse('email_unverified');
-				if (person.workspaces.length) return refuse('workspace_limit_reached');
+				const key = req.headers.get('Idempotency-Key');
+				if (key !== null && !/^[\x21-\x7e]{1,255}$/.test(key)) return refuse('invalid_request');
+				if (holdNextSave) {
+					const wait = holdNextSave;
+					const mark = onSaveHeld;
+					holdNextSave = undefined;
+					onSaveHeld = undefined;
+					mark?.();
+					await wait;
+				}
+				const made = key ? person.workspaceKeys.get(key) : undefined;
+				// Follow kofra-api#278: replay only an open workspace; a closed one gives way to a new ID.
+				if (made && person.workspaces.some((w) => w.id === made.id)) return json(made, 201);
+				if (person.workspaces.length >= 2) return refuse('workspace_limit_reached');
 				const workspace = {
 					id: id('ws_'),
 					name: value('name'),
@@ -595,6 +613,8 @@ export function createFakeAccount(): Upstream {
 					state: 'active'
 				} as const;
 				person.workspaces.push(workspace);
+				tenants.push({ workspaceId: workspace.id, userId: person.user.id });
+				if (key) person.workspaceKeys.set(key, workspace);
 				return json(workspace, 201);
 			}
 			case 'GET security-log':
@@ -630,7 +650,7 @@ export function createFakeAccount(): Upstream {
 	}
 
 	return {
-		async fetch(req) {
+		async fetch(req: Request) {
 			try {
 				return await route(req);
 			} catch (err) {
@@ -641,6 +661,31 @@ export function createFakeAccount(): Upstream {
 					{ status, headers: { 'content-type': 'application/problem+json' } }
 				);
 			}
+		},
+		closeWorkspace(workspaceId: string) {
+			for (const person of people.values()) {
+				const index = person.workspaces.findIndex((ws) => ws.id === workspaceId);
+				if (index !== -1) {
+					person.workspaces.splice(index, 1);
+					return true;
+				}
+			}
+			return false;
+		},
+		holdNextWorkspaceSave() {
+			let release!: () => void;
+			let markHeld!: () => void;
+			const held = new Promise<void>((resolve) => {
+				markHeld = resolve;
+			});
+			holdNextSave = new Promise<void>((resolve) => {
+				release = resolve;
+			});
+			onSaveHeld = markHeld;
+			return { held, release };
+		},
+		tenantsCreated(userId?: string) {
+			return userId ? tenants.filter((t) => t.userId === userId).length : tenants.length;
 		}
 	};
 }
