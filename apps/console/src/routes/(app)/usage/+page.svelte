@@ -19,6 +19,7 @@
 			u.stored_bytes >= u.storage_limit_bytes
 	);
 	const dl = $derived(u.downloads);
+	const downloadsMeasured = $derived(dl.measured === true);
 	const days = $derived(data.days ?? []);
 	const stored = $derived(days.map(storedDay));
 	const gapNote = $derived(
@@ -31,7 +32,7 @@
 			day: d.day,
 			value: d.downloaded_bytes,
 			provisional: d.status !== 'final',
-			current: d.day >= dl.period_start.slice(0, 10)
+			...(downloadsMeasured ? { current: d.day >= dl.period_start.slice(0, 10) } : {})
 		}))
 	);
 	const requests = $derived(days.reduce((n, d) => n + d.requests_approx, 0));
@@ -163,7 +164,7 @@
 			description="Bytes downloaded each day, {range}."
 			valueLabel="Downloaded"
 			days={downloads}
-			legend={{ current: 'This month', context: 'Earlier' }}
+			legend={downloadsMeasured ? { current: 'This month', context: 'Earlier' } : null}
 		/>
 	</section>
 {/if}
