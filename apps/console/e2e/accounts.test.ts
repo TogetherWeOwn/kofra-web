@@ -886,6 +886,116 @@ test('forms still work after a password change while new recovery codes are on t
 	await expect(page.locator('pre.code-block')).toBeVisible();
 });
 
+test('a refused password change hides the earlier password changed notice while codes are on screen', async ({
+	page
+}) => {
+	const password = page.getByRole('region', { name: 'Password', exact: true });
+	const recovery = page.getByRole('region', { name: 'Recovery codes' });
+	await login(page, mfa);
+	await expect(page.getByRole('heading', { name: 'Two-step verification' })).toBeVisible();
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	await page.getByLabel('Code', { exact: true }).fill('123456');
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	await page.goto('/account');
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+
+	const current = password.getByLabel('Current password');
+	if (await current.count()) await current.fill(existingPassword);
+	await password.getByLabel('New password').fill(existingPassword);
+	await password.getByRole('button', { name: 'Change' }).click();
+	await expect(page).toHaveURL('/account?password=changed');
+	await expect(password.getByText('Password changed.')).toBeVisible();
+
+	await recovery.getByRole('button', { name: 'Create new codes' }).click();
+	const codes = recovery.locator('pre.code-block');
+	await expect(codes).toBeVisible();
+	const text = (await codes.textContent())!;
+	expect(text.trim().split('\n')).toHaveLength(10);
+
+	if (await current.count()) await current.fill(existingPassword);
+	await password.getByLabel('New password').fill('password123456');
+	await password.getByRole('button', { name: 'Change' }).click();
+	await expect(
+		password.getByText('Choose a password that has not appeared in a data breach.')
+	).toBeVisible();
+	await expect(password.getByText('Password changed.')).toHaveCount(0);
+	await expect(codes).toHaveText(text);
+
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(page.getByText('Profile saved.')).toBeVisible();
+	await expect(password.getByText('Password changed.')).toHaveCount(0);
+	await expect(codes).toHaveText(text);
+});
+
+test('a read of Account that began before recovery codes arrived does not take them away when it fails', async ({
+	page
+}) => {
+	const recovery = page.getByRole('region', { name: 'Recovery codes' });
+	const codes = recovery.locator('pre.code-block');
+	await login(page, mfa);
+	await expect(page.getByRole('heading', { name: 'Two-step verification' })).toBeVisible();
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	await page.getByLabel('Code', { exact: true }).fill('123456');
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	await page.goto('/account');
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+
+	const dataUrl = '**/account/__data.json*';
+	let navReads = 0;
+	const navStarted = Promise.withResolvers<void>();
+	const failNav = Promise.withResolvers<void>();
+	await page.route(dataUrl, async (route) => {
+		navReads += 1;
+		if (navReads === 1) {
+			navStarted.resolve();
+			await failNav.promise;
+		}
+		await route.abort('connectionreset');
+	});
+	await page.getByRole('link', { name: 'Account', exact: true }).click();
+	await navStarted.promise;
+	await recovery.getByRole('button', { name: 'Create new codes' }).click();
+	await expect(codes).toBeVisible();
+	const navCodes = (await codes.textContent())!;
+	expect(navCodes.trim().split('\n')).toHaveLength(10);
+	failNav.resolve();
+	await afterClick(page);
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(page.getByText('Profile saved.')).toBeVisible();
+	await expect(page.getByText('Something went wrong')).toHaveCount(0);
+	await expect(codes).toHaveText(navCodes);
+	expect(navReads).toBe(1);
+	await page.unroute(dataUrl);
+
+	await page.goto('/account');
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	let saveReads = 0;
+	const saveStarted = Promise.withResolvers<void>();
+	const failSave = Promise.withResolvers<void>();
+	await page.route(dataUrl, async (route) => {
+		saveReads += 1;
+		if (saveReads === 1) {
+			saveStarted.resolve();
+			await failSave.promise;
+		}
+		await route.abort('connectionreset');
+	});
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await saveStarted.promise;
+	await recovery.getByRole('button', { name: 'Create new codes' }).click();
+	await expect(codes).toBeVisible();
+	const saveCodes = (await codes.textContent())!;
+	expect(saveCodes.trim().split('\n')).toHaveLength(10);
+	failSave.resolve();
+	await afterClick(page);
+	await expect(page.getByText('Something went wrong')).toHaveCount(0);
+	await expect(codes).toHaveText(saveCodes);
+	expect(saveReads).toBe(1);
+	await page.unroute(dataUrl);
+});
+
 test('a password change without script still works while recovery codes are on screen', async ({
 	browser,
 	baseURL
