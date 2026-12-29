@@ -36,7 +36,7 @@ const mixed = [
 	row('2026-11-20', 0, 0, { peak_stored_bytes_measured: false, uploaded_bytes_measured: false })
 ];
 
-function usageEvent(days: UsageDay[]) {
+function usageEvent(days: UsageDay[], downloads: Partial<PageData['usage']['downloads']> = {}) {
 	const asOf = '2026-11-20T12:00:00Z';
 	const usage: PageData['usage'] = {
 		as_of: asOf,
@@ -45,7 +45,13 @@ function usageEvent(days: UsageDay[]) {
 		object_count: 1,
 		over_limit: null,
 		upload_24h: { used_bytes: 0, limit_bytes: null, remaining_bytes: null, resets_at: asOf },
-		downloads: { used_bytes: 0, allowance_bytes: null, period_start: asOf, over_bytes: 0 },
+		downloads: {
+			used_bytes: 0,
+			allowance_bytes: null,
+			period_start: asOf,
+			over_bytes: 0,
+			...downloads
+		},
 		open_uploads: { count: 0, limit: 1 }
 	};
 	const answers: Record<string, unknown> = {
@@ -60,8 +66,12 @@ function usageEvent(days: UsageDay[]) {
 	return { locals: { api, workspace: DEMO_WORKSPACE, countsComplete: async () => true } };
 }
 
-async function chart(days: UsageDay[], label: string) {
-	const loaded = await load(usageEvent(days) as unknown as Parameters<typeof load>[0]);
+async function chart(
+	days: UsageDay[],
+	label: string,
+	downloads?: Partial<PageData['usage']['downloads']>
+) {
+	const loaded = await load(usageEvent(days, downloads) as unknown as Parameters<typeof load>[0]);
 	const data = { ws: DEMO_WORKSPACE, ...loaded } as PageData;
 	const { body } = render(Page, { props: { data } });
 	const html = body.split(`aria-label="${label}"`)[1]!.split('</section>')[0]!;
@@ -153,6 +163,36 @@ describe('Daily measurement state', () => {
 		);
 		expect(body).toContain('Requests, last 6 days');
 		expect(body).toContain('>600</p>');
+	});
+
+	it('splits Downloads per day by period_start only when downloads.measured is true', async () => {
+		const periodStart = '2026-11-18T00:00:00Z';
+		const expectedRows = ['15 Nov', '16 Nov', '17 Nov', '18 Nov', '19 Nov', '20 Nov'].map((d) => [
+			d,
+			'2.05 KB',
+			'Final'
+		]);
+		const cases = [
+			{ downloads: { period_start: periodStart, measured: true }, split: true },
+			{ downloads: { period_start: periodStart, measured: false }, split: false },
+			{ downloads: { period_start: periodStart }, split: false }
+		];
+		for (const { downloads, split } of cases) {
+			const label = `measured=${String(downloads.measured)}`;
+			const { html, rows } = await chart(mixed, 'Downloads per day', downloads);
+			expect.soft(rows, label).toEqual(expectedRows);
+			const bars = [...html.matchAll(/<path\b[^>]*class="col (cur|ctx)\b/g)].map(([, cls]) => cls);
+			expect
+				.soft(bars, label)
+				.toEqual(
+					split
+						? ['ctx', 'ctx', 'ctx', 'cur', 'cur', 'cur']
+						: ['cur', 'cur', 'cur', 'cur', 'cur', 'cur']
+				);
+			expect.soft(html.includes('class="legend'), label).toBe(split);
+			expect.soft(html.includes('This month'), label).toBe(split);
+			expect.soft(html.includes('Earlier'), label).toBe(split);
+		}
 	});
 
 	it('exports each flag on its own beside the unchanged dates and counts', async () => {
