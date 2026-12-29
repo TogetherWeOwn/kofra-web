@@ -1,0 +1,18 @@
+{
+  "attempt": 1,
+  "environment": "github-hosted-ubuntu-24.04",
+  "job_identity": "job-kweb-198-security-table-keyb-a1-51eba7ae2902",
+  "mode": "diagnose",
+  "model": "gpt-6.3-astra",
+  "private_work": true,
+  "reasoning_effort": "xhigh",
+  "ref_tag": "eng-queue-job-kweb-198-security-table-keyboard-check2-r1",
+  "repo": "TogetherWeOwn/kofra-web",
+  "require_environment_measurement": true,
+  "require_isolation_checks": false,
+  "revision": "a0de0e1b5d738f50ccd6c04bc953fbf8ec8e82da",
+  "setup": "full",
+  "start_by": 1798535912,
+  "task": "job-kweb-198-security-table-keyboard-check2-r1",
+  "timeout_seconds": 3600
+}
