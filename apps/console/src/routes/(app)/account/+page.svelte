@@ -124,24 +124,9 @@
 		}
 	});
 
-	let leaving = false;
 	beforeNavigate((navigation) => {
 		const { from, to, type } = navigation;
-		if (!held || navigation.shallow || !to) return;
-		if (to.route.id !== from?.route.id) {
-			if (
-				news?.csrf &&
-				!leaving &&
-				type !== 'popstate' &&
-				!navigation.willUnload &&
-				to.route.id !== null
-			) {
-				navigation.cancel();
-				leaving = true;
-				void goto(to.url, { refreshAll: true }).finally(() => (leaving = false));
-			}
-			return;
-		}
+		if (!held || navigation.shallow || !to || to.route.id !== from?.route.id) return;
 		// The sidebar link starts this page over. It always kept the codes of a first passkey.
 		const link = type === 'link' && navigation.event.target;
 		const again = link instanceof Element && link.closest('a')?.ariaCurrent === 'page';
