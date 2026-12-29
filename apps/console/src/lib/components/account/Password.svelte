@@ -24,7 +24,9 @@
 <section class="card pad" aria-labelledby="password-heading">
 	<h2 id="password-heading">Password</h2>
 	<p>Changing your password signs out your other devices.</p>
-	{#if changed || result?.changed}<Notice tone="success" live><p>Password changed.</p></Notice>{/if}
+	{#if (changed && !result?.problem) || result?.changed}<Notice tone="success" live
+			><p>Password changed.</p></Notice
+		>{/if}
 	<ActionForm action="?/password" {csrf} {result}>
 		{#if codes?.held}<input type="hidden" name="stay" value="1" />{/if}
 		{#if passwordOptional}

@@ -14,7 +14,7 @@ type Update = (options: {
 }) => Promise<void>;
 
 /** The filter matches no data: this drops what was loaded ahead on hover and requests nothing. */
-export const dropLoadedAhead = () => invalidate(() => false, true);
+const dropLoadedAhead = () => invalidate(() => false, true);
 
 /**
  * Shows an answer whose secret exists nowhere else. Nothing is read, because a read that fails would

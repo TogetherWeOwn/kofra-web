@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { applyAction } from '$app/forms';
 	import { afterNavigate, beforeNavigate, goto, invalidateAll } from '$app/navigation';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import { untrack } from 'svelte';
 	import type { Passkey, SessionRow } from '#lib/server/account/types.js';
 	import Profile from '#lib/components/account/Profile.svelte';
@@ -67,8 +67,18 @@
 	);
 	/** The question a link opened. A shallow navigation changes the address and not `data`. */
 	const asked = $derived(page.shallow?.url.searchParams);
+	const search = $derived(asked ?? page.url.searchParams);
 	const disable = $derived(asked ? asked.get('disable') === '1' : data.disable);
 	const removeId = $derived(asked ? asked.get('removePasskey') : data.removePasskey);
+	let passwordTried = $state(false);
+	$effect.pre(() => {
+		if (form?.section === 'password') passwordTried = true;
+	});
+
+	function stopRead() {
+		if (navigating.to) learn({ readLater: true });
+		void goto(location.href, { shallow: true, replace: true, state: page.state });
+	}
 
 	provideKeptCodes({
 		get shown() {
@@ -79,6 +89,7 @@
 		},
 		hold() {
 			waiting += 1;
+			stopRead();
 			return () => (waiting -= 1);
 		},
 		readLater() {
@@ -113,9 +124,18 @@
 		}
 	});
 
+	let leaving = false;
 	beforeNavigate((navigation) => {
 		const { from, to, type } = navigation;
-		if (!held || navigation.shallow || !to || to.route.id !== from?.route.id) return;
+		if (!held || navigation.shallow || !to) return;
+		if (to.route.id !== from?.route.id) {
+			if (news?.csrf && !leaving && type !== 'popstate') {
+				navigation.cancel();
+				leaving = true;
+				void goto(to.url, { refreshAll: true }).finally(() => (leaving = false));
+			}
+			return;
+		}
 		// The sidebar link starts this page over. It always kept the codes of a first passkey.
 		const link = type === 'link' && navigation.event.target;
 		const again = link instanceof Element && link.closest('a')?.ariaCurrent === 'page';
@@ -130,7 +150,10 @@
 		await goto(url, { shallow: true, reset: true, replace: url.href === location.href });
 	}
 	afterNavigate(({ type, shallow }) => {
-		if (type !== 'enter' && !shallow) codes = null;
+		if (type !== 'enter' && !shallow) {
+			codes = null;
+			passwordTried = false;
+		}
 	});
 	$effect(() => {
 		if (held || !news?.readLater) return;
@@ -139,8 +162,7 @@
 	});
 
 	async function recordPasskey(passkey: Passkey, list: string[] | null) {
-		if (!list && !codes) return invalidateAll();
-		learn({ passkeys: [...passkeys, passkey] });
+		learn({ passkeys: [...passkeys, passkey], readLater: true });
 		if (list) show({ from: 'passkeys', list });
 	}
 </script>
@@ -156,7 +178,9 @@
 />
 <Password
 	passwordOptional={data.passwordOptional}
-	changed={page.url.searchParams.get('password') === 'changed'}
+	changed={form?.section === 'password'
+		? false
+		: !passwordTried && search.get('password') === 'changed'}
 	{csrf}
 	result={form?.section === 'password' ? form : null}
 />
