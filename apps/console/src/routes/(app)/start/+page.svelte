@@ -96,7 +96,7 @@
 		<Notice tone="info" title={data.hold.title}>
 			<p>{data.hold.message}</p>
 			{#if data.hold.portal}
-				<form method="POST" action="{resolve('/(app)/billing')}?/portal">
+				<form method="POST" action="{resolve('/(app)/billing')}?/portal" class="portal-form">
 					<Csrf />
 					<button class="btn-plain" type="submit">{data.hold.action}</button>
 				</form>
@@ -160,3 +160,9 @@
 		</section>
 	{/if}
 {/if}
+
+<style>
+	.portal-form {
+		margin-top: var(--space-2);
+	}
+</style>
