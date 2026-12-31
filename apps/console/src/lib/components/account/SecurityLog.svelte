@@ -4,13 +4,24 @@
 	import type { SecurityEvent } from '#lib/server/account/types.js';
 
 	let { events }: { events: SecurityEvent[] } = $props();
+
+	function focusWhenOverflowing(wrapper: HTMLDivElement) {
+		const observer = new ResizeObserver(() => {
+			// Removing tabindex would blur the wrapper when the table starts to fit.
+			wrapper.tabIndex = wrapper.scrollWidth > wrapper.clientWidth ? 0 : -1;
+		});
+		observer.observe(wrapper);
+		const table = wrapper.querySelector('table');
+		if (table) observer.observe(table);
+		return () => observer.disconnect();
+	}
 </script>
 
 <section class="card pad" aria-labelledby="security">
 	<h2 id="security">Recent security activity</h2>
 	<p>Review the last 50 security events on your account.</p>
 	{#if events.length}
-		<div class="table-wrap">
+		<div class="table-wrap" {@attach focusWhenOverflowing}>
 			<table class="tbl" aria-labelledby="security">
 				<thead>
 					<tr>

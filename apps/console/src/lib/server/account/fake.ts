@@ -170,6 +170,7 @@ export function createFakeAccount() {
 	}
 
 	add('owner@example.com', 'Owner', seedPassword, true);
+	add('security-log@example.com', 'Security log', seedPassword, true);
 	add('mfa@example.com', 'MFA', seedPassword, true, true);
 	add('passkeys@example.com', 'Passkeys', seedPassword, true);
 	add('recovery@example.com', 'Recovery', seedPassword, true);
