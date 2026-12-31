@@ -7,8 +7,8 @@
 
 	function focusWhenOverflowing(wrapper: HTMLDivElement) {
 		const observer = new ResizeObserver(() => {
-			if (wrapper.scrollWidth > wrapper.clientWidth) wrapper.tabIndex = 0;
-			else wrapper.removeAttribute('tabindex');
+			// Removing tabindex would blur the wrapper when the table starts to fit.
+			wrapper.tabIndex = wrapper.scrollWidth > wrapper.clientWidth ? 0 : -1;
 		});
 		observer.observe(wrapper);
 		const table = wrapper.querySelector('table');
