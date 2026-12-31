@@ -1220,3 +1220,43 @@ test('an address change is confirmed without a password and the new address sign
 	await login(page, 'changed@example.com');
 	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
 });
+
+for (const colorScheme of ['light', 'dark'] as const) {
+	test(`recent security activity is keyboard-scrollable only when it overflows (${colorScheme})`, async ({
+		page
+	}) => {
+		await page.emulateMedia({ colorScheme });
+		await page.setViewportSize({ width: 390, height: 844 });
+		await login(page, owner);
+		await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+		await page.goto('/account');
+		const activity = page.getByRole('region', { name: 'Recent security activity' });
+		const scroller = activity.locator('.table-wrap');
+		await expect(scroller).toHaveAttribute('tabindex', '0');
+		const scrollableViolations = async () =>
+			(
+				await new AxeBuilder({ page })
+					.include('section[aria-labelledby="security"]')
+					.withRules(['scrollable-region-focusable'])
+					.analyze()
+			).violations;
+		expect(await scrollableViolations()).toEqual([]);
+
+		for (let keypress = 0; keypress < 40; keypress++) {
+			await page.keyboard.press('Tab');
+			if (await scroller.evaluate((element) => element === document.activeElement)) break;
+		}
+		await expect(scroller).toBeFocused();
+		await expect(scroller).toHaveCSS('outline-style', 'solid');
+		await expect(scroller).not.toHaveCSS('outline-width', '0px');
+		const scrollLeft = () => scroller.evaluate((element) => element.scrollLeft);
+		await page.keyboard.press('ArrowRight');
+		await expect.poll(scrollLeft).toBeGreaterThan(0);
+		await page.keyboard.press('ArrowLeft');
+		await expect.poll(scrollLeft).toBe(0);
+
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await expect.poll(() => scroller.getAttribute('tabindex')).toBeNull();
+		expect(await scrollableViolations()).toEqual([]);
+	});
+}
