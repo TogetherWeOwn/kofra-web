@@ -11,7 +11,5 @@ We follow the [Contributor Covenant v2.1](https://www.contributor-covenant.org/v
   maintainer is involved, report the content to GitHub Support instead. For
   account-level abuse, use **Report abuse** on the user's profile, or
   [GitHub Support's abuse form](https://support.github.com/contact/report-abuse?category=report-abuse&report=other&report_type=unspecified).
-  For misconduct outside GitHub, or a report about a maintainer, contact
-  [Kofra Support](https://kofra.app/support) and ask for the conduct report to go to
-  the project owners. Do not post the complaint in a public issue or a security advisory.
+  Do not post the complaint in a public issue or a security advisory.
   Maintainers act (warning, temporary ban, permanent ban) and keep reports confidential.
