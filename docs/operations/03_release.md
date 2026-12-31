@@ -25,6 +25,9 @@ the `kofra-site` Worker, watches its health, and posts a `deploy / production` c
 - **A bad deploy:** for a regression found after the health watch, fix forward with a normal PR, or revert the merge commit, and deploy that.
 - **Database changes:** production is not rolled back with the code, so a migration in `apps/site/migrations` must be
   rollback-safe (expand/contract). Keep committed migrations intact, including pending ones. Only comments may change.
+  Put documentation in file headers or between complete statements. For a trigger, wait until after the closing `END;`.
+  The checker rejects ambiguous edits inside statements. SQLite can use the exact text of an expression as a column
+  name, so even a space or comment can break a reference or change which rows match in a `NATURAL JOIN`.
   Before merging a new migration that drops or renames a table or column, deploy the release that stops using the old name.
   Merging that release into `main` alone leaves the previous code running.
   Today the site has no database in production and a deploy applies no migration. Before one is added, the deploy needs the

@@ -218,8 +218,31 @@ function reason(finding, base, usedAt) {
   return "";
 }
 
-// SQLite comments separate tokens. Keep that boundary (a/**/b differs from ab)
-// and preserve every byte inside literals and quoted identifiers.
+// As in sqlite3_complete, a trigger ends only at the token sequence ; END ;
+// so neither an internal semicolon nor a CASE expression's END finishes it.
+function statementState(state, token) {
+  if (state === "trigger" || state === "step" || state === "end") {
+    if (token === ";") return state === "end" ? "start" : "step";
+    return state === "step" && /^END$/i.test(token) ? "end" : "trigger";
+  }
+  if (token === ";") return "start";
+  if (state === "start") {
+    if (/^DROP$/i.test(token)) return "drop";
+    if (/^SELECT$/i.test(token)) return "select";
+    if (/^EXPLAIN$/i.test(token)) return "explain";
+  }
+  if (state === "start" || state === "explain") {
+    if (/^CREATE$/i.test(token)) return "create";
+    if (state === "explain" && /^(QUERY|PLAN)$/i.test(token)) return state;
+    return "statement";
+  }
+  if (state === "create") {
+    if (/^TRIGGER$/i.test(token)) return "trigger";
+    if (!/^TEMP(ORARY)?$/i.test(token)) return "statement";
+  }
+  return state;
+}
+
 function migrationSql(sql) {
   const tokens = new RegExp(
     [
@@ -239,23 +262,23 @@ function migrationSql(sql) {
   );
   // readMigration rejects NUL, so it unambiguously separates whole tokens.
   let result = "";
-  let firstToken = "";
+  let state = "start";
+  let separators = "";
   for (const match of sql.matchAll(tokens)) {
     const [token, separator] = match;
-    // SQLite can persist the exact spelling of expressions as column names,
-    // and even comments in declared types can affect affinity. Only normalize
-    // internal separators for standalone SELECT and DROP statements.
-    if (separator && (!firstToken || /^(SELECT|DROP)$/i.test(firstToken))) continue;
-    if (!firstToken) firstToken = token;
-    // Semicolons inside a trigger don't start standalone statements. Compare
-    // the rest verbatim instead of guessing where the trigger ends.
-    if (/^CREATE$/i.test(firstToken) && /^TRIGGER$/i.test(token)) {
-      return result + sql.slice(match.index);
+    if (separator) {
+      // DROP has no expressions or declared types. Token boundaries still matter.
+      if (state !== "start" && state !== "drop") separators += token + "\0";
+      continue;
     }
+    // SQLite uses exact expression text for implicit names, even in subqueries.
+    // Only the gap just before a SELECT's terminator is outside its expressions.
+    if (state !== "select" || token !== ";") result += separators;
+    separators = "";
     result += token + "\0";
-    if (token === ";") firstToken = "";
+    state = statementState(state, token);
   }
-  return result;
+  return result + separators;
 }
 
 function readMigration(id) {

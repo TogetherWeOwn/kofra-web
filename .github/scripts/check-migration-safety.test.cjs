@@ -177,10 +177,71 @@ test("accepts comment edits without rechecking historical DDL", (t) => {
   check(0, /rollback-safe/);
 });
 
-test("comments beside operators leave the SQL unchanged", (t) => {
+test("comments beside operators change implicit SELECT column names", (t) => {
   const { snapshot, check } = repository(t, { [pending]: "SELECT 1+2, 'a'||'b', 3<=4;" });
   snapshot({ [pending]: "SELECT 1/**/+2, 'a'||/* note */'b', 3-- note\n<=4;" });
+  check(1, /committed migrations/);
+});
+
+test("a changed nested SELECT name can stop the migration before the next statement", (t) => {
+  const migration = (expr) => `SELECT [1+2] FROM (SELECT ${expr}); CREATE TABLE result(n);`;
+  const before = migration("1+2");
+  const after = migration("1/**/+2");
+  for (const sql of [before, after]) {
+    const db = new DatabaseSync(":memory:");
+    try {
+      if (sql === before) db.exec(sql);
+      else assert.throws(() => db.exec(sql), /no such column: 1\+2/);
+      assert.equal(db.prepare("PRAGMA table_info(result)").all().length, sql === before ? 1 : 0);
+    } finally {
+      db.close();
+    }
+  }
+  const { snapshot, check } = repository(t, { [pending]: before });
+  snapshot({ [pending]: after });
+  check(1, /committed migrations/);
+});
+
+for (const expr of ["1/**/+2", "1 + 2"]) {
+  test(`changing an implicit column name to ${expr} changes a NATURAL JOIN`, (t) => {
+    const query = (value) =>
+      `SELECT count(*) AS n FROM (SELECT ${value}) NATURAL JOIN (SELECT 0 AS "1+2");`;
+    const before = query("1+2");
+    const after = query(expr);
+    const db = new DatabaseSync(":memory:");
+    try {
+      assert.equal(db.prepare(before).get().n, 0);
+      assert.equal(db.prepare(after).get().n, 1);
+    } finally {
+      db.close();
+    }
+    const { snapshot, check } = repository(t, { [pending]: before });
+    snapshot({ [pending]: after });
+    check(1, /committed migrations/);
+  });
+}
+
+test("allows documentation at statement boundaries but keeps the whole trigger body", (t) => {
+  const migration = (note) => `-- ${note}
+    CREATE TABLE result(n);
+    /* ${note} */
+    CREATE TEMP TRIGGER t AFTER INSERT ON result BEGIN
+      SELECT CASE WHEN new.n THEN '; END;' END;
+      /* inside */ UPDATE result SET n=9;
+    END;
+    -- ${note}
+    INSERT INTO result VALUES (1);`;
+  const before = migration("old");
+  const after = migration("new");
+  assert.deepEqual(stored(before), ["n", "", 9]);
+  assert.deepEqual(stored(after), ["n", "", 9]);
+  const { snapshot, check } = repository(t, { [pending]: before });
+  snapshot({ [pending]: after });
   check(0, /Checked 1 migration/);
+  snapshot({ [pending]: after.replace("inside", "edited") });
+  check(1, /committed migrations/);
+  snapshot({ [pending]: after.replace("VALUES (1)", "VALUES (2)") });
+  check(1, /committed migrations/);
 });
 
 test("large migrations can be added and their comments edited without hiding SQL changes", (t) => {
@@ -303,6 +364,15 @@ test("new migrations still check both releases and required columns", (t) => {
     [next]: "DROP TABLE legacy; DROP TABLE current; ALTER TABLE a ADD b TEXT NOT NULL;",
   });
   check(1, /live release.*legacy[\s\S]*this change still uses "current"[\s\S]*without a DEFAULT/);
+});
+
+test("documentation after a trigger does not exempt new SQL from inspection", (t) => {
+  const trigger = "CREATE TRIGGER t AFTER INSERT ON a BEGIN SELECT 1; END;";
+  const { snapshot, check } = repository(t, { [pending]: sql + "\n" + trigger });
+  snapshot({ [pending]: sql + "\n" + trigger + "\n/* note */" });
+  check(0, /Checked 1 migration/);
+  snapshot({ [next]: "ALTER TABLE a ADD b TEXT NOT NULL;" });
+  check(1, /003\.sql.*without a DEFAULT/);
 });
 
 test("new migrations allow reviewed exceptions and names unused in both releases", (t) => {
