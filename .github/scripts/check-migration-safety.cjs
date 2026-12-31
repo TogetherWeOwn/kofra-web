@@ -2,7 +2,6 @@
 "use strict";
 
 const { execFileSync } = require("node:child_process");
-const fs = require("node:fs");
 
 function parseStatements(sql) {
   const statements = [];
@@ -219,19 +218,94 @@ function reason(finding, base, usedAt) {
   return "";
 }
 
+// As in sqlite3_complete, a trigger ends only at the token sequence ; END ;
+// so neither an internal semicolon nor a CASE expression's END finishes it.
+function statementState(state, token) {
+  if (state === "trigger" || state === "step" || state === "end") {
+    if (token === ";") return state === "end" ? "start" : "step";
+    return state === "step" && /^END$/i.test(token) ? "end" : "trigger";
+  }
+  if (token === ";") return "start";
+  if (state === "start") {
+    if (/^DROP$/i.test(token)) return "drop";
+    if (/^EXPLAIN$/i.test(token)) return "explain";
+  }
+  if (state === "start" || state === "explain") {
+    if (/^CREATE$/i.test(token)) return "create";
+    if (state === "explain" && /^(QUERY|PLAN)$/i.test(token)) return state;
+    return "statement";
+  }
+  if (state === "create") {
+    if (/^TRIGGER$/i.test(token)) return "trigger";
+    if (!/^TEMP(ORARY)?$/i.test(token)) return "statement";
+  }
+  return state;
+}
+
+function migrationSql(sql) {
+  const tokens = new RegExp(
+    [
+      /(--[^\n]*|\/\*[\s\S]*?\*\/|[ \t\r\n\f]+|\ufeff)/,
+      /[xX]?'(?:''|[^'])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\]/,
+      // Keep exponent signs and adjacent identifier characters attached to numbers.
+      /0[xX][\da-fA-F_]+|(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?[\w$\u0080-\uffff]*/,
+      // A $ inside an identifier belongs to it. Named parameters can include
+      // :: and a suffix where even --, /* and semicolons are part of the name.
+      /[_a-zA-Z\u0080-\uffff][\w$\u0080-\uffff]*/,
+      /[:@$#](?:[\w$\u0080-\uffff]|::)+(?:\([^)]*\)?)?|\?\d*/,
+      /->>?|\|\||<<|>>|<=|>=|<>|==|!=|[\s\S]/,
+    ]
+      .map((pattern) => pattern.source)
+      .join("|"),
+    "g",
+  );
+  // readMigration rejects NUL, so it unambiguously separates whole tokens.
+  let result = "";
+  let state = "start";
+  for (const match of sql.matchAll(tokens)) {
+    const [token, separator] = match;
+    // SQLite can include even a comment just before ; in an implicit column name.
+    // DROP has no expressions or declared types. Token boundaries still matter.
+    if (separator && (state === "start" || state === "drop")) continue;
+    result += token + "\0";
+    if (!separator) state = statementState(state, token);
+  }
+  return result;
+}
+
+function readMigration(id) {
+  const blob = execFileSync("git", ["cat-file", "blob", id], { maxBuffer: Infinity });
+  if (blob.includes(0)) throw new Error("Unexpected NUL in SQL migration");
+  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(blob);
+}
+
 function run(base, dirs) {
+  // Compare the actual trees, including pending migrations on the supplied base.
+  // With rename detection off, moving a file always includes a deletion.
   const changed = execFileSync(
     "git",
-    ["diff", "--name-only", "--diff-filter=AMR", `${base}...HEAD`, "--", ...dirs],
-    {
-      encoding: "utf8",
-    },
-  )
-    .split("\n")
-    .filter((file) => file.endsWith(".sql"));
+    ["diff", "--raw", "-z", "--no-abbrev", "--no-renames", base, "HEAD", "--", ...dirs],
+    { encoding: "utf8" },
+  ).split("\0");
   let failed = false;
-  for (const file of changed) {
-    for (const finding of inspect(fs.readFileSync(file, "utf8"))) {
+  let checked = 0;
+  for (let i = 0; i + 1 < changed.length; i += 2) {
+    const file = changed[i + 1];
+    if (!/\.sql$/i.test(file)) continue;
+    checked += 1;
+    const [oldMode, mode, oldId, newId, status] = changed[i].split(" ");
+    const regular = mode === "100644" || mode === "100755";
+    if (regular && status === "M" && oldMode === ":" + mode) {
+      if (migrationSql(readMigration(newId)) === migrationSql(readMigration(oldId))) continue;
+    }
+    if (!regular || status !== "A") {
+      failed = true;
+      console.log(
+        `::error file=${file}::Keep committed migrations intact, including pending ones. Only comments may change in ${file}. Put new SQL in a new migration.`,
+      );
+      continue;
+    }
+    for (const finding of inspect(readMigration(newId))) {
       const why = reason(finding, base, referencedAt);
       if (why) {
         failed = true;
@@ -242,7 +316,7 @@ function run(base, dirs) {
     }
   }
   console.log(
-    failed ? "Not rollback-safe." : `Checked ${changed.length} migration file(s): rollback-safe.`,
+    failed ? "Not rollback-safe." : `Checked ${checked} migration file(s): rollback-safe.`,
   );
   return failed ? 1 : 0;
 }
