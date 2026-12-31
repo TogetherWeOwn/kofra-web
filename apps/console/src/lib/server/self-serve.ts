@@ -74,10 +74,36 @@ export function taxRegion(country: string | null | undefined): 'EU' | 'UK' | 'ot
 
 export const BUCKET_NAME = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
 
-export async function firstBucketName(workspace: string): Promise<string> {
+async function workspaceHash(workspace: string) {
 	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(workspace));
-	const hex = Array.from(new Uint8Array(digest).subarray(0, 8), (b) =>
-		b.toString(16).padStart(2, '0')
-	).join('');
+	return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function firstBucketName(workspace: string): Promise<string> {
+	const hex = (await workspaceHash(workspace)).slice(0, 16);
 	return `files-${(BigInt(`0x${hex}`) % 36n ** 6n).toString(36).padStart(6, '0')}`;
+}
+
+// Separate names let two workspaces recover independently, even in different tabs.
+const bucketCookie = async (workspace: string) =>
+	`__Host-kofra_bucket_${await workspaceHash(workspace)}`;
+const bucketMaxAge = 30 * 60;
+
+export async function setBucketHint(cookies: Cookies, workspace: string, bucket: string | null) {
+	const name = await bucketCookie(workspace);
+	if (bucket === null) {
+		if (cookies.get(name)) cookies.delete(name, { path: '/', secure: true });
+	} else if (BUCKET_NAME.test(bucket)) {
+		cookies.set(name, `${Date.now()}:${bucket}`, { ...planCookie, maxAge: bucketMaxAge });
+	}
+}
+
+export async function bucketHint(cookies: Cookies, workspace: string) {
+	const saved = cookies.get(await bucketCookie(workspace));
+	if (!saved) return null;
+	const [time, bucket, extra] = saved.split(':');
+	if (!time || !/^\d+$/.test(time) || extra !== undefined) return null;
+	if (!bucket || !BUCKET_NAME.test(bucket)) return null;
+	const age = Date.now() - Number(time);
+	return age >= 0 && age < bucketMaxAge * 1000 ? bucket : null;
 }

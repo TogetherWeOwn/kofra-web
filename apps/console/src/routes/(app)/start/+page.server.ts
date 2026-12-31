@@ -15,10 +15,12 @@ import {
 } from '#lib/server/checkout.js';
 import {
 	BUCKET_NAME,
+	bucketHint,
 	chosenPlan,
 	planId,
 	firstUploadKey,
 	markStart,
+	setBucketHint,
 	setPlan,
 	firstBucketName,
 	taxRegion
@@ -93,7 +95,9 @@ export const load: PageServerLoad = async ({
 			: [null, null];
 	const typed = url.searchParams.get('bucket');
 	const kept = typed && BUCKET_NAME.test(typed) ? typed : null;
-	const bucket = kept ?? started ?? (await firstBucketName(locals.member.id));
+	const hint =
+		stage === 'paid' && !firstStored && !kept ? await bucketHint(cookies, locals.member.id) : null;
+	const bucket = kept ?? hint ?? started ?? (await firstBucketName(locals.member.id));
 	return {
 		stage,
 		...startWait(url, stage),
@@ -131,7 +135,7 @@ export const actions: Actions = {
 		if (plan) setPlan(cookies, plan);
 		return liveAction(locals, 'checkout', selection, cookies);
 	},
-	provision: async ({ locals, request }) => {
+	provision: async ({ locals, request, cookies }) => {
 		open(locals);
 		const form = await request.formData();
 		// Bucket names are lowercase only, and phone keyboards capitalize the first letter.
@@ -144,8 +148,10 @@ export const actions: Actions = {
 		const billing = await getBilling(locals.apiFetch!).catch(() => null);
 		if (billing?.capacity_status !== 'paid') {
 			const blocked = { bucket, provisionBlocked: true };
-			if (billing?.card_missing)
+			if (billing?.card_missing) {
+				await setBucketHint(cookies, locals.member!.id, bucket);
 				return fail(409, { ...blocked, problem: { message: planHold(billing).message } });
+			}
 			return fail(billing ? 409 : 503, {
 				...blocked,
 				problem: {
@@ -173,6 +179,7 @@ export const actions: Actions = {
 		} catch (err) {
 			return actionFailed(err, { bucket });
 		}
+		await setBucketHint(cookies, locals.member!.id, null);
 		if (!result.replay) return result;
 		const live = await newestFirstKey(locals, bucket).catch(() => null);
 		return live ? { replay: { id: live.id, bucket } } : result;

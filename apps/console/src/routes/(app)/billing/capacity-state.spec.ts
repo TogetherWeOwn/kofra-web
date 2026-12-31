@@ -5,7 +5,7 @@ import { expect, test, vi } from 'vitest';
 import type { BillingState } from '#lib/server/billing.js';
 import { actions, load as startLoad } from '../start/+page.server.js';
 import StartPage from '../start/+page.svelte';
-import { load } from './+page.server.js';
+import { actions as billingActions, load } from './+page.server.js';
 import Page from './+page.svelte';
 import type { PageProps } from './$types';
 
@@ -14,15 +14,35 @@ vi.mock('$app/state', () => ({ page: { data: {} } }));
 
 type Capacity = Pick<BillingState, 'status' | 'capacity_status' | 'card_missing'>;
 
-const eventFor = (path: string, state: Capacity & Partial<BillingState>, stored = false) => ({
+function cookieJar() {
+	const values = new Map<string, string>();
+	return {
+		get: (name: string) => values.get(name),
+		set: vi.fn((name: string, value: string) => values.set(name, value)),
+		delete: (name: string) => values.delete(name)
+	};
+}
+
+type Visit = {
+	cookies?: ReturnType<typeof cookieJar>;
+	workspace?: string;
+	stored?: boolean;
+	member?: string;
+};
+
+const eventFor = (
+	path: string,
+	state: Capacity & Partial<BillingState>,
+	{ cookies = cookieJar(), workspace = 'ws_1', stored = false, member = 'active' }: Visit = {}
+) => ({
 	url: new URL(path, 'https://console.example'),
-	cookies: { get: () => undefined },
-	request: new Request('https://console.example'),
+	cookies,
+	request: new Request(new URL(path, 'https://console.example')),
 	platform: undefined,
 	depends: () => {},
 	locals: {
 		mode: 'live',
-		member: { id: 'ws_1', state: 'active' },
+		member: { id: workspace, state: member },
 		workspace: { features: { billing: true } },
 		selfServe: { on: true, webdavEndpoint: null },
 		api: { keys: { list: async () => ({ data: [], next_cursor: null }) } },
@@ -44,8 +64,8 @@ const eventFor = (path: string, state: Capacity & Partial<BillingState>, stored 
 	}
 });
 
-async function billingPage(state: Capacity & Partial<BillingState>, query = '') {
-	const event = eventFor(`/billing${query}`, state);
+async function billingPage(state: Capacity & Partial<BillingState>, query = '', visit?: Visit) {
+	const event = eventFor(`/billing${query}`, state, visit);
 	const data = await load(event as unknown as Parameters<typeof load>[0]);
 	return render(Page, { props: { data, form: null } as unknown as PageProps }).body;
 }
@@ -54,10 +74,9 @@ async function startPage(
 	state: Capacity & Partial<BillingState>,
 	query = '',
 	form: unknown = null,
-	{ stored = false, member = 'active' } = {}
+	visit?: Visit
 ) {
-	const event = eventFor(`/start${query}`, state, stored);
-	event.locals.member.state = member;
+	const event = eventFor(`/start${query}`, state, visit);
 	const data = await startLoad(event as unknown as Parameters<typeof startLoad>[0]);
 	const props = { data, form } as unknown as ComponentProps<typeof StartPage>;
 	return render(StartPage, { props }).body;
@@ -123,13 +142,18 @@ const unavailable = 'unavailable' as const;
 async function blockedProvision(
 	action: boolean | undefined | typeof unavailable,
 	portal?: boolean,
-	bucket = 'files-ab12cd'
+	bucket = 'files-ab12cd',
+	visit?: Visit
 ) {
-	const event = eventFor('/start', {
-		...cardRemoved,
-		card_missing: action === unavailable ? undefined : action,
-		portal
-	});
+	const event = eventFor(
+		'/start',
+		{
+			...cardRemoved,
+			card_missing: action === unavailable ? undefined : action,
+			portal
+		},
+		visit
+	);
 	if (action === unavailable)
 		event.locals.apiFetch = async () => new Response(null, { status: 503 });
 	event.request = new Request(event.url, {
@@ -140,13 +164,15 @@ async function blockedProvision(
 	if (!isActionFailure(result)) throw new Error('Expected provision to fail');
 	expect(result.status).toBe(action === unavailable ? 503 : 409);
 	if (action === true) expect(result.data).toMatchObject({ problem: { message: noCard } });
-	else
+	else {
+		expect(event.cookies.set).not.toHaveBeenCalled();
 		expect(result.data).toMatchObject({
 			problem: {
 				message: action === unavailable ? 'Billing is temporarily unavailable.' : unconfirmed,
 				hint: 'Reload this page in a moment.'
 			}
 		});
+	}
 	return result.data;
 }
 
@@ -221,19 +247,84 @@ test.each([true, false, undefined, unavailable] as const)(
 	}
 );
 
-test('retries each blocked bucket and clears the alert on successful provision', async () => {
+test('restores the bucket on a new Get started visit after repeated portal trips', async () => {
+	const cookies = cookieJar();
+	const form = await blockedProvision(true, true, ' Team-Photos ', { cookies });
+	const portal = billingActions.portal!;
+	const url = 'https://billing.stripe.com/test';
+	async function visitPortal(previous: unknown, returned: Capacity) {
+		const held = await startPage(cardRemoved, '', previous, { cookies });
+		expect(held).toContain('action="/billing?/portal"');
+		const event = eventFor('/billing?/portal', cardRemoved, { cookies });
+		event.request = new Request(event.url, { method: 'POST' });
+		const apiFetch = vi.fn(async () => Response.json({ url }));
+		event.locals.apiFetch = apiFetch;
+		await expect(portal(event as unknown as Parameters<typeof portal>[0])).rejects.toMatchObject({
+			status: 303,
+			location: url
+		});
+		expect(apiFetch).toHaveBeenCalledExactlyOnceWith('/billing/v1/portal', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: '{}'
+		});
+		expect(await billingPage(returned, '', { cookies })).not.toContain('team-photos');
+	}
+	await visitPortal(form, cardRemoved);
+	await visitPortal(null, paid);
+	const body = await startPage(paid, '', null, { cookies });
+	expect(body).toContain('value="team-photos"');
+	expect(body).not.toContain('role="alert"');
+});
+
+test('keeps a short-lived bucket hint through Open Billing and prefers an explicit bucket', async ({
+	onTestFinished
+}) => {
+	const now = Date.UTC(2026, 11, 5, 12);
+	vi.useFakeTimers({ now, toFake: ['Date'] });
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
+	const cookies = cookieJar();
+	const form = await blockedProvision(true, false, 'team-photos', { cookies });
+	expect(cookies.set).toHaveBeenCalledExactlyOnceWith(
+		expect.stringMatching(/^__Host-/),
+		`${now}:team-photos`,
+		{ httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 1800 }
+	);
+	expect(await startPage({ ...cardRemoved, portal: false }, '', form, { cookies })).toContain(
+		'href="/billing"'
+	);
+	await billingPage(paid, '', { cookies });
+	const visit = (query = '') => startPage(paid, query, null, { cookies });
+	expect(await visit('?bucket=explicit-name')).toContain('value="explicit-name"');
+	expect(await visit('?bucket=Bad_Name')).toContain('value="team-photos"');
+	const expiry = now + 30 * 60_000;
+	vi.setSystemTime(expiry);
+	expect(await visit()).toMatch(/value="files-[a-z0-9]{6}"/);
+	const [name] = cookies.set.mock.calls[0]!;
+	cookies.set(name, `${expiry}:bad_name`);
+	expect(await visit()).toMatch(/value="files-[a-z0-9]{6}"/);
+});
+
+test('retries each blocked bucket and clears only this workspace’s hint and alert on success', async () => {
+	const cookies = cookieJar();
+	const other = { cookies, workspace: 'ws_2' };
 	const bucket = 'second-bucket';
 	async function retry(name: string) {
-		const form = await blockedProvision(true, true, name);
-		const body = await startPage(paid, '?bucket=older-bucket', form);
+		const form = await blockedProvision(true, true, name, { cookies });
+		const body = await startPage(paid, '?bucket=older-bucket', form, { cookies });
 		expect(body.match(/role="alert"/g)).toHaveLength(1);
 		expect(body).toContain(`value="${name}"`);
 		expect(body).not.toContain('older-bucket');
 	}
 
 	await retry('first-bucket');
+	expect(await startPage(paid, '', null, other)).not.toContain('first-bucket');
+	await blockedProvision(true, true, 'other-bucket', other);
 	await retry(bucket);
-	const event = eventFor('/start', paid);
+	expect(await startPage(paid, '', null, { cookies })).toContain(`value="${bucket}"`);
+	const event = eventFor('/start', paid, { cookies });
 	event.request = new Request(event.url, { method: 'POST', body: new URLSearchParams({ bucket }) });
 	const create = vi.fn(async () => ({ name: bucket }));
 	Object.assign(event.locals.api, { buckets: { create } });
@@ -248,9 +339,12 @@ test('retries each blocked bucket and clears the alert on successful provision',
 	});
 	const result = await provision(event as unknown as Parameters<typeof provision>[0]);
 	expect(create).toHaveBeenCalledExactlyOnceWith({ body: { name: bucket } });
-	const body = await startPage(paid, '', result);
+	const body = await startPage(paid, '', result, { cookies });
 	expect(body).toContain(`Upload your first file to ${bucket}`);
 	expect(body).not.toMatch(/role="alert"|Try again|Add a card|Create bucket and key/);
+	await billingPage(paid, '', { cookies });
+	expect(await startPage(paid, '', null, { cookies })).not.toContain(bucket);
+	expect(await startPage(paid, '', null, other)).toContain('value="other-bucket"');
 });
 
 const portals = [true, false, undefined];
