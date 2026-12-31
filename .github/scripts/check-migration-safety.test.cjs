@@ -165,6 +165,18 @@ test("changes outside the migration directory do not enter the check", (t) => {
   check(0, /Checked 0 migration/);
 });
 
+test("allows removing the last comment but keeps the migration file", (t) => {
+  const { git, snapshot, check } = repository(t, { [pending]: "-- archive\n" });
+  for (const contents of ["\n", ""]) {
+    snapshot({ [pending]: contents });
+    assert.equal(git("ls-tree", "--name-only", "HEAD", "--", pending), pending);
+    assert.equal(git("cat-file", "-s", "HEAD:" + pending), String(contents.length));
+    check(0, /Checked 1 migration/);
+  }
+  snapshot({ [pending]: null });
+  check(1, /committed migrations/);
+});
+
 test("accepts comment edits without rechecking historical DDL", (t) => {
   const { snapshot, check } = repository(t, {
     [pending]: "DROP TABLE legacy; -- old",

@@ -296,8 +296,7 @@ function run(base, dirs) {
     const [oldMode, mode, oldId, newId, status] = changed[i].split(" ");
     const regular = mode === "100644" || mode === "100755";
     if (regular && status === "M" && oldMode === ":" + mode) {
-      const current = readMigration(newId);
-      if (current.length && migrationSql(current) === migrationSql(readMigration(oldId))) continue;
+      if (migrationSql(readMigration(newId)) === migrationSql(readMigration(oldId))) continue;
     }
     if (!regular || status !== "A") {
       failed = true;
