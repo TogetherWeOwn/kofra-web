@@ -28,19 +28,26 @@
 	/** `?/renamePasskey&…` posts to the action `renamePasskey`. */
 	const actionName = (url: URL) => url.search.slice(2).split('&', 1)[0]!;
 	const bringsCodes = new Set(['totpConfirm', 'recovery']);
+	const removesFactor = new Set(['removePasskey', 'totpDisable']);
 
 	type Outcome = Parameters<Exclude<Awaited<ReturnType<SubmitFunction>>, void>>[0];
 	async function settle({ update, result }: Outcome, name: string, sent: FormData) {
 		if (codes?.shown && result.type === 'error') {
 			// The error page would replace the codes, so the form says what went wrong.
 			const { message, hint } = result.error;
+			// For a pre-action HTTP refusal, SvelteKit puts the status in the error body.
+			const status =
+				result.status ??
+				('status' in result.error && typeof result.error.status === 'number'
+					? result.error.status
+					: 500);
 			await applyAction({
 				type: 'failure',
-				status: result.status ?? 500,
+				status,
 				location: location.href,
 				data: { section: name, confirming: name === 'totpConfirm', problem: { message, hint } }
 			});
-			if (!refusedBefore(result.status)) codes.unsure(name);
+			if (!refusedBefore(status)) codes.unsure(name);
 			return;
 		}
 		const done =
@@ -49,6 +56,10 @@
 				new URL(result.location, location.href).pathname === page.url.pathname);
 		if (codes?.held && done) {
 			codes.changed(name, sent, result.type === 'success' ? result.data : undefined);
+		}
+		if (result.type === 'success' && typeof result.data?.lastFactorRemoved === 'string') {
+			await applyAction({ type: 'redirect', status: 303, location: result.data.lastFactorRemoved });
+			return;
 		}
 		const once =
 			result.type === 'success' &&
@@ -74,6 +85,7 @@
 	class:form={styled}
 	use:enhance={enhanceOnce(({ action: url, formData, formElement }) => {
 		const name = actionName(url);
+		if (codes?.held && removesFactor.has(name)) formData.set('stay', '1');
 		const release = bringsCodes.has(name) ? codes?.hold() : undefined;
 		return async (outcome) => {
 			try {

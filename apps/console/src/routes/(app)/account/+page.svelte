@@ -101,6 +101,11 @@
 			if (['recovery', 'removePasskey', 'totpDisable'].includes(action)) codes = null;
 		},
 		changed(action, sent, answer) {
+			if (answer?.lastFactorRemoved) {
+				codes = null;
+				learn({ passkeys: [], totp: false, codesLeft: 0, readLater: false });
+				return;
+			}
 			const id = sent.get('id');
 			learn({ readLater: true });
 			if (action === 'removePasskey') learn({ passkeys: passkeys.filter((key) => key.id !== id) });
@@ -116,7 +121,7 @@
 				const row = { ...sessions.find((session) => session.current)!, id: String(answer.session) };
 				learn({ csrf: String(answer.csrf), sessions: [row] });
 			}
-			// Without a second factor the codes no longer work, and the form reads the page as usual.
+			// Keep the existing fallback if the server could not read the factor count.
 			if (codes && !totpEnabled && !hasPasskeys) {
 				codes = null;
 				learn({ codesLeft: 0, readLater: false });

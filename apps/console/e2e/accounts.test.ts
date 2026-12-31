@@ -834,6 +834,74 @@ test('a refused form says why while recovery codes are on screen and the address
 	await expect(page.getByText('No passkeys yet.')).toBeVisible();
 });
 
+test('a password change in another tab refuses new recovery codes without losing the reveal', async ({
+	page
+}) => {
+	await login(page, mfa);
+	await expect(page.getByRole('heading', { name: 'Two-step verification' })).toBeVisible();
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	await page.getByLabel('Code', { exact: true }).fill('123456');
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	await page.goto('/account');
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	const recovery = page.getByRole('region', { name: 'Recovery codes' });
+	const createCodes = recovery.getByRole('button', { name: 'Create new codes' });
+	await createCodes.click();
+	const codes = recovery.locator('pre.code-block');
+	await expect(codes).toBeVisible();
+	const original = (await codes.textContent())!;
+
+	const other = await page.context().newPage();
+	const temporary = 'temporary horse battery staple';
+	async function changePassword(current: string, next: string) {
+		await other.goto('/account');
+		await other.locator('html[data-ready]').waitFor({ state: 'attached' });
+		const password = other.getByRole('region', { name: 'Password', exact: true });
+		const currentPassword = password.getByLabel('Current password');
+		if (await currentPassword.count()) await currentPassword.fill(current);
+		await password.getByLabel('New password').fill(next);
+		await password.getByRole('button', { name: 'Change' }).click();
+		await expect(password.getByText('Password changed.')).toBeVisible();
+	}
+	await changePassword(existingPassword, temporary);
+
+	const reads = trackAccountGets(page);
+	const refused = page.waitForResponse('**/account?/recovery');
+	try {
+		await createCodes.click();
+		expect((await refused).status()).toBe(403);
+		await expect(recovery.getByText('so nothing was changed.', { exact: false })).toBeVisible();
+		await expect(recovery.getByText('Reload the page and try again.')).toBeVisible();
+		await expect(codes).toHaveText(original);
+		expect(reads.seen).toEqual([]);
+	} finally {
+		reads.stop();
+		await changePassword(temporary, existingPassword);
+	}
+});
+
+test('removing the last passkey clears codes even when another tab removed the first', async ({
+	page
+}) => {
+	const { codes, passkeys } = await firstPasskeyCodes(page, ['First', 'Last']);
+	const other = await page.context().newPage();
+	await other.goto('/account');
+	await other.getByRole('link', { name: 'Remove First' }).click();
+	await other.getByRole('button', { name: 'Remove passkey' }).click();
+	await expect(other.getByRole('cell', { name: 'First', exact: true })).toHaveCount(0);
+
+	await expect(passkeys.getByRole('cell', { name: 'First', exact: true })).toBeVisible();
+	await expect(codes).toBeVisible();
+	await page.getByRole('link', { name: 'Remove Last' }).click();
+	await page.getByRole('button', { name: 'Remove passkey' }).click();
+	await expect(codes).toHaveCount(0);
+	await expect(passkeys.getByText('No passkeys yet.')).toBeVisible();
+	const recovery = page.getByRole('region', { name: 'Recovery codes' });
+	await expect(recovery.getByText('0 left')).toBeVisible();
+	await expect(recovery.getByRole('button', { name: 'Create new codes' })).toHaveCount(0);
+});
+
 test('a lost answer to removing one of two passkeys takes the recovery codes away', async ({
 	page
 }) => {

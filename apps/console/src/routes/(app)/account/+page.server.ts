@@ -46,6 +46,21 @@ function action<T extends Record<string, unknown>>(
 	};
 }
 
+async function afterFactorRemoval(
+	client: AccountClient,
+	form: FormData,
+	event: RequestEvent,
+	location: string
+) {
+	if (form.has('stay') && event.request.headers.has('x-sveltekit-action')) {
+		// Both deletes return 204 even when another factor remains. Read after the deletion
+		// because the factors shown in the tab may be stale.
+		const me = await client.resolve().catch(() => null);
+		if (me?.user?.totp === false && me.user.passkeys === 0) return { lastFactorRemoved: location };
+	}
+	redirect(303, location);
+}
+
 export const actions = {
 	profile: action(
 		'profile',
@@ -103,9 +118,9 @@ export const actions = {
 		},
 		{ code_invalid: 'code', invalid_credentials: 'password' }
 	),
-	totpDisable: action('totpDisable', async (client) => {
+	totpDisable: action('totpDisable', async (client, form, event) => {
 		await client.totpDisable();
-		redirect(303, '/account#two-step');
+		return afterFactorRemoval(client, form, event, '/account#two-step');
 	}),
 	recovery: action('recovery', async (client) => {
 		const answer = await client.newRecoveryCodes();
@@ -115,9 +130,9 @@ export const actions = {
 		await client.renamePasskey(field(form, 'id'), field(form, 'name').trim());
 		return { saved: true };
 	}),
-	removePasskey: action('removePasskey', async (client, form) => {
+	removePasskey: action('removePasskey', async (client, form, event) => {
 		await client.removePasskey(field(form, 'id'));
-		redirect(303, '/account#passkeys');
+		return afterFactorRemoval(client, form, event, '/account#passkeys');
 	}),
 	revoke: action('revoke', async (client, form, event) => {
 		const id = field(form, 'id');
