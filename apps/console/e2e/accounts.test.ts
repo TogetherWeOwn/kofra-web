@@ -902,6 +902,106 @@ test('removing the last passkey clears codes even when another tab removed the f
 	await expect(recovery.getByRole('button', { name: 'Create new codes' })).toHaveCount(0);
 });
 
+test('turning off the authenticator keeps revealed codes when another tab added a passkey', async ({
+	page
+}) => {
+	await login(page, 'recovery@example.com');
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	const twoStep = page.getByRole('region', { name: 'Two-step verification' });
+	await page.goto('/account');
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	await twoStep.getByRole('button', { name: 'Set up' }).click();
+	await page.locator('#totp-code').fill('123456');
+	await page.locator('#totp-password').fill(existingPassword);
+	await twoStep.getByRole('button', { name: 'Confirm setup' }).click();
+	await expect(twoStep.locator('pre.code-block')).toBeVisible();
+
+	await page.goto(`/confirm-identity?${new URLSearchParams({ next: '/account?disable=1' })}`);
+	await page.getByLabel('Password').fill(existingPassword);
+	await page.getByLabel('Code').fill('123456');
+	await page.getByRole('button', { name: 'Confirm' }).click();
+	await expect(page).toHaveURL('/account?disable=1');
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	const recovery = page.getByRole('region', { name: 'Recovery codes' });
+	const createCodes = recovery.getByRole('button', { name: 'Create new codes' });
+	const codes = recovery.locator('pre.code-block');
+	await createCodes.click();
+	await expect(codes).toBeVisible();
+	const original = (await codes.textContent())!;
+
+	const other = await page.context().newPage();
+	const cdp = await other.context().newCDPSession(other);
+	await cdp.send('WebAuthn.enable');
+	await cdp.send('WebAuthn.addVirtualAuthenticator', {
+		options: {
+			protocol: 'ctap2',
+			transport: 'internal',
+			hasResidentKey: true,
+			hasUserVerification: true,
+			isUserVerified: true
+		}
+	});
+	await other.goto('/account');
+	await other.getByRole('button', { name: 'Add a passkey' }).click();
+	await other.getByLabel('Passkey name').fill('Added in another tab');
+	await other.getByRole('button', { name: 'Create passkey' }).click();
+	await expect(
+		other.getByRole('cell', { name: 'Added in another tab', exact: true })
+	).toBeVisible();
+
+	await expect(page.getByText('No passkeys yet.')).toBeVisible();
+	const reads = trackAccountGets(page);
+	try {
+		await twoStep.getByRole('button', { name: 'Turn off' }).click();
+		await expect(twoStep.getByText('Off', { exact: true })).toBeVisible();
+		await expect(codes).toHaveText(original);
+		await expect(recovery.getByText('10 left')).toBeVisible();
+		await expect(createCodes).toBeVisible();
+		expect(reads.seen).toEqual([]);
+	} finally {
+		reads.stop();
+		await other.reload();
+		await removeOnlyPasskey(other, 'Added in another tab');
+	}
+});
+
+test('a delayed Create new codes answer cannot reveal codes revoked by the last passkey removal', async ({
+	page
+}) => {
+	await firstPasskeyCodes(page, ['Last authenticator']);
+	await page.reload();
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	const recovery = page.getByRole('region', { name: 'Recovery codes' });
+	const createCodes = recovery.getByRole('button', { name: 'Create new codes' });
+	const codes = page.locator('pre.code-block');
+	await expect(codes).toHaveCount(0);
+	const button = await createCodes.elementHandle();
+	const held = Promise.withResolvers<void>();
+	const made = Promise.withResolvers<number>();
+	const posts = '**/account?/recovery';
+	await page.route(posts, async (route) => {
+		const response = await route.fetch({ maxRedirects: 0 });
+		made.resolve(response.status());
+		await held.promise;
+		await route.fulfill({ response });
+	});
+	const delivered = page.waitForResponse(posts);
+	try {
+		await createCodes.click();
+		expect(await made.promise).toBe(200);
+		await removeOnlyPasskey(page, 'Last authenticator');
+		await expect(recovery.getByText('0 left')).toBeVisible();
+	} finally {
+		held.resolve();
+	}
+	expect((await delivered).ok()).toBe(true);
+	// The button was detached by the removal. Its busy marker still tracks the reply callback.
+	await page.waitForFunction((node) => !node.hasAttribute('aria-disabled'), button);
+	await expect(codes).toHaveCount(0);
+	await expect(recovery.getByText('0 left')).toBeVisible();
+	await expect(createCodes).toHaveCount(0);
+});
+
 test('a lost answer to removing one of two passkeys takes the recovery codes away', async ({
 	page
 }) => {

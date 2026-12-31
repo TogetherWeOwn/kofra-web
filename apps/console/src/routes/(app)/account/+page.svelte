@@ -12,7 +12,7 @@
 	import Recovery from '#lib/components/account/Recovery.svelte';
 	import Devices from '#lib/components/account/Devices.svelte';
 	import SecurityLog from '#lib/components/account/SecurityLog.svelte';
-	import { provideKeptCodes } from '#lib/components/account/kept-codes.js';
+	import { provideKeptCodes, removesFactor } from '#lib/components/account/kept-codes.js';
 
 	let { data, form } = $props();
 	const user = $derived(data.user);
@@ -20,6 +20,7 @@
 	/** What changed here after `data` was read. The page shows it until `data` is read again. */
 	type News = {
 		passkeys: Passkey[];
+		passkeyCount: number;
 		sessions: SessionRow[];
 		codesLeft: number;
 		totp: boolean;
@@ -55,13 +56,18 @@
 	/** Answers on their way that can bring codes. */
 	let waiting = $state(0);
 	const held = $derived(codes !== null || waiting > 0);
+	let recoveryRevocation = 0;
 	const codesOf = (from: Codes['from']) => (codes?.from === from ? codes.list : null);
 
 	const passkeys = $derived(news?.passkeys ?? data.passkeys);
 	const sessions = $derived(news?.sessions ?? data.sessions);
 	const csrf = $derived(news?.csrf ?? data.accountCsrf);
 	const totpEnabled = $derived(news?.totp ?? (user.totp || codes?.from === 'totpConfirm'));
-	const hasPasskeys = $derived(passkeys.length > 0 || (!news?.passkeys && user.passkeys > 0));
+	const hasPasskeys = $derived(
+		news?.passkeyCount !== undefined
+			? news.passkeyCount > 0
+			: passkeys.length > 0 || (!news?.passkeys && user.passkeys > 0)
+	);
 	const recoveryCodesLeft = $derived(
 		codes?.list.length ?? news?.codesLeft ?? user.recovery_codes_left
 	);
@@ -87,6 +93,9 @@
 		get held() {
 			return held;
 		},
+		get recoveryRevocation() {
+			return recoveryRevocation;
+		},
 		hold() {
 			waiting += 1;
 			stopRead();
@@ -98,22 +107,27 @@
 		unsure(action) {
 			// The codes on screen may have been replaced or voided already, so they are not safe to save.
 			// Which second factors are left is only certain after a read.
-			if (['recovery', 'removePasskey', 'totpDisable'].includes(action)) codes = null;
+			if (removesFactor(action)) recoveryRevocation += 1;
+			if (action === 'recovery' || removesFactor(action)) codes = null;
 		},
 		changed(action, sent, answer) {
-			if (answer?.lastFactorRemoved) {
+			const { totp, passkeyCount } = answer ?? {};
+			const factorsKnown = typeof totp === 'boolean' && typeof passkeyCount === 'number';
+			if (factorsKnown && !totp && passkeyCount === 0) {
+				recoveryRevocation += 1;
 				codes = null;
-				learn({ passkeys: [], totp: false, codesLeft: 0, readLater: false });
+				learn({ passkeys: [], passkeyCount, totp, codesLeft: 0, readLater: false });
 				return;
 			}
 			const id = sent.get('id');
 			learn({ readLater: true });
-			if (action === 'removePasskey') learn({ passkeys: passkeys.filter((key) => key.id !== id) });
+			if (action === 'removePasskey')
+				learn({ passkeys: passkeys.filter((key) => key.id !== id), passkeyCount: undefined });
 			else if (action === 'renamePasskey') {
 				const name = String(sent.get('name')).trim();
 				learn({ passkeys: passkeys.map((key) => (key.id === id ? { ...key, name } : key)) });
 			} else if (action === 'totpConfirm') learn({ totp: true });
-			else if (action === 'totpDisable') learn({ totp: false });
+			else if (action === 'totpDisable') learn({ totp: false, passkeyCount: undefined });
 			else if (action === 'revoke') learn({ sessions: sessions.filter((row) => row.id !== id) });
 			else if (action === 'revokeOthers')
 				learn({ sessions: sessions.filter((row) => row.current) });
@@ -121,8 +135,14 @@
 				const row = { ...sessions.find((session) => session.current)!, id: String(answer.session) };
 				learn({ csrf: String(answer.csrf), sessions: [row] });
 			}
-			// Keep the existing fallback if the server could not read the factor count.
-			if (codes && !totpEnabled && !hasPasskeys) {
+			if (factorsKnown) {
+				learn({ totp, passkeyCount });
+				return;
+			}
+			// Keep the local fallback if the post-removal read failed.
+			const removed = removesFactor(action);
+			if ((codes || (removed && waiting)) && !totpEnabled && !hasPasskeys) {
+				if (removed) recoveryRevocation += 1;
 				codes = null;
 				learn({ codesLeft: 0, readLater: false });
 			}
@@ -158,7 +178,7 @@
 	});
 
 	async function recordPasskey(passkey: Passkey, list: string[] | null) {
-		learn({ passkeys: [...passkeys, passkey], readLater: true });
+		learn({ passkeys: [...passkeys, passkey], passkeyCount: undefined, readLater: true });
 		if (list) show({ from: 'passkeys', list });
 	}
 </script>

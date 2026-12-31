@@ -6,6 +6,8 @@ export interface KeptCodes {
 	readonly shown: boolean;
 	/** Nothing may read the page: codes are on screen, or an answer that can bring them is on its way. */
 	readonly held: boolean;
+	/** Changes when removing a factor revoked recovery codes or may have done so. */
+	readonly recoveryRevocation: number;
 	/** Holds reads until the returned function is called. */
 	hold(): () => void;
 	/** Reads the page once nothing holds it any more. */
@@ -20,3 +22,6 @@ const key = Symbol('kept recovery codes');
 
 export const provideKeptCodes = (codes: KeptCodes) => setContext(key, codes);
 export const keptCodes = () => getContext<KeptCodes | undefined>(key);
+
+export const removesFactor = (action: string) =>
+	action === 'removePasskey' || action === 'totpDisable';

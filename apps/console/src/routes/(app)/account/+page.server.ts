@@ -56,7 +56,13 @@ async function afterFactorRemoval(
 		// Both deletes return 204 even when another factor remains. Read after the deletion
 		// because the factors shown in the tab may be stale.
 		const me = await client.resolve().catch(() => null);
-		if (me?.user?.totp === false && me.user.passkeys === 0) return { lastFactorRemoved: location };
+		const user = me?.user;
+		if (
+			typeof user?.totp === 'boolean' &&
+			Number.isSafeInteger(user.passkeys) &&
+			user.passkeys >= 0
+		)
+			return { factorRemovalLocation: location, totp: user.totp, passkeyCount: user.passkeys };
 	}
 	redirect(303, location);
 }

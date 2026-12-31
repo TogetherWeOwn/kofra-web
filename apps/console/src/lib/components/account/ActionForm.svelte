@@ -6,7 +6,7 @@
 	import type { Snippet } from 'svelte';
 	import type { ShownProblem } from '#lib/types.js';
 	import ProblemNotice from '../ProblemNotice.svelte';
-	import { keptCodes } from './kept-codes.js';
+	import { keptCodes, removesFactor } from './kept-codes.js';
 
 	let {
 		action,
@@ -28,7 +28,6 @@
 	/** `?/renamePasskey&…` posts to the action `renamePasskey`. */
 	const actionName = (url: URL) => url.search.slice(2).split('&', 1)[0]!;
 	const bringsCodes = new Set(['totpConfirm', 'recovery']);
-	const removesFactor = new Set(['removePasskey', 'totpDisable']);
 
 	type Outcome = Parameters<Exclude<Awaited<ReturnType<SubmitFunction>>, void>>[0];
 	async function settle({ update, result }: Outcome, name: string, sent: FormData) {
@@ -57,8 +56,12 @@
 		if (codes?.held && done) {
 			codes.changed(name, sent, result.type === 'success' ? result.data : undefined);
 		}
-		if (result.type === 'success' && typeof result.data?.lastFactorRemoved === 'string') {
-			await applyAction({ type: 'redirect', status: 303, location: result.data.lastFactorRemoved });
+		if (result.type === 'success' && typeof result.data?.factorRemovalLocation === 'string') {
+			await applyAction({
+				type: 'redirect',
+				status: 303,
+				location: result.data.factorRemovalLocation
+			});
 			return;
 		}
 		const once =
@@ -85,10 +88,18 @@
 	class:form={styled}
 	use:enhance={enhanceOnce(({ action: url, formData, formElement }) => {
 		const name = actionName(url);
-		if (codes?.held && removesFactor.has(name)) formData.set('stay', '1');
+		if (codes?.held && removesFactor(name)) formData.set('stay', '1');
+		const recoveryRevocation = codes?.recoveryRevocation;
 		const release = bringsCodes.has(name) ? codes?.hold() : undefined;
 		return async (outcome) => {
 			try {
+				// A successful reply can arrive after removing the factor that kept its codes valid.
+				if (
+					name === 'recovery' &&
+					outcome.result.type === 'success' &&
+					recoveryRevocation !== codes?.recoveryRevocation
+				)
+					return;
 				await settle(outcome, name, formData);
 				if (outcome.result.type === 'failure') await focusFirstInvalid(formElement);
 			} finally {
