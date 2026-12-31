@@ -16,6 +16,8 @@ export const load: PageServerLoad = async (event) => {
 	]);
 	return {
 		user: me.user,
+		// Query-only Account navigation can reuse layout data from before a password change.
+		accountCsrf: me.csrf,
 		passkeys: passkeys.data,
 		defaultPasskeyName: `Passkey on ${deviceLabel(event.request.headers.get('User-Agent') ?? '')}`,
 		passwordOptional: me.session.level === 2 && freshStep(me.session.step_at),

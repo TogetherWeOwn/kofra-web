@@ -1005,6 +1005,43 @@ async function changePassword(page: Page) {
 	await expect(password.getByText('Password changed.')).toBeVisible();
 }
 
+test('Account forms still work after closing an open question with the sidebar link', async ({
+	page
+}) => {
+	await login(page, mfa);
+	await page.getByLabel('Code', { exact: true }).fill('123456');
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+
+	const account = page.getByRole('link', { name: 'Account', exact: true });
+	await account.click();
+	const twoStep = page.getByRole('region', { name: 'Two-step verification' });
+	await twoStep.getByRole('link', { name: 'Turn off', exact: true }).click();
+	const question = twoStep.getByText('Turn off the authenticator app?', { exact: false });
+	await expect(question).toBeVisible();
+
+	const recovery = page.getByRole('region', { name: 'Recovery codes' });
+	const createCodes = recovery.getByRole('button', { name: 'Create new codes' });
+	const codes = recovery.locator('pre.code-block');
+	await createCodes.click();
+	await expect(codes).toBeVisible();
+	await changePassword(page);
+	await expect(codes).toBeVisible();
+	await expect(question).toBeVisible();
+
+	await account.click();
+	await expect(page).toHaveURL('/account');
+	await expect(question).toHaveCount(0);
+	await expect(codes).toHaveCount(0);
+
+	await page.getByLabel('Name', { exact: true }).fill('Updated profile');
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(page.getByText('Profile saved.')).toBeVisible();
+	await createCodes.click();
+	await expect(codes).toBeVisible();
+});
+
 test('external links work and internal links refresh after a password change under recovery codes', async ({
 	page
 }) => {

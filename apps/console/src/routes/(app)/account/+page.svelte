@@ -59,7 +59,7 @@
 
 	const passkeys = $derived(news?.passkeys ?? data.passkeys);
 	const sessions = $derived(news?.sessions ?? data.sessions);
-	const csrf = $derived(news?.csrf ?? data.csrf);
+	const csrf = $derived(news?.csrf ?? data.accountCsrf);
 	const totpEnabled = $derived(news?.totp ?? (user.totp || codes?.from === 'totpConfirm'));
 	const hasPasskeys = $derived(passkeys.length > 0 || (!news?.passkeys && user.passkeys > 0));
 	const recoveryCodesLeft = $derived(
