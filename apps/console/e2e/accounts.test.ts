@@ -1227,7 +1227,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 	}) => {
 		await page.emulateMedia({ colorScheme });
 		await page.setViewportSize({ width: 390, height: 844 });
-		await login(page, owner);
+		await login(page, 'security-log@example.com');
 		await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
 		await page.goto('/account');
 		const activity = page.getByRole('region', { name: 'Recent security activity' });
