@@ -11,6 +11,8 @@
 	import ProblemNotice from '#lib/components/ProblemNotice.svelte';
 
 	let { data, form } = $props();
+	// The load after a failed POST may already see a different billing state.
+	const provisionBlocked = $derived(form?.provisionBlocked === true);
 	const created = $derived(form && 'created' in form ? form.created : null);
 	const replay = $derived(form && 'replay' in form ? form.replay : null);
 	const upload = $derived(
@@ -47,7 +49,9 @@
 	</div>
 </div>
 
-{#if form?.problem}<ProblemNotice problem={form.problem} />{/if}
+{#if form?.problem && !provisionBlocked}
+	<ProblemNotice problem={form.problem} />
+{/if}
 {#if data.checkoutReturn && !created && !replay}
 	<CheckoutReturn status={data.checkoutReturn} route="/(app)/start" />
 {/if}
@@ -93,10 +97,12 @@
 	</Notice>
 {:else if data.stage === 'billing'}
 	{#if data.hold}
-		<Notice tone="info" title={data.hold.title}>
-			{#if data.hold.message !== form?.problem?.message}
-				<p>{data.hold.message}</p>
-			{/if}
+		<Notice
+			tone={provisionBlocked ? 'danger' : 'info'}
+			title={data.hold.title}
+			live={provisionBlocked}
+		>
+			<p>{data.hold.message}</p>
 			{#if data.hold.portal}
 				<form method="POST" action="{resolve('/(app)/billing')}?/portal" class="portal-form">
 					<Csrf />
@@ -128,6 +134,9 @@
 			<p><a href={resolve('/(app)/buckets')}>Open your buckets</a></p>
 		</Notice>
 	{:else}
+		{#if provisionBlocked}
+			<ProblemNotice problem={{ message: 'The bucket and key were not created. Try again.' }} />
+		{/if}
 		<section class="card pad" aria-labelledby="bucket-h">
 			<h2 id="bucket-h">2. Create your first bucket and key</h2>
 			{#if data.resumed}<p>

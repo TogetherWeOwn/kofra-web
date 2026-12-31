@@ -25,8 +25,10 @@ const eventFor = (path: string, state: Capacity & Partial<BillingState>) => ({
 		member: { id: 'ws_1', state: 'active' },
 		workspace: { features: { billing: true } },
 		selfServe: { on: true, webdavEndpoint: null },
-		apiFetch: async () =>
-			Response.json({
+		api: { keys: { list: async () => ({ data: [], next_cursor: null }) } },
+		apiFetch: async (apiPath: string) => {
+			if (apiPath === '/billing/v1/first-put') return Response.json({ stored: false });
+			return Response.json({
 				plan: 'Pay as you go',
 				checkout: false,
 				checkout_unavailable: false,
@@ -36,7 +38,8 @@ const eventFor = (path: string, state: Capacity & Partial<BillingState>) => ({
 				actions: { cancel: false, withdraw: false, pending: false },
 				usage: { stored_bytes: 0, stored_gb_month: 0, requests: 0 },
 				...state
-			})
+			});
+		}
 	}
 });
 
@@ -112,35 +115,78 @@ const cardRemoved = {
 const provision = actions.provision!;
 const unconfirmed = 'Your payment is not confirmed yet.';
 
-for (const portal of [true, false]) {
+const unavailable = 'unavailable' as const;
+
+async function blockedProvision(
+	action: boolean | undefined | typeof unavailable,
+	portal?: boolean
+) {
+	const event = eventFor('/start', {
+		...cardRemoved,
+		card_missing: action === unavailable ? undefined : action,
+		portal
+	});
+	if (action === unavailable)
+		event.locals.apiFetch = async () => new Response(null, { status: 503 });
+	event.request = new Request(event.url, {
+		method: 'POST',
+		body: new URLSearchParams({ bucket: 'files-ab12cd' })
+	});
+	const result = await provision(event as unknown as Parameters<typeof provision>[0]);
+	if (!isActionFailure(result)) throw new Error('Expected provision to fail');
+	expect(result.status).toBe(action === unavailable ? 503 : 409);
+	if (action === true) expect(result.data).toMatchObject({ problem: { message: noCard } });
+	else
+		expect(result.data).toMatchObject({
+			problem: {
+				message: action === unavailable ? 'Billing is temporarily unavailable.' : unconfirmed,
+				hint: 'Reload this page in a moment.'
+			}
+		});
+	return result.data;
+}
+
+test.each([true, false, undefined, unavailable] as const)(
+	'offers a retry after billing recovers (action card_missing: %s)',
+	async (actionMissing) => {
+		const form = await blockedProvision(actionMissing);
+		const body = await startPage(
+			{ status: 'active', capacity_status: 'paid', card_missing: false },
+			'',
+			form
+		);
+
+		expect(body).not.toContain(noCard);
+		expect(body).not.toContain(unconfirmed);
+		expect(body).not.toContain('Billing is temporarily unavailable.');
+		expect(body).not.toContain('Reload this page');
+		expect(body).toMatch(/role="alert"[^]*?Try again\./);
+		expect(body).toContain('value="files-ab12cd"');
+		expect(body).toContain('Create bucket and key');
+	}
+);
+
+for (const portal of [true, false, undefined]) {
 	test.each([
 		{ actionMissing: true, loadMissing: true },
 		{ actionMissing: false, loadMissing: true },
-		{ actionMissing: true, loadMissing: false }
-	])(
-		`renders a failed provision once (portal: ${portal}, card missing: $actionMissing → $loadMissing)`,
+		{ actionMissing: true, loadMissing: false },
+		{ actionMissing: true, loadMissing: undefined },
+		{ actionMissing: unavailable, loadMissing: true }
+	] as const)(
+		`renders the current hold once (portal: ${portal}, card missing: $actionMissing → $loadMissing)`,
 		async ({ actionMissing, loadMissing }) => {
-			const event = eventFor('/start', { ...cardRemoved, card_missing: actionMissing, portal });
-			event.request = new Request(event.url, {
-				method: 'POST',
-				body: new URLSearchParams({ bucket: 'files-ab12cd' })
-			});
-			const result = await provision(event as unknown as Parameters<typeof provision>[0]);
-			if (!isActionFailure(result)) throw new Error('Expected provision to fail');
-			expect(result.status).toBe(409);
-			const body = await startPage(
-				{ ...cardRemoved, card_missing: loadMissing, portal },
-				'',
-				result.data
-			);
+			const form = await blockedProvision(actionMissing, portal);
+			const body = await startPage({ ...cardRemoved, card_missing: loadMissing, portal }, '', form);
 
 			expect(body.match(/role="alert"/g)).toHaveLength(1);
-			expect(body.match(/role="alert"[^]*?<\/div>/)?.[0]).toContain(
-				actionMissing ? noCard : unconfirmed
-			);
-			expect(body.split(noCard).length - 1).toBe(1);
-			if (!actionMissing) expect(body).toContain('Reload this page in a moment.');
-			if (!loadMissing) expect(body).toContain(waiting);
+			expect(body.match(/role="alert"[^]*?<\/div>/)?.[0]).toContain(loadMissing ? noCard : waiting);
+			expect(body.split(noCard).length - 1).toBe(loadMissing ? 1 : 0);
+			expect(body.split(waiting).length - 1).toBe(loadMissing ? 0 : 1);
+			expect(body).not.toContain(unconfirmed);
+			expect(body).not.toContain('Billing is temporarily unavailable.');
+			expect(body).not.toContain('Reload this page in a moment.');
+			expect(body).not.toContain('Create bucket and key');
 			if (loadMissing && portal) {
 				expect(body).toMatch(
 					/<form method="POST" action="\/billing\?\/portal"[^]*Add a card in Stripe/
@@ -152,6 +198,18 @@ for (const portal of [true, false]) {
 		}
 	);
 }
+
+test('keeps an unrelated provision error alongside the current hold', async () => {
+	const body = await startPage(cardRemoved, '', {
+		bucket: 'files-ab12cd',
+		problem: { message: 'Key limit reached.', hint: 'Revoke a key.', requestId: 'req_1' }
+	});
+	expect(body.match(/role="alert"[^]*?<\/div>/)?.[0]).toContain('Key limit reached.');
+	expect(body).toContain('Revoke a key.');
+	expect(body).toContain('req_1');
+	expect(body).toContain(noCard);
+	expect(body).toContain('Add a card in Stripe');
+});
 
 test.each(['', '?checkout=done'])('asks for a card when it was removed (%s)', async (query) => {
 	const billing = await billingPage(cardRemoved, query);

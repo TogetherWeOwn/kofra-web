@@ -143,10 +143,11 @@ export const actions: Actions = {
 		billingFor(locals);
 		const billing = await getBilling(locals.apiFetch!).catch(() => null);
 		if (billing?.capacity_status !== 'paid') {
+			const blocked = { bucket, provisionBlocked: true };
 			if (billing?.card_missing)
-				return fail(409, { bucket, problem: { message: planHold(billing).message } });
+				return fail(409, { ...blocked, problem: { message: planHold(billing).message } });
 			return fail(billing ? 409 : 503, {
-				bucket,
+				...blocked,
 				problem: {
 					message: billing
 						? 'Your payment is not confirmed yet.'
