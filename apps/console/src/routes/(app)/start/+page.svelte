@@ -145,11 +145,11 @@
 			<p><a href={resolve('/(app)/buckets')}>Open your buckets</a></p>
 		</Notice>
 	{:else}
+		{@const bucket = form && 'bucket' in form ? form.bucket : data.bucket}
 		<section class="card pad" aria-labelledby="bucket-h">
 			<h2 id="bucket-h">2. Create your first bucket and key</h2>
-			{#if data.resumed}<p>
-					You started with <strong>{data.bucket}</strong>. Continue to see its key and upload
-					commands.
+			{#if data.resumed && bucket === data.bucket}<p>
+					You started with <strong>{bucket}</strong>. Continue to see its key and upload commands.
 				</p>{/if}
 			<form method="POST" action="?/provision" aria-labelledby="bucket-h">
 				<Csrf />
@@ -164,7 +164,7 @@
 						autocomplete="off"
 						autocapitalize="none"
 						spellcheck="false"
-						defaultValue={form && 'bucket' in form ? form.bucket : data.bucket}
+						defaultValue={bucket}
 						aria-describedby="bucket-help{invalid === 'bucket' ? ' bucket-err' : ''}"
 						aria-invalid={invalid === 'bucket' ? 'true' : undefined}
 					/>

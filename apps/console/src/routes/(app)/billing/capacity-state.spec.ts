@@ -26,6 +26,7 @@ function cookieJar() {
 type Visit = {
 	cookies?: ReturnType<typeof cookieJar>;
 	workspace?: string;
+	started?: string;
 	stored?: boolean;
 	member?: string;
 };
@@ -77,6 +78,17 @@ async function startPage(
 	visit?: Visit
 ) {
 	const event = eventFor(`/start${query}`, state, visit);
+	if (visit?.started) {
+		const key = {
+			id: 'key_1',
+			name: 'First upload',
+			created_at: '2026-12-01T10:00:00Z',
+			grants: [{ bucket: visit.started, access: 'read_write' }]
+		};
+		Object.assign(event.locals.api.keys, {
+			list: async () => ({ data: [key], next_cursor: null })
+		});
+	}
 	const data = await startLoad(event as unknown as Parameters<typeof startLoad>[0]);
 	const props = { data, form } as unknown as ComponentProps<typeof StartPage>;
 	return render(StartPage, { props }).body;
@@ -139,6 +151,14 @@ const unconfirmed = 'Your payment is not confirmed yet.';
 
 const unavailable = 'unavailable' as const;
 
+async function postBucket(event: ReturnType<typeof eventFor>, bucket: string) {
+	event.request = new Request(event.url, {
+		method: 'POST',
+		body: new URLSearchParams({ bucket })
+	});
+	return provision(event as unknown as Parameters<typeof provision>[0]);
+}
+
 async function blockedProvision(
 	action: boolean | undefined | typeof unavailable,
 	portal?: boolean,
@@ -156,11 +176,7 @@ async function blockedProvision(
 	);
 	if (action === unavailable)
 		event.locals.apiFetch = async () => new Response(null, { status: 503 });
-	event.request = new Request(event.url, {
-		method: 'POST',
-		body: new URLSearchParams({ bucket })
-	});
-	const result = await provision(event as unknown as Parameters<typeof provision>[0]);
+	const result = await postBucket(event, bucket);
 	if (!isActionFailure(result)) throw new Error('Expected provision to fail');
 	expect(result.status).toBe(action === unavailable ? 503 : 409);
 	if (action === true) expect(result.data).toMatchObject({ problem: { message: noCard } });
@@ -307,6 +323,44 @@ test('keeps a short-lived bucket hint through Open Billing and prefers an explic
 	expect(await visit()).toMatch(/value="files-[a-z0-9]{6}"/);
 });
 
+test.each([
+	{ bucket: 'gamma-pick', status: 409 },
+	{ bucket: 'delta-pick', status: 503 }
+])('recovers $bucket after a $status and a separate Billing visit', async ({ bucket, status }) => {
+	const visit = { cookies: cookieJar(), started: 'other-bucket' };
+	await blockedProvision(true, false, 'alpha-pick', visit);
+	expect(await startPage(paid, '', null, visit)).toContain('value="alpha-pick"');
+	const pending = { ...cardRemoved, card_missing: false };
+	const event = eventFor('/start', pending, visit);
+	if (status === 503) event.locals.apiFetch = async () => new Response(null, { status });
+	const result = await postBucket(event, ` ${bucket.toUpperCase()} `);
+	if (!isActionFailure(result)) throw new Error('Expected provision to fail');
+	expect(result.status).toBe(status);
+	expect(await startPage(pending, '', result.data, visit)).toContain('href="/billing"');
+	await billingPage(paid, '', visit);
+	const body = await startPage(paid, '', null, visit);
+	expect(body).toContain(`value="${bucket}"`);
+	expect(body).not.toMatch(/alpha-pick|You started with|role="alert"/);
+});
+
+test('keeps the last valid choice and only describes a key matching the displayed name', async () => {
+	const visit = { cookies: cookieJar(), started: 'alpha-pick' };
+	await blockedProvision(true, false, 'alpha-pick', visit);
+	expect(await startPage(paid, '', null, visit)).toContain(
+		'You started with <strong>alpha-pick</strong>'
+	);
+	const invalid = await postBucket(eventFor('/start', paid, visit), 'bad_name');
+	if (!isActionFailure(invalid)) throw new Error('Expected invalid bucket');
+	expect(invalid.status).toBe(400);
+	const body = await startPage(paid, '', invalid.data, visit);
+	expect(body).toContain('value="bad_name"');
+	expect(body).not.toContain('You started with');
+	await billingPage(paid, '', visit);
+	const recovered = await startPage(paid, '', null, { cookies: visit.cookies });
+	expect(recovered).toContain('value="alpha-pick"');
+	expect(recovered).not.toContain('You started with');
+});
+
 test('retries each blocked bucket and clears only this workspace’s hint and alert on success', async () => {
 	const cookies = cookieJar();
 	const other = { cookies, workspace: 'ws_2' };
@@ -325,7 +379,6 @@ test('retries each blocked bucket and clears only this workspace’s hint and al
 	await retry(bucket);
 	expect(await startPage(paid, '', null, { cookies })).toContain(`value="${bucket}"`);
 	const event = eventFor('/start', paid, { cookies });
-	event.request = new Request(event.url, { method: 'POST', body: new URLSearchParams({ bucket }) });
 	const create = vi.fn(async () => ({ name: bucket }));
 	Object.assign(event.locals.api, { buckets: { create } });
 	Object.assign(event.locals.api.keys, {
@@ -337,13 +390,15 @@ test('retries each blocked bucket and clears only this workspace’s hint and al
 			s3_endpoint: 'https://s3.example.test'
 		})
 	});
-	const result = await provision(event as unknown as Parameters<typeof provision>[0]);
+	const result = await postBucket(event, bucket);
 	expect(create).toHaveBeenCalledExactlyOnceWith({ body: { name: bucket } });
 	const body = await startPage(paid, '', result, { cookies });
 	expect(body).toContain(`Upload your first file to ${bucket}`);
 	expect(body).not.toMatch(/role="alert"|Try again|Add a card|Create bucket and key/);
 	await billingPage(paid, '', { cookies });
-	expect(await startPage(paid, '', null, { cookies })).not.toContain(bucket);
+	const returned = await startPage(paid, '', null, { cookies });
+	expect(returned).not.toContain(bucket);
+	expect(returned).toMatch(/value="files-[a-z0-9]{6}"/);
 	expect(await startPage(paid, '', null, other)).toContain('value="other-bucket"');
 });
 

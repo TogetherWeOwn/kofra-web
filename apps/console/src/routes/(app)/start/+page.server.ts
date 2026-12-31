@@ -148,10 +148,13 @@ export const actions: Actions = {
 		const billing = await getBilling(locals.apiFetch!).catch(() => null);
 		if (billing?.capacity_status !== 'paid') {
 			const blocked = { bucket, provisionBlocked: true };
-			if (billing?.card_missing) {
-				await setBucketHint(cookies, locals.member!.id, bucket);
-				return fail(409, { ...blocked, problem: { message: planHold(billing).message } });
+			const workspace = locals.member!.id;
+			// Only a missing card starts recovery, but later blocked attempts can change the name.
+			if (billing?.card_missing || (await bucketHint(cookies, workspace))) {
+				await setBucketHint(cookies, workspace, bucket);
 			}
+			if (billing?.card_missing)
+				return fail(409, { ...blocked, problem: { message: planHold(billing).message } });
 			return fail(billing ? 409 : 503, {
 				...blocked,
 				problem: {
