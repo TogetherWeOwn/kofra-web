@@ -228,7 +228,6 @@ function statementState(state, token) {
   if (token === ";") return "start";
   if (state === "start") {
     if (/^DROP$/i.test(token)) return "drop";
-    if (/^SELECT$/i.test(token)) return "select";
     if (/^EXPLAIN$/i.test(token)) return "explain";
   }
   if (state === "start" || state === "explain") {
@@ -263,22 +262,15 @@ function migrationSql(sql) {
   // readMigration rejects NUL, so it unambiguously separates whole tokens.
   let result = "";
   let state = "start";
-  let separators = "";
   for (const match of sql.matchAll(tokens)) {
     const [token, separator] = match;
-    if (separator) {
-      // DROP has no expressions or declared types. Token boundaries still matter.
-      if (state !== "start" && state !== "drop") separators += token + "\0";
-      continue;
-    }
-    // SQLite uses exact expression text for implicit names, even in subqueries.
-    // Only the gap just before a SELECT's terminator is outside its expressions.
-    if (state !== "select" || token !== ";") result += separators;
-    separators = "";
+    // SQLite can include even a comment just before ; in an implicit column name.
+    // DROP has no expressions or declared types. Token boundaries still matter.
+    if (separator && (state === "start" || state === "drop")) continue;
     result += token + "\0";
-    state = statementState(state, token);
+    if (!separator) state = statementState(state, token);
   }
-  return result + separators;
+  return result;
 }
 
 function readMigration(id) {

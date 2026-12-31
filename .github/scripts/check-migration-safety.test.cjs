@@ -177,6 +177,30 @@ test("accepts comment edits without rechecking historical DDL", (t) => {
   check(0, /rollback-safe/);
 });
 
+for (const [prefix, end] of [
+  ["SELECT", ";"],
+  ["SELECT", ""],
+  ["WITH t AS (SELECT 1) SELECT", ";"],
+  ["SELECT 0 UNION ALL SELECT", ";"],
+]) {
+  test(`preserves trailing expression comments in ${prefix} 1+2 /* note */${end}`, (t) => {
+    const migration = (note) => `${prefix} 1+2 /* ${note} */${end}`;
+    const db = new DatabaseSync(":memory:");
+    try {
+      for (const note of ["old", "new"]) {
+        // A compound SELECT takes its column names from the first arm.
+        const expected = prefix.includes("UNION") ? "0" : `1+2 /* ${note} */`;
+        assert.equal(db.prepare(migration(note)).columns()[0].name, expected);
+      }
+    } finally {
+      db.close();
+    }
+    const { snapshot, check } = repository(t, { [pending]: migration("old") });
+    snapshot({ [pending]: migration("new") });
+    check(1, /committed migrations/);
+  });
+}
+
 test("comments beside operators change implicit SELECT column names", (t) => {
   const { snapshot, check } = repository(t, { [pending]: "SELECT 1+2, 'a'||'b', 3<=4;" });
   snapshot({ [pending]: "SELECT 1/**/+2, 'a'||/* note */'b', 3-- note\n<=4;" });
@@ -347,14 +371,16 @@ test("a comment in a declared type can change the stored value", (t) => {
   check(1, /committed migrations/);
 });
 
-test("real comments can change around parameters and identifiers containing $", (t) => {
-  const migration = (note) =>
-    `-- ${note}\nSELECT $p(--) AS a$b /* ${note} */; CREATE TABLE result AS SELECT 1 AS a$b;`;
+test("allows comments only at statement boundaries around parameters and identifiers containing $", (t) => {
+  const migration = (note, inside = "old") =>
+    `-- ${note}\nSELECT $p(--) AS a$b /* ${inside} */; /* ${note} */ CREATE TABLE result AS SELECT 1 AS a$b; -- ${note}`;
   assert.deepEqual(stored(migration("old")), ["a$b", "", 1]);
   assert.deepEqual(stored(migration("new")), ["a$b", "", 1]);
   const { snapshot, check } = repository(t, { [pending]: migration("old") });
   snapshot({ [pending]: migration("new") });
   check(0, /Checked 1 migration/);
+  snapshot({ [pending]: migration("old", "new") });
+  check(1, /committed migrations/);
 });
 
 test("new migrations still check both releases and required columns", (t) => {
