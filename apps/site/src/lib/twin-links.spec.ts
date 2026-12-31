@@ -252,6 +252,37 @@ describe('missingTwinLinks rejects prefix and plain-text false passes', () => {
 	});
 });
 
+describe('no-break spaces at the edges of Markdown destinations', () => {
+	const origin = 'https://example.test';
+	const target = `${origin}/guide`;
+	const valid = `[Guide](${target})`;
+
+	it.each([
+		['leading literal', `\u00a0${target}`],
+		['trailing literal', `${target}\u00a0`],
+		['leading named entity', `&nbsp;${target}`],
+		['trailing named entity', `${target}&nbsp;`],
+		['leading decimal entity', `&#160;${target}`],
+		['trailing hexadecimal entity', `${target}&#xA0;`]
+	])('rejects a %s no-break space', (_, destination) => {
+		const malformed = `[Guide](${destination})`;
+		expect(missingTwinLinks(malformed, '/', ['/guide'], origin)).toEqual([target]);
+	});
+
+	it.each([
+		['leading', `[Guide](< &nbsp;${target} >)`],
+		['trailing', `[Guide](<${target}&nbsp; >)`],
+		['reference', `[Guide][ref]\n\n[ref]: <${target}&nbsp; >`]
+	])('rejects no-break spaces mixed with ordinary whitespace in %s targets', (_, markdown) => {
+		expect(missingTwinLinks(markdown, '/', ['/guide'], origin)).toEqual([target]);
+	});
+
+	it('keeps repeated valid links alongside malformed copies of the same link', () => {
+		const md = `[Guide](&nbsp;${target}) ${valid} [Guide](${target}\u00a0) ${valid}`;
+		expect(missingTwinLinks(md, '/', ['/guide', target], origin)).toEqual([]);
+	});
+});
+
 describe('missingTwinLinks accepts valid Markdown links and normalizes duplicates', () => {
 	it.each([
 		['standard inline link', `[Pricing](${ORIGIN}/pricing)`, '/pricing'],
