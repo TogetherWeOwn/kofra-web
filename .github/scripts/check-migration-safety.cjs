@@ -2,7 +2,6 @@
 "use strict";
 
 const { execFileSync } = require("node:child_process");
-const fs = require("node:fs");
 
 function parseStatements(sql) {
   const statements = [];
@@ -219,19 +218,62 @@ function reason(finding, base, usedAt) {
   return "";
 }
 
+// SQLite comments separate tokens. Keep that boundary (a/**/b differs from ab)
+// and preserve every byte inside literals and quoted identifiers.
+function migrationSql(sql) {
+  const tokens =
+    /'(?:''|[^'])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\]|(--[^\n]*|\/\*[\s\S]*?\*\/|[ \t\r\n\f]+)|[\s\S]/g;
+  let result = "";
+  let previous = "";
+  let space = false;
+  for (const [token, separator] of sql.matchAll(tokens)) {
+    if (separator) {
+      space = true;
+      continue;
+    }
+    // Delimiters already separate the neighbouring tokens.
+    if (space && previous && !/[(),;]/.test(previous) && !/^[(),;]/.test(token)) result += " ";
+    previous = token.at(-1);
+    result += token;
+    space = false;
+  }
+  return result;
+}
+
+function readMigration(id) {
+  const blob = execFileSync("git", ["cat-file", "blob", id]);
+  if (blob.includes(0)) throw new Error("Unexpected NUL in SQL migration");
+  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(blob);
+}
+
 function run(base, dirs) {
+  // Compare the actual trees, including pending migrations on the supplied base.
+  // With rename detection off, moving a file always includes a deletion.
   const changed = execFileSync(
     "git",
-    ["diff", "--name-only", "--diff-filter=AMR", `${base}...HEAD`, "--", ...dirs],
-    {
-      encoding: "utf8",
-    },
-  )
-    .split("\n")
-    .filter((file) => file.endsWith(".sql"));
+    ["diff", "--raw", "-z", "--no-abbrev", "--no-renames", base, "HEAD", "--", ...dirs],
+    { encoding: "utf8" },
+  ).split("\0");
   let failed = false;
-  for (const file of changed) {
-    for (const finding of inspect(fs.readFileSync(file, "utf8"))) {
+  let checked = 0;
+  for (let i = 0; i + 1 < changed.length; i += 2) {
+    const file = changed[i + 1];
+    if (!/\.sql$/i.test(file)) continue;
+    checked += 1;
+    const [oldMode, mode, oldId, newId, status] = changed[i].split(" ");
+    const regular = mode === "100644" || mode === "100755";
+    if (regular && status === "M" && oldMode === ":" + mode) {
+      const current = readMigration(newId);
+      if (current.length && migrationSql(current) === migrationSql(readMigration(oldId))) continue;
+    }
+    if (!regular || status !== "A") {
+      failed = true;
+      console.log(
+        `::error file=${file}::Keep committed migrations intact, including pending ones. Only comments may change in ${file}. Put new SQL in a new migration.`,
+      );
+      continue;
+    }
+    for (const finding of inspect(readMigration(newId))) {
       const why = reason(finding, base, referencedAt);
       if (why) {
         failed = true;
@@ -242,7 +284,7 @@ function run(base, dirs) {
     }
   }
   console.log(
-    failed ? "Not rollback-safe." : `Checked ${changed.length} migration file(s): rollback-safe.`,
+    failed ? "Not rollback-safe." : `Checked ${checked} migration file(s): rollback-safe.`,
   );
   return failed ? 1 : 0;
 }

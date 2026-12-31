@@ -1,4 +1,8 @@
 const assert = require("node:assert/strict");
+const { execFileSync, spawnSync } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const { test } = require("node:test");
 const { inspect, reason } = require("./check-migration-safety.cjs");
 
@@ -68,4 +72,139 @@ test("a drop passes only when neither the live release nor this change still nam
   assert.match(reason(drop, "abc1234", namedAt(["abc1234"])), /live release/);
   assert.match(reason(drop, "abc1234", namedAt(["HEAD"])), /this change/);
   assert.equal(reason(drop, "abc1234", namedAt([])), "");
+});
+
+const dir = "apps/site/migrations/";
+const pending = dir + "002 pending.sql";
+const next = dir + "003.sql";
+const sql = "CREATE TABLE a (id INTEGER);\nCREATE INDEX idx ON a (id);";
+
+function repository(t, files) {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "migration-safety-"));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  git("init", "-q");
+  git("config", "user.name", "Fixture");
+  git("config", "user.email", "fixture@example.invalid");
+  fs.mkdirSync(path.join(cwd, dir), { recursive: true });
+  function snapshot(changes) {
+    for (const [file, contents] of Object.entries(changes)) {
+      const target = path.join(cwd, file);
+      if (contents === null) fs.unlinkSync(target);
+      else fs.writeFileSync(target, contents);
+    }
+    git("add", "-A");
+    git("commit", "-qm", "fixture");
+    return git("rev-parse", "HEAD");
+  }
+  const base = snapshot(files);
+  function check(expected, message, revision = base) {
+    const script = path.join(__dirname, "check-migration-safety.cjs");
+    const { status, stdout, stderr } = spawnSync(process.execPath, [script, revision, dir], {
+      cwd,
+      encoding: "utf8",
+    });
+    assert.equal(status, expected, stderr + stdout);
+    assert.match(stdout, message);
+  }
+  return { git, snapshot, check };
+}
+
+for (const [name, change] of Object.entries({
+  empty: { [pending]: "" },
+  "commented out": { [pending]: "/* " + sql + " */" },
+  removed: { [pending]: null },
+  renamed: { [pending]: null, [next]: sql },
+  truncated: { [pending]: sql.split("\n")[0] },
+  rewritten: { [pending]: "-- rollback-safe: reviewed\n" + sql.replace("INTEGER", "TEXT") },
+  appended: { [pending]: sql + "\nSELECT 1;" },
+})) {
+  test(`rejects a pending migration that is ${name}`, (t) => {
+    const { snapshot, check } = repository(t, { [pending]: sql });
+    snapshot(change);
+    check(1, /002 pending\.sql.*committed migrations/);
+  });
+}
+
+test("protects a migration added to the supplied base after the branch diverged", (t) => {
+  const { git, snapshot, check } = repository(t, { "app.js": "initial" });
+  const start = git("rev-parse", "HEAD");
+  const base = snapshot({ [pending]: sql });
+  git("checkout", "-q", start);
+  snapshot({ "app.js": "other" });
+  check(1, /committed migrations/, base);
+});
+
+test("removing only a drop still changes a pending migration", (t) => {
+  const add = "ALTER TABLE a ADD COLUMN note TEXT;";
+  const { snapshot, check } = repository(t, {
+    [pending]: add + "\nALTER TABLE a DROP COLUMN obsolete;",
+  });
+  snapshot({ [pending]: add });
+  check(1, /committed migrations/);
+});
+
+test("edits to a mixed-case SQL file cannot hide behind an extension", (t) => {
+  const file = dir + "002_pending.SQL";
+  const { snapshot, check } = repository(t, { [file]: sql });
+  snapshot({ [file]: "" });
+  check(1, /committed migrations/);
+});
+
+test("the checker reads committed SQL even when a local edit restores it", (t) => {
+  const { git, snapshot, check } = repository(t, { [pending]: sql });
+  snapshot({ [pending]: "" });
+  git("restore", "--source=HEAD^", "--", pending);
+  check(1, /committed migrations/);
+});
+
+test("changes outside the migration directory do not enter the check", (t) => {
+  const { snapshot, check } = repository(t, { [pending]: sql, "fixture.sql": sql });
+  snapshot({ "fixture.sql": null, [dir + "notes.md"]: "notes" });
+  check(0, /Checked 0 migration/);
+});
+
+test("accepts comment edits without rechecking historical DDL", (t) => {
+  const { snapshot, check } = repository(t, {
+    [pending]: "DROP TABLE legacy; -- old",
+    "app.js": "legacy",
+  });
+  snapshot({ [pending]: "/* note */ DROP/**/TABLE legacy/* before delimiter */; -- new", [next]: sql });
+  check(0, /rollback-safe/);
+});
+
+for (const [before, after] of [
+  ["'it''s -- a'", "'it''s -- b'"],
+  ["'a  /* b */'", "'a /* b */'"],
+  ['"a""/* b */"', '"a""/* c */"'],
+  ["`a--b`", "`a--c`"],
+  ["[a/*b*/]", "[a/*c*/]"],
+  ["a/**/b", "ab"],
+  ["1 - -2", "1 --2"],
+  ["1 + 2", "1 + 3"],
+  ["1 OR 0 AND 0", "(1 OR 0) AND 0"],
+  ["1 < 2", "1 <= 2"],
+]) {
+  test(`preserves SQL in ${before}`, (t) => {
+    const { snapshot, check } = repository(t, { [pending]: `SELECT ${before};` });
+    snapshot({ [pending]: `SELECT ${after};` });
+    check(1, /committed migrations/);
+  });
+}
+
+test("new migrations still check both releases and required columns", (t) => {
+  const { snapshot, check } = repository(t, { "app.js": "legacy" });
+  snapshot({
+    "app.js": "current",
+    [next]: "DROP TABLE legacy; DROP TABLE current; ALTER TABLE a ADD b TEXT NOT NULL;",
+  });
+  check(1, /live release.*legacy[\s\S]*this change still uses "current"[\s\S]*without a DEFAULT/);
+});
+
+test("new migrations allow reviewed exceptions and names unused in both releases", (t) => {
+  const { snapshot, check } = repository(t, { [pending]: sql });
+  snapshot({
+    [next]: "-- rollback-safe: synthetic fixture\nALTER TABLE a ADD b TEXT NOT NULL; DROP TABLE old;",
+  });
+  check(0, /Checked 1 migration/);
 });

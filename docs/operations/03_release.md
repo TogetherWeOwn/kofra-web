@@ -24,7 +24,9 @@ the `kofra-site` Worker, watches its health, and posts a `deploy / production` c
 - **Redeploy after a variable or secret change:** tag `main` again and run `Deploy production` on the tag.
 - **A bad deploy:** for a regression found after the health watch, fix forward with a normal PR, or revert the merge commit, and deploy that.
 - **Database changes:** production is not rolled back with the code, so a migration in `apps/site/migrations` must be
-  rollback-safe (expand/contract). Stop using a column in one release and drop it in the next.
+  rollback-safe (expand/contract). Keep committed migrations intact, including pending ones. Only comments may change.
+  Before merging a new migration that drops or renames a table or column, deploy the release that stops using the old name.
+  Merging that release into `main` alone leaves the previous code running.
   Today the site has no database in production and a deploy applies no migration. Before one is added, the deploy needs the
   check in [mausbot-tools, checks/live-base](https://github.com/TogetherWeOwn/mausbot-tools/tree/main/checks/live-base).
 
