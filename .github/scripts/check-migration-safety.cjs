@@ -223,11 +223,14 @@ function reason(finding, base, usedAt) {
 function migrationSql(sql) {
   const tokens = new RegExp(
     [
-      /(--[^\n]*|\/\*[\s\S]*?\*\/|[ \t\r\n\f]+)/,
+      /(--[^\n]*|\/\*[\s\S]*?\*\/|[ \t\r\n\f]+|\ufeff)/,
       /[xX]?'(?:''|[^'])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\]/,
       // Keep exponent signs and adjacent identifier characters attached to numbers.
       /0[xX][\da-fA-F_]+|(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?[\w$\u0080-\uffff]*/,
-      /[:@$]?[_a-zA-Z\u0080-\uffff][\w$\u0080-\uffff]*|\?\d*/,
+      // A $ inside an identifier belongs to it. Named parameters can include
+      // :: and a suffix where even --, /* and semicolons are part of the name.
+      /[_a-zA-Z\u0080-\uffff][\w$\u0080-\uffff]*/,
+      /[:@$#](?:[\w$\u0080-\uffff]|::)+(?:\([^)]*\)?)?|\?\d*/,
       /->>?|\|\||<<|>>|<=|>=|<>|==|!=|[\s\S]/,
     ]
       .map((pattern) => pattern.source)
@@ -236,8 +239,21 @@ function migrationSql(sql) {
   );
   // readMigration rejects NUL, so it unambiguously separates whole tokens.
   let result = "";
-  for (const [token, separator] of sql.matchAll(tokens)) {
-    if (!separator) result += token + "\0";
+  let firstToken = "";
+  for (const match of sql.matchAll(tokens)) {
+    const [token, separator] = match;
+    // SQLite can persist the exact spelling of expressions as column names,
+    // and even comments in declared types can affect affinity. Only normalize
+    // internal separators for standalone SELECT and DROP statements.
+    if (separator && (!firstToken || /^(SELECT|DROP)$/i.test(firstToken))) continue;
+    if (!firstToken) firstToken = token;
+    // Semicolons inside a trigger don't start standalone statements. Compare
+    // the rest verbatim instead of guessing where the trigger ends.
+    if (/^CREATE$/i.test(firstToken) && /^TRIGGER$/i.test(token)) {
+      return result + sql.slice(match.index);
+    }
+    result += token + "\0";
+    if (token === ";") firstToken = "";
   }
   return result;
 }

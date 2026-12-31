@@ -3,6 +3,7 @@ const { execFileSync, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { DatabaseSync } = require("node:sqlite");
 const { test } = require("node:test");
 const { inspect, reason } = require("./check-migration-safety.cjs");
 
@@ -216,6 +217,84 @@ for (const [before, after] of [
     check(1, /committed migrations/);
   });
 }
+
+// Execute only these synthetic fixtures. SQLite can use the original SQL text
+// for column names and declared types, even when the tokens look identical.
+function stored(sql) {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(sql);
+    const { name, type } = db.prepare("PRAGMA table_info(result)").get();
+    return [name, type, db.prepare("SELECT * FROM result").get()[name]];
+  } finally {
+    db.close();
+  }
+}
+
+for (const parameter of ["$p::part(--)", ":1(/*)", "@p(--)", "#p(--)", "\ufeff$p(--)"]) {
+  test(`a suffix in ${parameter} cannot hide a later statement`, (t) => {
+    const migration = (n) =>
+      `SELECT ${parameter}; CREATE TABLE result AS SELECT ${n} AS n; /* end */`;
+    assert.deepEqual(stored(migration(1)), ["n", "", 1]);
+    assert.deepEqual(stored(migration(2)), ["n", "", 2]);
+    const { snapshot, check } = repository(t, { [pending]: migration(1) });
+    snapshot({ [pending]: migration(2) });
+    check(1, /committed migrations/);
+  });
+}
+
+for (const [before, after, value] of [
+  ["$p::part(a/**/b)", "$p::part(a/*x*/b)", null],
+  ["1+2", "1/**/+2", 3],
+  ["1+2", "1 + 2", 3],
+]) {
+  test(`rejects changing the unaliased SQLite column name to ${after}`, (t) => {
+    const migration = (expr) => `CREATE TABLE result AS SELECT ${expr};`;
+    assert.deepEqual(stored(migration(before)), [before, "", value]);
+    assert.deepEqual(stored(migration(after)), [after, "", value]);
+    const { snapshot, check } = repository(t, { [pending]: migration(before) });
+    snapshot({ [pending]: migration(after) });
+    check(1, /committed migrations/);
+  });
+}
+
+test("a SELECT after a trigger's internal semicolon can depend on an unaliased name", (t) => {
+  const migration = (expr) => `CREATE TABLE result(n);
+    CREATE TRIGGER t AFTER INSERT ON result BEGIN
+      SELECT 1;
+      SELECT RAISE(IGNORE) FROM (SELECT ${expr}) NATURAL JOIN (SELECT 0 AS "1+2");
+      UPDATE result SET n=9;
+    END;
+    INSERT INTO result VALUES (1);`;
+  const before = migration("1+2");
+  const after = migration("1/**/+2");
+  assert.deepEqual(stored(before), ["n", "", 9]);
+  assert.deepEqual(stored(after), ["n", "", 1]);
+  const { snapshot, check } = repository(t, { [pending]: before });
+  snapshot({ [pending]: after });
+  check(1, /committed migrations/);
+});
+
+test("a comment in a declared type can change the stored value", (t) => {
+  const migration = (type) => `CREATE TABLE result(n ${type}); INSERT INTO result VALUES ('007');`;
+  const before = migration("DOUBLE PRECISION");
+  const after = migration("DOUBLE/*TEXT*/PRECISION");
+  assert.deepEqual(stored(before), ["n", "DOUBLE PRECISION", 7]);
+  assert.deepEqual(stored(after), ["n", "DOUBLE/*TEXT*/PRECISION", "007"]);
+  const { snapshot, check } = repository(t, { [pending]: before });
+  snapshot({ [pending]: after });
+  check(1, /committed migrations/);
+});
+
+test("real comments can change around parameters and identifiers containing $", (t) => {
+  const migration = (note) =>
+    `-- ${note}\nSELECT $p(--) AS a$b /* ${note} */; CREATE TABLE result AS SELECT 1 AS a$b;`;
+  assert.deepEqual(stored(migration("old")), ["a$b", "", 1]);
+  assert.deepEqual(stored(migration("new")), ["a$b", "", 1]);
+  const { snapshot, check } = repository(t, { [pending]: migration("old") });
+  snapshot({ [pending]: migration("new") });
+  check(0, /Checked 1 migration/);
+});
 
 test("new migrations still check both releases and required columns", (t) => {
   const { snapshot, check } = repository(t, { "app.js": "legacy" });
