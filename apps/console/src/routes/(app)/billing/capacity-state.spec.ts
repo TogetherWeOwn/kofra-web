@@ -14,7 +14,7 @@ vi.mock('$app/state', () => ({ page: { data: {} } }));
 
 type Capacity = Pick<BillingState, 'status' | 'capacity_status' | 'card_missing'>;
 
-const eventFor = (path: string, state: Capacity & Partial<BillingState>) => ({
+const eventFor = (path: string, state: Capacity & Partial<BillingState>, stored = false) => ({
 	url: new URL(path, 'https://console.example'),
 	cookies: { get: () => undefined },
 	request: new Request('https://console.example'),
@@ -27,14 +27,15 @@ const eventFor = (path: string, state: Capacity & Partial<BillingState>) => ({
 		selfServe: { on: true, webdavEndpoint: null },
 		api: { keys: { list: async () => ({ data: [], next_cursor: null }) } },
 		apiFetch: async (apiPath: string) => {
-			if (apiPath === '/billing/v1/first-put') return Response.json({ stored: false });
+			if (apiPath === '/billing/v1/first-put') return Response.json({ stored });
 			return Response.json({
 				plan: 'Pay as you go',
 				checkout: false,
 				checkout_unavailable: false,
 				portal: false,
 				options: [],
-				pricing: { extra_per_gb: 0.01 },
+				pricing: { extra_per_gb: 0.01, tax_inclusive_regions: [], refund_window_days: 14 },
+				terms: { revision: 'test' },
 				actions: { cancel: false, withdraw: false, pending: false },
 				usage: { stored_bytes: 0, stored_gb_month: 0, requests: 0 },
 				...state
@@ -52,9 +53,11 @@ async function billingPage(state: Capacity & Partial<BillingState>, query = '') 
 async function startPage(
 	state: Capacity & Partial<BillingState>,
 	query = '',
-	form: unknown = null
+	form: unknown = null,
+	{ stored = false, member = 'active' } = {}
 ) {
-	const event = eventFor(`/start${query}`, state);
+	const event = eventFor(`/start${query}`, state, stored);
+	event.locals.member.state = member;
 	const data = await startLoad(event as unknown as Parameters<typeof startLoad>[0]);
 	const props = { data, form } as unknown as ComponentProps<typeof StartPage>;
 	return render(StartPage, { props }).body;
@@ -119,7 +122,8 @@ const unavailable = 'unavailable' as const;
 
 async function blockedProvision(
 	action: boolean | undefined | typeof unavailable,
-	portal?: boolean
+	portal?: boolean,
+	bucket = 'files-ab12cd'
 ) {
 	const event = eventFor('/start', {
 		...cardRemoved,
@@ -130,7 +134,7 @@ async function blockedProvision(
 		event.locals.apiFetch = async () => new Response(null, { status: 503 });
 	event.request = new Request(event.url, {
 		method: 'POST',
-		body: new URLSearchParams({ bucket: 'files-ab12cd' })
+		body: new URLSearchParams({ bucket })
 	});
 	const result = await provision(event as unknown as Parameters<typeof provision>[0]);
 	if (!isActionFailure(result)) throw new Error('Expected provision to fail');
@@ -146,6 +150,56 @@ async function blockedProvision(
 	return result.data;
 }
 
+const paid = { status: 'active', capacity_status: 'paid' } as const;
+const noPlan = { status: 'none', capacity_status: 'paused', plan: null } as const;
+const choose = {
+	...noPlan,
+	checkout: true,
+	options: [
+		{
+			id: 'payg',
+			label: 'Storage',
+			interval: 'month' as const,
+			interval_count: 1,
+			amount: 5,
+			first_term_amount: null,
+			minimum_monthly: 5,
+			capacity_tb: null,
+			downloads_tb: null,
+			founders_spots_left: null
+		}
+	]
+};
+
+test.each([
+	{ title: 'Your first file is stored', state: paid, stored: true },
+	{ title: 'Checkout opens in a moment', state: noPlan },
+	{ title: 'Checkout is taking longer', state: noPlan, query: '?waited=60' },
+	{ title: 'Setting up your workspace', state: noPlan, member: 'setting_up' },
+	{
+		title: 'Setting up your workspace is taking longer',
+		state: noPlan,
+		member: 'setting_up',
+		query: '?waited=60'
+	},
+	{ title: 'Choose your plan', state: choose },
+	{ title: 'Confirming your payment.', state: noPlan, query: '?checkout=done' }
+])(
+	'reports blocked provisioning once alongside "$title"',
+	async ({ title, state, query, ...options }) => {
+		const form = await blockedProvision(true, true);
+		const body = await startPage(state, query, form, options);
+		expect(body).toContain(title);
+		expect(body.match(/role="alert"/g) ?? []).toHaveLength(1);
+		expect(body.match(/role="alert"[^]*?<\/div>/)?.[0]).toContain(
+			'The bucket and key were not created.'
+		);
+		expect(body).not.toMatch(
+			/Try again|Add a card|no card|Reload this page|Create bucket and key|\?\/portal/
+		);
+	}
+);
+
 test.each([true, false, undefined, unavailable] as const)(
 	'offers a retry after billing recovers (action card_missing: %s)',
 	async (actionMissing) => {
@@ -160,13 +214,65 @@ test.each([true, false, undefined, unavailable] as const)(
 		expect(body).not.toContain(unconfirmed);
 		expect(body).not.toContain('Billing is temporarily unavailable.');
 		expect(body).not.toContain('Reload this page');
+		expect(body.match(/role="alert"/g)).toHaveLength(1);
 		expect(body).toMatch(/role="alert"[^]*?Try again\./);
 		expect(body).toContain('value="files-ab12cd"');
 		expect(body).toContain('Create bucket and key');
 	}
 );
 
-for (const portal of [true, false, undefined]) {
+test('retries each blocked bucket and clears the alert on successful provision', async () => {
+	const bucket = 'second-bucket';
+	async function retry(name: string) {
+		const form = await blockedProvision(true, true, name);
+		const body = await startPage(paid, '?bucket=older-bucket', form);
+		expect(body.match(/role="alert"/g)).toHaveLength(1);
+		expect(body).toContain(`value="${name}"`);
+		expect(body).not.toContain('older-bucket');
+	}
+
+	await retry('first-bucket');
+	await retry(bucket);
+	const event = eventFor('/start', paid);
+	event.request = new Request(event.url, { method: 'POST', body: new URLSearchParams({ bucket }) });
+	const create = vi.fn(async () => ({ name: bucket }));
+	Object.assign(event.locals.api, { buckets: { create } });
+	Object.assign(event.locals.api.keys, {
+		create: async () => ({
+			id: 'key_1',
+			name: 'First upload',
+			grants: [{ bucket, access: 'read_write' }],
+			secret_access_key: 'example',
+			s3_endpoint: 'https://s3.example.test'
+		})
+	});
+	const result = await provision(event as unknown as Parameters<typeof provision>[0]);
+	expect(create).toHaveBeenCalledExactlyOnceWith({ body: { name: bucket } });
+	const body = await startPage(paid, '', result);
+	expect(body).toContain(`Upload your first file to ${bucket}`);
+	expect(body).not.toMatch(/role="alert"|Try again|Add a card|Create bucket and key/);
+});
+
+const portals = [true, false, undefined];
+test.each(portals)('keeps the initial hold informational (portal: %s)', async (portal) => {
+	const body = await startPage({ ...cardRemoved, portal });
+	expect(body).toContain(noCard);
+	expect(body).not.toMatch(/role="alert"|role="status"/);
+	expect(body.includes('?/portal')).toBe(Boolean(portal));
+});
+
+test.each(portals)(
+	'uses the refreshed portal availability after a blocked POST (portal: %s)',
+	async (portal) => {
+		const form = await blockedProvision(true, !portal);
+		const body = await startPage({ ...cardRemoved, portal }, '', form);
+		expect(body.match(/role="alert"/g)).toHaveLength(1);
+		expect(body.includes('Add a card in Stripe')).toBe(Boolean(portal));
+		expect(body.includes('Open Billing')).toBe(!portal);
+	}
+);
+
+for (const portal of portals) {
 	test.each([
 		{ actionMissing: true, loadMissing: true },
 		{ actionMissing: false, loadMissing: true },

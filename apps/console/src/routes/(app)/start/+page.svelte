@@ -49,7 +49,18 @@
 	</div>
 </div>
 
-{#if form?.problem && !provisionBlocked}
+{#if provisionBlocked}
+	{#if !data.hold}
+		<ProblemNotice
+			problem={{
+				message:
+					data.stage === 'paid' && !data.firstStored
+						? 'The bucket and key were not created. Try again.'
+						: 'The bucket and key were not created.'
+			}}
+		/>
+	{/if}
+{:else if form?.problem}
 	<ProblemNotice problem={form.problem} />
 {/if}
 {#if data.checkoutReturn && !created && !replay}
@@ -134,9 +145,6 @@
 			<p><a href={resolve('/(app)/buckets')}>Open your buckets</a></p>
 		</Notice>
 	{:else}
-		{#if provisionBlocked}
-			<ProblemNotice problem={{ message: 'The bucket and key were not created. Try again.' }} />
-		{/if}
 		<section class="card pad" aria-labelledby="bucket-h">
 			<h2 id="bucket-h">2. Create your first bucket and key</h2>
 			{#if data.resumed}<p>
