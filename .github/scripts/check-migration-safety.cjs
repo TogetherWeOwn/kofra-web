@@ -221,27 +221,29 @@ function reason(finding, base, usedAt) {
 // SQLite comments separate tokens. Keep that boundary (a/**/b differs from ab)
 // and preserve every byte inside literals and quoted identifiers.
 function migrationSql(sql) {
-  const tokens =
-    /'(?:''|[^'])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\]|(--[^\n]*|\/\*[\s\S]*?\*\/|[ \t\r\n\f]+)|[\s\S]/g;
+  const tokens = new RegExp(
+    [
+      /(--[^\n]*|\/\*[\s\S]*?\*\/|[ \t\r\n\f]+)/,
+      /[xX]?'(?:''|[^'])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\]/,
+      // Keep exponent signs and adjacent identifier characters attached to numbers.
+      /0[xX][\da-fA-F_]+|(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?[\w$\u0080-\uffff]*/,
+      /[:@$]?[_a-zA-Z\u0080-\uffff][\w$\u0080-\uffff]*|\?\d*/,
+      /->>?|\|\||<<|>>|<=|>=|<>|==|!=|[\s\S]/,
+    ]
+      .map((pattern) => pattern.source)
+      .join("|"),
+    "g",
+  );
+  // readMigration rejects NUL, so it unambiguously separates whole tokens.
   let result = "";
-  let previous = "";
-  let space = false;
   for (const [token, separator] of sql.matchAll(tokens)) {
-    if (separator) {
-      space = true;
-      continue;
-    }
-    // Delimiters already separate the neighbouring tokens.
-    if (space && previous && !/[(),;]/.test(previous) && !/^[(),;]/.test(token)) result += " ";
-    previous = token.at(-1);
-    result += token;
-    space = false;
+    if (!separator) result += token + "\0";
   }
   return result;
 }
 
 function readMigration(id) {
-  const blob = execFileSync("git", ["cat-file", "blob", id]);
+  const blob = execFileSync("git", ["cat-file", "blob", id], { maxBuffer: Infinity });
   if (blob.includes(0)) throw new Error("Unexpected NUL in SQL migration");
   return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(blob);
 }

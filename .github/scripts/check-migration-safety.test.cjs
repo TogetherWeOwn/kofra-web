@@ -169,11 +169,36 @@ test("accepts comment edits without rechecking historical DDL", (t) => {
     [pending]: "DROP TABLE legacy; -- old",
     "app.js": "legacy",
   });
-  snapshot({ [pending]: "/* note */ DROP/**/TABLE legacy/* before delimiter */; -- new", [next]: sql });
+  snapshot({
+    [pending]: "/* note */ DROP/**/TABLE legacy/* before delimiter */; -- new",
+    [next]: sql,
+  });
   check(0, /rollback-safe/);
 });
 
+test("comments beside operators leave the SQL unchanged", (t) => {
+  const { snapshot, check } = repository(t, { [pending]: "SELECT 1+2, 'a'||'b', 3<=4;" });
+  snapshot({ [pending]: "SELECT 1/**/+2, 'a'||/* note */'b', 3-- note\n<=4;" });
+  check(0, /Checked 1 migration/);
+});
+
+test("large migrations can be added and their comments edited without hiding SQL changes", (t) => {
+  const { snapshot, check } = repository(t, { [pending]: sql });
+  const padding = "--" + "x".repeat(1_050_000 - sql.length - 3) + "\n";
+  const added = snapshot({ [next]: padding + sql });
+  check(0, /Checked 1 migration/);
+  const edited = padding.replace("x", "y") + sql;
+  snapshot({ [next]: edited });
+  check(0, /Checked 1 migration/, added);
+  snapshot({ [next]: edited.replace("INTEGER", "TEXT") });
+  check(1, /committed migrations/, added);
+});
+
 for (const [before, after] of [
+  ["1/**/AS n", "1AS n"],
+  ["1</**/=2", "1<=2"],
+  ["1e/**/+2", "1e+2"],
+  ["'a/**/+b'", "'a+b'"],
   ["'it''s -- a'", "'it''s -- b'"],
   ["'a  /* b */'", "'a /* b */'"],
   ['"a""/* b */"', '"a""/* c */"'],
@@ -204,7 +229,8 @@ test("new migrations still check both releases and required columns", (t) => {
 test("new migrations allow reviewed exceptions and names unused in both releases", (t) => {
   const { snapshot, check } = repository(t, { [pending]: sql });
   snapshot({
-    [next]: "-- rollback-safe: synthetic fixture\nALTER TABLE a ADD b TEXT NOT NULL; DROP TABLE old;",
+    [next]:
+      "-- rollback-safe: synthetic fixture\nALTER TABLE a ADD b TEXT NOT NULL; DROP TABLE old;",
   });
   check(0, /Checked 1 migration/);
 });
