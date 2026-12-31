@@ -94,7 +94,9 @@
 {:else if data.stage === 'billing'}
 	{#if data.hold}
 		<Notice tone="info" title={data.hold.title}>
-			<p>{data.hold.message}</p>
+			{#if data.hold.message !== form?.problem?.message}
+				<p>{data.hold.message}</p>
+			{/if}
 			{#if data.hold.portal}
 				<form method="POST" action="{resolve('/(app)/billing')}?/portal" class="portal-form">
 					<Csrf />

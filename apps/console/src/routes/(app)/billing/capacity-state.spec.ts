@@ -1,8 +1,9 @@
+import { isActionFailure } from '@sveltejs/kit';
 import type { ComponentProps } from 'svelte';
 import { render } from 'svelte/server';
 import { expect, test, vi } from 'vitest';
 import type { BillingState } from '#lib/server/billing.js';
-import { load as startLoad } from '../start/+page.server.js';
+import { actions, load as startLoad } from '../start/+page.server.js';
 import StartPage from '../start/+page.svelte';
 import { load } from './+page.server.js';
 import Page from './+page.svelte';
@@ -45,10 +46,14 @@ async function billingPage(state: Capacity & Partial<BillingState>, query = '') 
 	return render(Page, { props: { data, form: null } as unknown as PageProps }).body;
 }
 
-async function startPage(state: Capacity & Partial<BillingState>, query = '') {
+async function startPage(
+	state: Capacity & Partial<BillingState>,
+	query = '',
+	form: unknown = null
+) {
 	const event = eventFor(`/start${query}`, state);
 	const data = await startLoad(event as unknown as Parameters<typeof startLoad>[0]);
-	const props = { data, form: null } as unknown as ComponentProps<typeof StartPage>;
+	const props = { data, form } as unknown as ComponentProps<typeof StartPage>;
 	return render(StartPage, { props }).body;
 }
 
@@ -103,6 +108,50 @@ const cardRemoved = {
 	card_missing: true,
 	portal: true
 } as const;
+
+const provision = actions.provision!;
+const unconfirmed = 'Your payment is not confirmed yet.';
+
+for (const portal of [true, false]) {
+	test.each([
+		{ actionMissing: true, loadMissing: true },
+		{ actionMissing: false, loadMissing: true },
+		{ actionMissing: true, loadMissing: false }
+	])(
+		`renders a failed provision once (portal: ${portal}, card missing: $actionMissing → $loadMissing)`,
+		async ({ actionMissing, loadMissing }) => {
+			const event = eventFor('/start', { ...cardRemoved, card_missing: actionMissing, portal });
+			event.request = new Request(event.url, {
+				method: 'POST',
+				body: new URLSearchParams({ bucket: 'files-ab12cd' })
+			});
+			const result = await provision(event as unknown as Parameters<typeof provision>[0]);
+			if (!isActionFailure(result)) throw new Error('Expected provision to fail');
+			expect(result.status).toBe(409);
+			const body = await startPage(
+				{ ...cardRemoved, card_missing: loadMissing, portal },
+				'',
+				result.data
+			);
+
+			expect(body.match(/role="alert"/g)).toHaveLength(1);
+			expect(body.match(/role="alert"[^]*?<\/div>/)?.[0]).toContain(
+				actionMissing ? noCard : unconfirmed
+			);
+			expect(body.split(noCard).length - 1).toBe(1);
+			if (!actionMissing) expect(body).toContain('Reload this page in a moment.');
+			if (!loadMissing) expect(body).toContain(waiting);
+			if (loadMissing && portal) {
+				expect(body).toMatch(
+					/<form method="POST" action="\/billing\?\/portal"[^]*Add a card in Stripe/
+				);
+			} else {
+				expect(body).toContain('<a href="/billing">Open Billing</a>');
+				expect(body).not.toContain('?/portal');
+			}
+		}
+	);
+}
 
 test.each(['', '?checkout=done'])('asks for a card when it was removed (%s)', async (query) => {
 	const billing = await billingPage(cardRemoved, query);
