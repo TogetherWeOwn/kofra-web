@@ -141,21 +141,20 @@ export const actions: Actions = {
 		if (!BUCKET_NAME.test(bucket)) return fail(400, { bucket, invalid: 'bucket' as const });
 		requireFreshStep(locals, confirmThenBack(bucket));
 		billingFor(locals);
-		const paid = await getBilling(locals.apiFetch!).then(
-			(b) => b.capacity_status === 'paid',
-			() => null
-		);
-		if (paid !== true)
-			return fail(paid === false ? 409 : 503, {
+		const billing = await getBilling(locals.apiFetch!).catch(() => null);
+		if (billing?.capacity_status !== 'paid') {
+			if (billing?.card_missing)
+				return fail(409, { bucket, problem: { message: planHold(billing).message } });
+			return fail(billing ? 409 : 503, {
 				bucket,
 				problem: {
-					message:
-						paid === false
-							? 'Your payment is not confirmed yet.'
-							: 'Billing is temporarily unavailable.',
+					message: billing
+						? 'Your payment is not confirmed yet.'
+						: 'Billing is temporarily unavailable.',
 					hint: 'Reload this page in a moment.'
 				}
 			});
+		}
 		try {
 			await locals.api.buckets.create({ body: { name: bucket } });
 		} catch (err) {
