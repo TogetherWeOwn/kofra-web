@@ -1,4 +1,5 @@
 import type { Tenant0Config } from '../config.js';
+import { FileError } from '../files.js';
 import {
 	EMPTY_SHA256,
 	UNSIGNED_PAYLOAD,
@@ -49,13 +50,14 @@ export interface Head {
 	size: number;
 	etag: string;
 	contentType: string;
+	generation: string | null;
 	modified: string;
 }
 
 const CALL_TIMEOUT_MS = 20_000;
 const MAX_PAGES = 20;
 
-async function failure(res: Response): Promise<StorageError> {
+export async function failure(res: Response): Promise<StorageError> {
 	let body = '';
 	try {
 		body = await res.text();
@@ -87,13 +89,103 @@ function keyPath(id: string): string {
 }
 
 /** FixedLengthStream makes fetch send Content-Length rather than a chunked body. */
-function sized(body: ReadableStream<Uint8Array>, length: number): ReadableStream<Uint8Array> {
+export function sized(
+	body: ReadableStream<Uint8Array>,
+	length: number
+): ReadableStream<Uint8Array> {
 	const Fixed = (globalThis as { FixedLengthStream?: new (n: number) => TransformStream })
 		.FixedLengthStream;
 	if (!Fixed) return body;
 	const fixed = new Fixed(length);
 	void body.pipeTo(fixed.writable).catch(() => {});
 	return fixed.readable as ReadableStream<Uint8Array>;
+}
+
+export function completionXml(parts: { part: number; etag: string }[]): string {
+	return (
+		'<CompleteMultipartUpload>' +
+		parts
+			.map(
+				(p) => `<Part><PartNumber>${p.part}</PartNumber><ETag>${escapeXml(p.etag)}</ETag></Part>`
+			)
+			.join('') +
+		'</CompleteMultipartUpload>'
+	);
+}
+
+/** A completion can fail inside a 200 answer. */
+export function completion(xml: string): { etag: string } {
+	if (blocks(xml, 'Error').length)
+		throw new StorageError(500, text(xml, 'Code') ?? 'InternalError', text(xml, 'Message'));
+	return { etag: text(xml, 'ETag') ?? '' };
+}
+
+/** Names the version of the file that storage read for a GET or HEAD. Older storage sends none. */
+const GENERATION_HEADER = 'x-kofra-generation';
+
+export function generationOf(headers: Headers): string | null {
+	const id = headers.get(GENERATION_HEADER) ?? '';
+	return GENERATION.test(id) ? id : null;
+}
+const GENERATION = /^[\w-]{1,128}$/;
+
+export const noVersions = () =>
+	new FileError(
+		501,
+		'Storage cannot yet tell one version of a file from another, so nothing was deleted or moved.',
+		'Uploads, downloads and copies work. Delete or move the file with an S3 tool.'
+	);
+
+export interface VersionedDelete {
+	key: string;
+	generation: string;
+	/** Only while the file that this finished upload stored is still in its place. */
+	whileCopied?: { bucket: string; key: string; uploadId: string };
+}
+/** What became of a file in a delete; `unknown` when storage did not say. */
+export type Deletion = 'deleted' | 'changed' | 'gone' | 'copy-gone' | 'unknown';
+const REFUSALS = new Map<string | undefined, Deletion>([
+	['DestinationChanged', 'copy-gone'],
+	['NoSuchKey', 'gone'],
+	['PreconditionFailed', 'changed']
+]);
+
+/**
+ * Deletes exactly the versions given. Storage checks each one in the step that deletes it, or
+ * refuses the whole request. `send` posts the DeleteObjects document and returns the answer.
+ */
+export async function deleteVersions(
+	items: VersionedDelete[],
+	send: (body: string) => Promise<string>
+): Promise<Map<string, Deletion>> {
+	if (items.some((i) => !GENERATION.test(i.generation))) throw noVersions();
+	const objects = items.map(({ key, generation, whileCopied: copy }) => {
+		const condition = copy
+			? `<WhileCopied><Bucket>${escapeXml(copy.bucket)}</Bucket><Key>${escapeXml(copy.key)}</Key><UploadId>${escapeXml(copy.uploadId)}</UploadId></WhileCopied>`
+			: '';
+		return `<Object><Key>${escapeXml(key)}</Key><Generation>${generation}</Generation>${condition}</Object>`;
+	});
+	const result = new Map<string, Deletion>(items.map((i) => [i.key, 'unknown']));
+	let xml: string;
+	try {
+		xml = await send(`<Delete><Quiet>false</Quiet>${objects.join('')}</Delete>`);
+	} catch (err) {
+		// Storage without version ids does not know the fields, and refuses before any delete.
+		if (err instanceof StorageError && (err.status === 501 || err.code === 'InvalidRequest'))
+			throw noVersions();
+		if (err instanceof FileError || (err instanceof StorageError && err.status < 500)) throw err;
+		// Storage may have deleted the files before its answer was lost.
+		return result;
+	}
+	const report = (entry: string, deletion: Deletion) => {
+		const key = text(entry, 'Key');
+		if (key !== undefined && result.has(key)) result.set(key, deletion);
+	};
+	for (const entry of blocks(xml, 'Deleted')) report(entry, 'deleted');
+	// Any other code leaves open whether the file was deleted.
+	for (const entry of blocks(xml, 'Error'))
+		report(entry, REFUSALS.get(text(entry, 'Code')) ?? 'unknown');
+	return result;
 }
 
 export type StorageClient = ReturnType<typeof createStorageClient>;
@@ -247,6 +339,7 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 				size: Number(h.get('content-length') ?? 0),
 				etag: h.get('etag') ?? '',
 				contentType: h.get('content-type') ?? '',
+				generation: generationOf(h),
 				modified: h.get('last-modified') ?? ''
 			};
 		},
@@ -304,16 +397,7 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 			uploadId: string,
 			parts: { part: number; etag: string }[]
 		) {
-			const xml =
-				'<CompleteMultipartUpload>' +
-				parts
-					.map(
-						(p) =>
-							`<Part><PartNumber>${p.part}</PartNumber><ETag>${escapeXml(p.etag)}</ETag></Part>`
-					)
-					.join('') +
-				'</CompleteMultipartUpload>';
-			const b = await xmlBody(xml);
+			const b = await xmlBody(completionXml(parts));
 			const res = await ok(
 				await s3({
 					method: 'POST',
@@ -326,11 +410,7 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 					stream: true
 				})
 			);
-			// A completion can fail inside a 200 answer.
-			const out = await res.text();
-			if (blocks(out, 'Error').length)
-				throw new StorageError(500, text(out, 'Code') ?? 'InternalError', text(out, 'Message'));
-			return { etag: text(out, 'ETag') ?? '' };
+			return completion(await res.text());
 		},
 
 		async abortUpload(bucket: string, key: string, uploadId: string) {
@@ -386,8 +466,20 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 			return blocks(xml, 'Upload').length > 0;
 		},
 
-		async deleteObject(bucket: string, key: string, ifMatch: string) {
-			await ok(await s3({ method: 'DELETE', bucket, key, headers: { 'if-match': ifMatch } }));
+		deleteVersions(bucket: string, items: VersionedDelete[]) {
+			return deleteVersions(items, async (xml) => {
+				const b = await xmlBody(xml);
+				const res = await s3({
+					method: 'POST',
+					bucket,
+					query: [['delete', '']],
+					headers: { 'content-type': 'application/xml', 'x-amz-checksum-sha256': b.checksum },
+					body: b.body,
+					payloadHash: b.payloadHash,
+					stream: true
+				});
+				return (await ok(res)).text();
+			});
 		},
 
 		async presignGet(bucket: string, key: string, expiresIn: number): Promise<string> {

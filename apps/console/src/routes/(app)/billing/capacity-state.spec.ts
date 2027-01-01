@@ -403,6 +403,7 @@ test('orders submissions before a delayed session lookup', async ({ onTestFinish
 	const config = {
 		...readConfig({ CONSOLE_MODE: 'demo' }),
 		mode: 'live' as const,
+		assertionKey: new Uint8Array(32),
 		liveBilling: true,
 		selfServe: { on: true, turnstileSiteKey: null, webdavEndpoint: null },
 		account: { fetch }

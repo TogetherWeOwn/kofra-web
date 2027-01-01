@@ -13,7 +13,6 @@
 
 <svelte:head>
 	<title>Delete files from {data.bucket.name}: Kofra console</title>
-	<meta name="description" content="Confirm which files to delete from {data.bucket.name}." />
 </svelte:head>
 
 <div class="ph">
@@ -71,9 +70,10 @@
 		<Csrf />
 		<input type="hidden" name="token" value={data.token} />
 		<input type="hidden" name="prefix" value={data.prefix} />
+		{#if data.cursor}<input type="hidden" name="cursor" value={data.cursor} />{/if}
 		{#each data.items as item (item.key)}
 			<input type="hidden" name="key" value={item.key} />
-			<input type="hidden" name="etag" value={item.etag} />
+			<input type="hidden" name="generation" value={item.generation} />
 		{/each}
 		<div class="check">
 			<input
@@ -85,7 +85,9 @@
 				aria-describedby={form && 'unconfirmed' in form ? 'confirm-err' : undefined}
 				aria-invalid={form && 'unconfirmed' in form ? 'true' : undefined}
 			/>
-			<label for="confirm">I understand that these {files} are deleted for good.</label>
+			<label for="confirm"
+				>I understand that {n === 1 ? 'this file is' : `these ${files} are`} deleted for good.</label
+			>
 		</div>
 		{#if form && 'unconfirmed' in form}
 			<p class="err" id="confirm-err">
@@ -93,7 +95,7 @@
 			</p>
 		{/if}
 		<p class="muted">
-			A file that changed after this page was shown is kept, and the result says so.
+			A file that was stored again after this page was shown is kept, and the result says so.
 		</p>
 		<div class="actions">
 			<button class="btn-danger" type="submit">Delete {files}</button>

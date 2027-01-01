@@ -516,9 +516,9 @@ export class Tenant0Api {
 	async #deleteBucket(name: string, dry: boolean): Promise<{ status: number; body?: unknown }> {
 		const { keys, capped } = await this.#deletable(name);
 		const losing = capped
-			? ' Access keys may lose access to it: there are too many to count.'
+			? ' If it is deleted, access keys may lose access to it: there are too many to count.'
 			: keys
-				? ` ${keys} access key${keys === 1 ? '' : 's'} lose access to it.`
+				? ` If it is deleted, ${keys} access key${keys === 1 ? ' loses' : 's lose'} access to it.`
 				: '';
 		if (dry)
 			return {

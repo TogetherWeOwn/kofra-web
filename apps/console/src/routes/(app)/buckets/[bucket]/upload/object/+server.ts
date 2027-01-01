@@ -1,8 +1,8 @@
-import { answer, declaredLength, tenantFiles } from '#lib/server/uploads.js';
+import { answer, declaredLength, storedFiles } from '#lib/server/uploads.js';
 import type { RequestHandler } from './$types';
 
 export const PUT: RequestHandler = async ({ locals, params, request, url }) => {
-	const files = tenantFiles(locals);
+	const files = storedFiles(locals);
 	const length = declaredLength(request);
 	return answer(async () => {
 		const g = await files.uploadGrant(params.bucket, url.searchParams.get('t'), 'put');
