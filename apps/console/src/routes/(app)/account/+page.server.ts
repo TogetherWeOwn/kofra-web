@@ -16,6 +16,8 @@ export const load: PageServerLoad = async (event) => {
 	]);
 	return {
 		user: me.user,
+		// Query-only Account navigation can reuse layout data from before a password change.
+		accountCsrf: me.csrf,
 		passkeys: passkeys.data,
 		defaultPasskeyName: `Passkey on ${deviceLabel(event.request.headers.get('User-Agent') ?? '')}`,
 		passwordOptional: me.session.level === 2 && freshStep(me.session.step_at),
@@ -42,6 +44,27 @@ function action<T extends Record<string, unknown>>(
 			return refused(err, '/account', { section, confirming: section === 'totpConfirm' }, shown);
 		}
 	};
+}
+
+async function afterFactorRemoval(
+	client: AccountClient,
+	form: FormData,
+	event: RequestEvent,
+	location: string
+) {
+	if (form.has('stay') && event.request.headers.has('x-sveltekit-action')) {
+		// Both deletes return 204 even when another factor remains. Read after the deletion
+		// because the factors shown in the tab may be stale.
+		const me = await client.resolve().catch(() => null);
+		const user = me?.user;
+		if (
+			typeof user?.totp === 'boolean' &&
+			Number.isSafeInteger(user.passkeys) &&
+			user.passkeys >= 0
+		)
+			return { factorRemovalLocation: location, totp: user.totp, passkeyCount: user.passkeys };
+	}
+	redirect(303, location);
 }
 
 export const actions = {
@@ -101,9 +124,9 @@ export const actions = {
 		},
 		{ code_invalid: 'code', invalid_credentials: 'password' }
 	),
-	totpDisable: action('totpDisable', async (client) => {
+	totpDisable: action('totpDisable', async (client, form, event) => {
 		await client.totpDisable();
-		redirect(303, '/account#two-step');
+		return afterFactorRemoval(client, form, event, '/account#two-step');
 	}),
 	recovery: action('recovery', async (client) => {
 		const answer = await client.newRecoveryCodes();
@@ -113,9 +136,9 @@ export const actions = {
 		await client.renamePasskey(field(form, 'id'), field(form, 'name').trim());
 		return { saved: true };
 	}),
-	removePasskey: action('removePasskey', async (client, form) => {
+	removePasskey: action('removePasskey', async (client, form, event) => {
 		await client.removePasskey(field(form, 'id'));
-		redirect(303, '/account#passkeys');
+		return afterFactorRemoval(client, form, event, '/account#passkeys');
 	}),
 	revoke: action('revoke', async (client, form, event) => {
 		const id = field(form, 'id');

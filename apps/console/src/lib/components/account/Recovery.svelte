@@ -12,7 +12,7 @@
 		result
 	}: {
 		enabled: boolean;
-		count: number;
+		count: number | null;
 		codes: string[] | null;
 		csrf?: string;
 		result: { field?: string; problem?: ShownProblem } | null;
@@ -22,7 +22,7 @@
 <section class="card pad" aria-labelledby="recovery">
 	<h2 id="recovery">Recovery codes</h2>
 	<p>Use a recovery code if you lose access to your authenticator app or passkey.</p>
-	<p>{count} left</p>
+	{#if count !== null}<p>{count} left</p>{/if}
 	{#if codes}<RecoveryReveal {codes} />{/if}
 	{#if enabled}
 		<ActionForm action="?/recovery" {csrf} {result}>
