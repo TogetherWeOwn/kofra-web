@@ -108,6 +108,9 @@
 		start(replacing = false) {
 			return recoveryChanges?.start(replacing) ?? (() => true);
 		},
+		startRemoval() {
+			return recoveryChanges?.startRemoval() ?? (() => false);
+		},
 		reveal(from, list) {
 			show({ from, list });
 		},
@@ -131,13 +134,13 @@
 				codes = null;
 			}
 		},
-		changed(action, sent, answer) {
+		changed(action, sent, answer, overlapped = false) {
 			const id = sent.get('id');
 			if (removesFactor(action)) {
 				const { totp, passkeyCount } = answer ?? {};
 				const factorsKnown = typeof totp === 'boolean' && typeof passkeyCount === 'number';
 				const lastFactor = factorsKnown && !totp && passkeyCount === 0;
-				if (lastFactor || !factorsKnown) recoveryChanges?.publish('factors');
+				if (lastFactor || !factorsKnown || overlapped) recoveryChanges?.publish('factors');
 				if (!held) return;
 				const removed =
 					action === 'removePasskey'
@@ -153,7 +156,7 @@
 						factorsUnknown: false,
 						readLater: false
 					});
-				} else if (!factorsKnown) {
+				} else if (!factorsKnown || overlapped) {
 					codes = null;
 					learn({ ...removed, passkeyCount: undefined, factorsUnknown: true, readLater: false });
 				} else if (!news?.factorsUnknown && (news?.totp !== false || news.passkeyCount !== 0)) {

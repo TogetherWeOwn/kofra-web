@@ -30,7 +30,12 @@
 	const bringsCodes = new Set(['totpConfirm', 'recovery']);
 
 	type Outcome = Parameters<Exclude<Awaited<ReturnType<SubmitFunction>>, void>>[0];
-	async function settle({ update, result }: Outcome, name: string, sent: FormData) {
+	async function settle(
+		{ update, result }: Outcome,
+		name: string,
+		sent: FormData,
+		checkRemoval?: () => boolean
+	) {
 		if (result.type === 'error') {
 			// For a pre-action HTTP refusal, SvelteKit puts the status in the error body.
 			const status =
@@ -57,7 +62,8 @@
 			(result.type === 'redirect' &&
 				new URL(result.location, location.href).pathname === page.url.pathname);
 		if (done && (codes?.held || removesFactor(name))) {
-			codes?.changed(name, sent, result.type === 'success' ? result.data : undefined);
+			const overlapped = removesFactor(name) ? (checkRemoval?.() ?? false) : false;
+			codes?.changed(name, sent, result.type === 'success' ? result.data : undefined, overlapped);
 		}
 		if (result.type === 'success' && typeof result.data?.factorRemovalLocation === 'string') {
 			await applyAction({
@@ -92,6 +98,7 @@
 	use:enhance={enhanceOnce(({ action: url, formData, formElement }) => {
 		const name = actionName(url);
 		if (codes && removesFactor(name)) formData.set('stay', '1');
+		const checkRemoval = removesFactor(name) ? codes?.startRemoval() : undefined;
 		const accept = bringsCodes.has(name) ? codes?.start(name === 'recovery') : undefined;
 		const release = bringsCodes.has(name) ? codes?.hold() : undefined;
 		return async (outcome) => {
@@ -104,7 +111,7 @@
 					}
 					codes?.reveal(name === 'recovery' ? 'recovery' : 'totpConfirm', list);
 				}
-				await settle(outcome, name, formData);
+				await settle(outcome, name, formData, checkRemoval);
 				if (outcome.result.type === 'failure') await focusFirstInvalid(formElement);
 			} finally {
 				release?.();

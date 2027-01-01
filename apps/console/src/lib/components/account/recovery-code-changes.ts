@@ -8,6 +8,7 @@ export function trackRecoveryCodeChanges(
 ) {
 	const key = `kofra:account:${userId}:recovery`;
 	const requestKey = `${key}:request`;
+	const removalKey = `${key}:removal`;
 	let shared = true;
 	function read(name: string, fallback: string | null) {
 		if (!shared) return fallback;
@@ -74,6 +75,17 @@ export function trackRecoveryCodeChanges(
 					publish('codes');
 				}
 				return false;
+			};
+		},
+		startRemoval() {
+			// Storage events are queued. Sync before writing so earlier markers stay visible.
+			sync();
+			const removal = target.crypto.randomUUID();
+			write(removalKey, removal);
+			return () => {
+				if (!active) return false;
+				sync();
+				return read(removalKey, removal) !== removal;
 			};
 		},
 		close() {

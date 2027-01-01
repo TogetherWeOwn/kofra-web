@@ -103,3 +103,50 @@ it('isolates Account tabs for different users and ignores replies after leaving 
 	firstUser.close();
 	expect(pending()).toBe(false);
 });
+
+it('flags overlapping factor removals across tabs so stale snapshots are discarded', () => {
+	const tab = tabs();
+	const totpTab = tab();
+	const passkeyTab = tab();
+	const finishTotp = totpTab.startRemoval();
+	const finishPasskey = passkeyTab.startRemoval();
+
+	expect(finishTotp()).toBe(true);
+	totpTab.publish('factors');
+	expect(finishPasskey()).toBe(false);
+	expect(passkeyTab.changed).toHaveBeenCalledExactlyOnceWith('factors');
+});
+
+it('does not flag sequential or abandoned factor removals as overlapping', () => {
+	const tab = tabs();
+	const first = tab();
+	const second = tab();
+	// Simulate an abandoned removal left behind by a closed tab.
+	first.startRemoval();
+
+	const finishSecond = second.startRemoval();
+	expect(finishSecond()).toBe(false);
+
+	const finishThird = first.startRemoval();
+	expect(finishThird()).toBe(false);
+	expect(first.changed).not.toHaveBeenCalled();
+	expect(second.changed).not.toHaveBeenCalled();
+});
+
+it('returns false from startRemoval after leaving Account or when storage is unavailable', () => {
+	const tab = tabs();
+	const leaving = tab();
+	const finishLeaving = leaving.startRemoval();
+	leaving.close();
+	expect(finishLeaving()).toBe(false);
+
+	const blocked = Object.assign(new EventTarget(), {
+		get localStorage() {
+			throw new Error('blocked');
+		},
+		crypto
+	});
+	const changes = trackRecoveryCodeChanges(blocked as unknown as Window, 'account', vi.fn());
+	const finish = changes.startRemoval();
+	expect(finish()).toBe(false);
+});

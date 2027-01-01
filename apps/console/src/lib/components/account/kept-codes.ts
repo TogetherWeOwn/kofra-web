@@ -8,13 +8,20 @@ export interface KeptCodes {
 	readonly held: boolean;
 	/** Checks whether a successful code-producing reply can still be shown. */
 	start(replacing?: boolean): () => boolean;
+	/** Marks a factor removal so overlapping removals across tabs invalidate snapshots. */
+	startRemoval(): () => boolean;
 	reveal(from: 'totpConfirm' | 'recovery', list: string[]): void;
 	/** Holds reads until the returned function is called. */
 	hold(): () => void;
 	/** Reads the page once nothing holds it any more. */
 	readLater(): void;
 	/** Notes what a form changed, because the page is not read to find out. */
-	changed(action: string, sent: FormData, answer?: Record<string, unknown>): void;
+	changed(
+		action: string,
+		sent: FormData,
+		answer?: Record<string, unknown>,
+		overlapped?: boolean
+	): void;
 	/** A form failed in a way that leaves open whether it changed anything. */
 	unsure(action: string): void;
 }
