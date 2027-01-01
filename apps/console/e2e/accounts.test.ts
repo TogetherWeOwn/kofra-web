@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page, type Request } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Request } from '@playwright/test';
 import smokePages from '../release-smoke-pages.json' with { type: 'json' };
 import { dropDataReads, dropReads } from './drop-connection';
 import { emptyDemoBuckets } from './empty-demo';
@@ -1425,3 +1425,69 @@ test('an address change is confirmed without a password and the new address sign
 	await login(page, 'changed@example.com');
 	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
 });
+
+for (const colorScheme of ['light', 'dark'] as const) {
+	test(`recent security activity is keyboard-scrollable only when it overflows (${colorScheme})`, async ({
+		page
+	}) => {
+		await page.emulateMedia({ colorScheme });
+		await page.setViewportSize({ width: 390, height: 844 });
+		await login(page, 'security-log@example.com');
+		await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+		await page.goto('/account');
+		const activity = page.getByRole('region', { name: 'Recent security activity' });
+		await expect(activity.getByRole('table')).toHaveAccessibleName('Recent security activity');
+		const scroller = activity.locator('.table-wrap');
+		await expect(scroller).toHaveAttribute('tabindex', '0');
+		const scrollableViolations = async () =>
+			(
+				await new AxeBuilder({ page })
+					.include('section[aria-labelledby="security"]')
+					.withRules(['scrollable-region-focusable'])
+					.analyze()
+			).violations;
+		expect(await scrollableViolations()).toEqual([]);
+
+		for (let keypress = 0; keypress < 40; keypress++) {
+			await page.keyboard.press('Tab');
+			if (await scroller.evaluate((element) => element === document.activeElement)) break;
+		}
+		await expect(scroller).toBeFocused();
+		await expect(scroller).toHaveCSS('outline-style', 'solid');
+		await expect(scroller).not.toHaveCSS('outline-width', '0px');
+		const scrollLeft = () => scroller.evaluate((element) => element.scrollLeft);
+		const checkScrolling = async () => {
+			await page.keyboard.press('ArrowRight');
+			await expect.poll(scrollLeft).toBeGreaterThan(0);
+			await page.keyboard.press('ArrowLeft');
+			await expect.poll(scrollLeft).toBe(0);
+		};
+		await checkScrolling();
+
+		const resize = async (width: 390 | 1440, target: Locator) => {
+			await page.setViewportSize({ width, height: 844 });
+			await expect(scroller).toHaveAttribute('tabindex', width === 390 ? '0' : '-1');
+			await expect(target).toBeFocused();
+		};
+		const roundTrip = async (target: Locator) => {
+			await resize(1440, target);
+			await resize(390, target);
+		};
+		await roundTrip(scroller);
+		await checkScrolling();
+		await roundTrip(scroller);
+		await checkScrolling();
+
+		await resize(1440, scroller);
+		expect(await scrollableViolations()).toEqual([]);
+		await page.keyboard.press('Shift+Tab');
+		await page.keyboard.press('Tab');
+		await expect(scroller).not.toBeFocused();
+
+		const name = page.getByRole('textbox', { name: 'Name', exact: true });
+		await name.focus();
+		await resize(390, name);
+		await roundTrip(name);
+		await roundTrip(name);
+	});
+}

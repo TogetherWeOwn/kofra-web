@@ -4,6 +4,17 @@ export const TWIN_LINK_SELECTOR = 'main a[href]:not([data-twin-skip], [data-twin
 
 const parser = new MarkdownIt('commonmark');
 parser.validateLink = () => true;
+const normalizeLink = parser.normalizeLink.bind(parser);
+// mdurl trims edge no-break spaces after Markdown entity decoding.
+parser.normalizeLink = (href) => {
+	const start = href.length - href.trimStart().length;
+	const end = Math.max(start, href.trimEnd().length);
+	return normalizeLink(
+		href.slice(0, start).replaceAll('\u00a0', '%C2%A0') +
+			href.slice(start, end) +
+			href.slice(end).replaceAll('\u00a0', '%C2%A0')
+	);
+};
 
 const SPECIAL_SCHEME = /^(?:https?|wss?|ftp):/i;
 const SPECIAL_AUTHORITY = /^(?:https?|wss?|ftp):\/\/[^/\\]/i;
