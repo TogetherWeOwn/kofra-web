@@ -124,7 +124,8 @@ describe('defaults', () => {
 it.for(['blocked', 'successful'] as const)(
 	'prefers same-millisecond success across Workers with the %s response delivered last',
 	async (last, { onTestFinished }) => {
-		vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 11, 5, 12));
+		const fixedNow = Date.UTC(2026, 11, 5, 12);
+		vi.spyOn(Date, 'now').mockReturnValue(fixedNow);
 		// In the original ordering, these two Worker IDs put the earlier request first on reload.
 		vi.spyOn(crypto, 'randomUUID')
 			.mockReturnValueOnce('ffffffff-ffff-4fff-bfff-ffffffffffff')
@@ -158,6 +159,6 @@ it.for(['blocked', 'successful'] as const)(
 		const recovered = await second.bucketRecovery(cookies, 'ws_1');
 		expect(recovered.bucket).toBeNull();
 		recovered.prune();
-		expect(cookies.getAll().map(({ value }) => value)).toEqual([`${Date.now()}:`]);
+		expect(cookies.getAll().map(({ value }) => value)).toEqual([`${fixedNow}:`]);
 	}
 );
