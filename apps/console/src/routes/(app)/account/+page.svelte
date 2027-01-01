@@ -2,7 +2,7 @@
 	import { applyAction } from '$app/forms';
 	import { afterNavigate, beforeNavigate, goto, invalidateAll } from '$app/navigation';
 	import { navigating, page } from '$app/state';
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import type { Passkey, SessionRow } from '#lib/server/account/types.js';
 	import Profile from '#lib/components/account/Profile.svelte';
 	import Email from '#lib/components/account/Email.svelte';
@@ -13,9 +13,11 @@
 	import Devices from '#lib/components/account/Devices.svelte';
 	import SecurityLog from '#lib/components/account/SecurityLog.svelte';
 	import { provideKeptCodes, removesFactor } from '#lib/components/account/kept-codes.js';
+	import { trackRecoveryCodeChanges } from '#lib/components/account/recovery-code-changes.js';
 
 	let { data, form } = $props();
 	const user = $derived(data.user);
+	const accountId = $derived(user.id);
 
 	/** What changed here after `data` was read. The page shows it until `data` is read again. */
 	type News = {
@@ -45,19 +47,26 @@
 		return { from: form.section === 'recovery' ? 'recovery' : 'totpConfirm', list: form.codes };
 	});
 	let codes = $state.raw(untrack(() => answered));
-	$effect.pre(() => {
-		const fresh = answered;
-		if (fresh) untrack(() => show(fresh));
+	onMount(() => {
+		if (codes) show(codes);
 	});
 	function show(fresh: Codes) {
 		codes = fresh;
 		const totp = fresh.from === 'totpConfirm' && { totp: true };
-		learn({ codesLeft: fresh.list.length, readLater: true, ...totp });
+		learn({ codesLeft: fresh.list.length, factorsUnknown: false, readLater: true, ...totp });
 	}
 	/** Answers on their way that can bring codes. */
 	let waiting = $state(0);
 	const held = $derived(codes !== null || waiting > 0);
-	let recoveryRevocation = 0;
+	let recoveryChanges: ReturnType<typeof trackRecoveryCodeChanges> | undefined;
+	$effect(() => {
+		const changes = trackRecoveryCodeChanges(window, accountId, (change) => {
+			codes = null;
+			learn({ ...(change === 'factors' && { factorsUnknown: true }), readLater: true });
+		});
+		recoveryChanges = changes;
+		return changes.close;
+	});
 	const codesOf = (from: Codes['from']) => (codes?.from === from ? codes.list : null);
 
 	const passkeys = $derived(news?.passkeys ?? data.passkeys);
@@ -96,8 +105,11 @@
 		get held() {
 			return held;
 		},
-		get recoveryRevocation() {
-			return recoveryRevocation;
+		start(replacing = false) {
+			return recoveryChanges?.start(replacing) ?? (() => true);
+		},
+		reveal(from, list) {
+			show({ from, list });
 		},
 		hold() {
 			waiting += 1;
@@ -110,20 +122,28 @@
 		unsure(action) {
 			// The codes on screen may have been replaced or voided already, so they are not safe to save.
 			// Which second factors are left is only certain after a read.
-			if (removesFactor(action)) recoveryRevocation += 1;
-			if (action === 'recovery' || removesFactor(action)) codes = null;
+			if (removesFactor(action)) {
+				recoveryChanges?.publish('factors');
+				codes = null;
+				learn({ factorsUnknown: true, readLater: true });
+			} else if (action === 'recovery' || action === 'totpConfirm') {
+				recoveryChanges?.publish('codes');
+				codes = null;
+			}
 		},
 		changed(action, sent, answer) {
 			const id = sent.get('id');
 			if (removesFactor(action)) {
 				const { totp, passkeyCount } = answer ?? {};
 				const factorsKnown = typeof totp === 'boolean' && typeof passkeyCount === 'number';
+				const lastFactor = factorsKnown && !totp && passkeyCount === 0;
+				if (lastFactor || !factorsKnown) recoveryChanges?.publish('factors');
+				if (!held) return;
 				const removed =
 					action === 'removePasskey'
 						? { passkeys: passkeys.filter((key) => key.id !== id) }
 						: { totp: false };
-				if (factorsKnown && !totp && passkeyCount === 0) {
-					recoveryRevocation += 1;
+				if (lastFactor) {
 					codes = null;
 					learn({
 						passkeys: [],
@@ -134,7 +154,6 @@
 						readLater: false
 					});
 				} else if (!factorsKnown) {
-					recoveryRevocation += 1;
 					codes = null;
 					learn({ ...removed, passkeyCount: undefined, factorsUnknown: true, readLater: false });
 				} else if (!news?.factorsUnknown && (news?.totp !== false || news.passkeyCount !== 0)) {

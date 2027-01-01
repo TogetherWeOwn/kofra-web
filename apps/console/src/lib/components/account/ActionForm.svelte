@@ -31,30 +31,33 @@
 
 	type Outcome = Parameters<Exclude<Awaited<ReturnType<SubmitFunction>>, void>>[0];
 	async function settle({ update, result }: Outcome, name: string, sent: FormData) {
-		if (codes?.shown && result.type === 'error') {
-			// The error page would replace the codes, so the form says what went wrong.
-			const { message, hint } = result.error;
+		if (result.type === 'error') {
 			// For a pre-action HTTP refusal, SvelteKit puts the status in the error body.
 			const status =
 				result.status ??
 				('status' in result.error && typeof result.error.status === 'number'
 					? result.error.status
 					: 500);
-			await applyAction({
-				type: 'failure',
-				status,
-				location: location.href,
-				data: { section: name, confirming: name === 'totpConfirm', problem: { message, hint } }
-			});
-			if (!refusedBefore(status)) codes.unsure(name);
-			return;
+			if (codes?.shown) {
+				// The error page would replace the codes, so the form says what went wrong.
+				const { message, hint } = result.error;
+				await applyAction({
+					type: 'failure',
+					status,
+					location: location.href,
+					data: { section: name, confirming: name === 'totpConfirm', problem: { message, hint } }
+				});
+				if (!refusedBefore(status)) codes.unsure(name);
+				return;
+			}
+			if (!refusedBefore(status)) codes?.unsure(name);
 		}
 		const done =
 			result.type === 'success' ||
 			(result.type === 'redirect' &&
 				new URL(result.location, location.href).pathname === page.url.pathname);
-		if (codes?.held && done) {
-			codes.changed(name, sent, result.type === 'success' ? result.data : undefined);
+		if (done && (codes?.held || removesFactor(name))) {
+			codes?.changed(name, sent, result.type === 'success' ? result.data : undefined);
 		}
 		if (result.type === 'success' && typeof result.data?.factorRemovalLocation === 'string') {
 			await applyAction({
@@ -88,18 +91,19 @@
 	class:form={styled}
 	use:enhance={enhanceOnce(({ action: url, formData, formElement }) => {
 		const name = actionName(url);
-		if (codes?.held && removesFactor(name)) formData.set('stay', '1');
-		const recoveryRevocation = codes?.recoveryRevocation;
+		if (codes && removesFactor(name)) formData.set('stay', '1');
+		const accept = bringsCodes.has(name) ? codes?.start(name === 'recovery') : undefined;
 		const release = bringsCodes.has(name) ? codes?.hold() : undefined;
 		return async (outcome) => {
 			try {
-				// A successful reply can arrive after removing the factor that kept its codes valid.
-				if (
-					name === 'recovery' &&
-					outcome.result.type === 'success' &&
-					recoveryRevocation !== codes?.recoveryRevocation
-				)
-					return;
+				const list = outcome.result.type === 'success' ? outcome.result.data?.codes : undefined;
+				if (accept && Array.isArray(list)) {
+					if (!accept()) {
+						codes?.readLater();
+						return;
+					}
+					codes?.reveal(name === 'recovery' ? 'recovery' : 'totpConfirm', list);
+				}
 				await settle(outcome, name, formData);
 				if (outcome.result.type === 'failure') await focusFirstInvalid(formElement);
 			} finally {

@@ -6,8 +6,9 @@ export interface KeptCodes {
 	readonly shown: boolean;
 	/** Nothing may read the page: codes are on screen, or an answer that can bring them is on its way. */
 	readonly held: boolean;
-	/** Changes when removing a factor revoked recovery codes or may have done so. */
-	readonly recoveryRevocation: number;
+	/** Checks whether a successful code-producing reply can still be shown. */
+	start(replacing?: boolean): () => boolean;
+	reveal(from: 'totpConfirm' | 'recovery', list: string[]): void;
 	/** Holds reads until the returned function is called. */
 	hold(): () => void;
 	/** Reads the page once nothing holds it any more. */

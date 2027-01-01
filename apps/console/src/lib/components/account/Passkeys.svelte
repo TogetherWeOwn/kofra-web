@@ -70,6 +70,7 @@
 			return;
 		}
 		busy = true;
+		const accept = kept?.start();
 		const release = kept?.hold();
 		problem = '';
 		try {
@@ -82,7 +83,8 @@
 			>('/account/passkey', createPasskey, csrf, name, password);
 			if (answer) {
 				adding = false;
-				await onregistered(answer.passkey, answer.recovery_codes);
+				if (answer.recovery_codes && accept && !accept()) kept?.readLater();
+				else await onregistered(answer.passkey, answer.recovery_codes);
 			}
 		} catch (err) {
 			problem = err instanceof Error ? err.message : 'The passkey did not work. Try again.';
