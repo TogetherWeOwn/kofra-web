@@ -5,7 +5,7 @@ import type { Resolved, WorkspaceSummary } from '#lib/server/account/types.js';
 import type { BillingConfig, ConsoleConfig } from '#lib/server/config.js';
 import type { FileStore } from '#lib/server/files.js';
 import type { RefreshFromStartWait } from '#lib/server/start-wait.js';
-import type { SelfServe } from '#lib/server/self-serve.js';
+import type { bucketSubmission, SelfServe } from '#lib/server/self-serve.js';
 import type { RevokeProof } from '#lib/server/tenant0/revoke-proof.js';
 import type { WorkspaceInfo } from '#lib/server/workspace.js';
 import type { HTMLMetaAttributes } from 'svelte/elements';
@@ -37,6 +37,7 @@ declare global {
 			demo?: DemoApi;
 			billing: BillingConfig;
 			selfServe?: SelfServe;
+			bucketSubmission?: ReturnType<typeof bucketSubmission>;
 			demoReset?: boolean;
 		}
 		interface Error {

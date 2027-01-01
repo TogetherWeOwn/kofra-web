@@ -164,6 +164,21 @@ describe('/start provision', () => {
 		expect(result.created).toMatchObject({ secret: 'EXAMPLEsecret', bucket: 'files-ab12cd' });
 	});
 
+	it.each(['buckets', 'keys'] as const)(
+		'saves the first bucket choice when %s.create fails',
+		async (resource) => {
+			const bucket = 'team-photos';
+			const { set, event: e } = event({ bucket });
+			vi.mocked(e.locals.api[resource].create).mockRejectedValueOnce(problem(409, 'conflict'));
+			expect(await provision(e)).toMatchObject({ status: 409, data: { bucket } });
+			expect(set).toHaveBeenCalledExactlyOnceWith(
+				expect.stringMatching(/^__Host-kofra_bucket_/),
+				`${T0}:${bucket}`,
+				expect.objectContaining({ maxAge: 1800 })
+			);
+		}
+	);
+
 	it('lowercases a capitalized bucket name instead of refusing it', async () => {
 		const { create, event: e } = event({ bucket: ' Files-AB12cd ' });
 		const result = (await provision(e)) as Result;

@@ -98,7 +98,7 @@ export const load: PageServerLoad = async ({
 	const recovery =
 		stage === 'paid' && !firstStored ? await bucketRecovery(cookies, locals.member.id) : null;
 	if (request.method === 'GET') recovery?.prune();
-	const bucket = kept ?? recovery?.bucket ?? started ?? (await firstBucketName(locals.member.id));
+	const bucket = kept ?? started ?? recovery?.bucket ?? (await firstBucketName(locals.member.id));
 	return {
 		stage,
 		...startWait(url, stage),
@@ -138,7 +138,7 @@ export const actions: Actions = {
 	},
 	provision: async ({ locals, request, cookies }) => {
 		open(locals);
-		const submitted = bucketSubmission();
+		const submitted = locals.bucketSubmission ?? bucketSubmission();
 		const form = await request.formData();
 		// Bucket names are lowercase only, and phone keyboards capitalize the first letter.
 		const bucket = String(form.get('bucket') ?? '')
@@ -151,8 +151,7 @@ export const actions: Actions = {
 		const billing = await getBilling(locals.apiFetch!).catch(() => null);
 		if (billing?.capacity_status !== 'paid') {
 			const blocked = { bucket, provisionBlocked: true };
-			// Only a missing card starts recovery, but later blocked attempts can change the name.
-			if (billing?.card_missing || recovery.bucket) recovery.save(submitted, bucket);
+			recovery.save(submitted, bucket);
 			if (billing?.card_missing)
 				return fail(409, { ...blocked, problem: { message: planHold(billing).message } });
 			return fail(billing ? 409 : 503, {
@@ -166,7 +165,7 @@ export const actions: Actions = {
 			});
 		}
 		const failed = (err: unknown) => {
-			if (recovery.bucket) recovery.save(submitted, bucket);
+			recovery.save(submitted, bucket);
 			return actionFailed(err, { bucket });
 		};
 		try {

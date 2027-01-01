@@ -1,9 +1,12 @@
 import { KofraError } from '@kofra/api';
-import { isActionFailure } from '@sveltejs/kit';
+import { isActionFailure, type RequestEvent } from '@sveltejs/kit';
 import type { ComponentProps } from 'svelte';
 import { render } from 'svelte/server';
 import { expect, test, vi } from 'vitest';
+import { SESSION_COOKIE } from '#lib/server/account/session.js';
 import type { BillingState } from '#lib/server/billing.js';
+import { readConfig } from '#lib/server/config.js';
+import { handleLive } from '#lib/server/live.js';
 import { actions, load as startLoad } from '../start/+page.server.js';
 import StartPage from '../start/+page.svelte';
 import { actions as billingActions, load } from './+page.server.js';
@@ -190,9 +193,11 @@ async function blockedProvision(
 	const result = await postBucket(event, bucket);
 	if (!isActionFailure(result)) throw new Error('Expected provision to fail');
 	expect(result.status).toBe(action === unavailable ? 503 : 409);
+	expect(event.cookies.getAll().map(({ value }) => value.split(':')[1])).toContain(
+		bucket.trim().toLowerCase()
+	);
 	if (action === true) expect(result.data).toMatchObject({ problem: { message: noCard } });
 	else {
-		expect(event.cookies.set).not.toHaveBeenCalled();
 		expect(result.data).toMatchObject({
 			problem: {
 				message: action === unavailable ? 'Billing is temporarily unavailable.' : unconfirmed,
@@ -335,10 +340,109 @@ test('keeps a short-lived bucket hint through Open Billing and prefers an explic
 });
 
 test.each([
+	{ bucket: 'pending-choice', status: 409 },
+	{ bucket: 'unavailable-choice', status: 503 }
+])('recovers the first submitted bucket after a $status', async ({ bucket, status }) => {
+	const cookies = cookieJar();
+	const event = eventFor('/start', { ...cardRemoved, card_missing: false }, { cookies });
+	if (status === 503) event.locals.apiFetch = async () => new Response(null, { status });
+	expect(await postBucket(event, bucket)).toMatchObject({ status, data: { bucket } });
+	expect(await startPage(paid, '', null, { cookies })).toContain(`value="${bucket}"`);
+});
+
+test('resumes the created key when its successful provision response is lost', async () => {
+	const cookies = cookieJar();
+	await blockedProvision(true, false, 'stale-choice', { cookies });
+	const success = cookies.request();
+	const event = eventFor('/start', paid, success);
+	Object.assign(event.locals.api, { buckets: { create: async () => ({}) } });
+	Object.assign(event.locals.api.keys, {
+		create: async () => ({ id: 'key_2', secret_access_key: 'example' })
+	});
+	// The key exists, but the browser never receives the completion cookie.
+	expect(await postBucket(event, 'created-bucket')).toMatchObject({
+		created: { bucket: 'created-bucket' }
+	});
+	const page = await startPage(paid, '', null, { cookies, started: 'created-bucket' });
+	expect(page).toContain('value="created-bucket"');
+	expect(page).toContain('You started with <strong>created-bucket</strong>');
+});
+
+test('orders submissions before a delayed session lookup', async ({ onTestFinished }) => {
+	const now = Date.UTC(2026, 11, 5, 12);
+	vi.useFakeTimers({ now, toFake: ['Date'] });
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
+	const cookies = cookieJar(new Map([[SESSION_COOKIE, 'session']]));
+	const csrf = 'csrf_test_0123456789';
+	const session = () =>
+		Response.json({
+			user: { id: 'user_1', totp: false, passkeys: 0 },
+			session: { id: 'session_1', step_at: new Date(now).toISOString(), level: 1 },
+			workspaces: [{ id: 'ws_1', name: 'Example', role: 'owner', state: 'active' }],
+			csrf,
+			needs: null
+		});
+	const lookup = Promise.withResolvers<Response>();
+	const fetch = vi.fn(async () => session()).mockImplementationOnce(() => lookup.promise);
+	const config = {
+		...readConfig({ CONSOLE_MODE: 'demo' }),
+		mode: 'live' as const,
+		liveBilling: true,
+		selfServe: { on: true, turnstileSiteKey: null, webdavEndpoint: null },
+		account: { fetch }
+	};
+	function submit(bucket: string) {
+		const snapshot = cookies.request();
+		const event = eventFor('/start?/provision', cardRemoved, snapshot);
+		const apiFetch = event.locals.apiFetch;
+		const body = new URLSearchParams({ bucket }).toString();
+		const request = new Request(event.url, {
+			method: 'POST',
+			body,
+			headers: {
+				'content-type': 'application/x-www-form-urlencoded',
+				'content-length': String(body.length),
+				'x-kofra-csrf': csrf
+			}
+		});
+		const response = handleLive(
+			config,
+			{
+				...event,
+				route: { id: '/(app)/start' },
+				request,
+				getClientAddress: () => '127.0.0.1'
+			} as unknown as RequestEvent,
+			async (handled) => {
+				handled.locals.apiFetch = apiFetch;
+				const result = await provision(handled as Parameters<typeof provision>[0]);
+				if (!isActionFailure(result)) throw new Error('Expected provision to fail');
+				return Response.json(result.data, { status: result.status });
+			}
+		);
+		return { response, deliver: snapshot.deliver };
+	}
+
+	const first = submit('first-choice');
+	expect(fetch).toHaveBeenCalledTimes(1);
+	vi.advanceTimersByTime(10);
+	const second = submit('second-choice');
+	expect((await second.response).status).toBe(409);
+	second.deliver();
+	vi.advanceTimersByTime(10);
+	lookup.resolve(session());
+	expect((await first.response).status).toBe(409);
+	first.deliver();
+	expect(await startPage(paid, '', null, { cookies })).toContain('value="second-choice"');
+});
+
+test.each([
 	{ bucket: 'gamma-pick', status: 409 },
 	{ bucket: 'delta-pick', status: 503 }
 ])('recovers $bucket after a $status and a separate Billing visit', async ({ bucket, status }) => {
-	const visit = { cookies: cookieJar(), started: 'other-bucket' };
+	const visit = { cookies: cookieJar() };
 	await blockedProvision(true, false, 'alpha-pick', visit);
 	expect(await startPage(paid, '', null, visit)).toContain('value="alpha-pick"');
 	const pending = { ...cardRemoved, card_missing: false };
@@ -471,7 +575,7 @@ test.for([
 		first.deliver();
 		if (deliverOldFirst) second.deliver();
 
-		const started = newer === 'created' ? 'beta' : older === 'created' ? 'alpha' : 'older-bucket';
+		const started = newer === 'created' ? 'beta' : undefined;
 		const visit = { cookies, started };
 		const page = await startPage(paid, '', null, visit);
 		expect(page).toContain('value="beta"');
@@ -484,6 +588,10 @@ test.for([
 			expect(await startPage(paid, '', null, { cookies })).toMatch(/value="files-[a-z0-9]{6}"/);
 		} else {
 			expect(await startPage(paid, '?bucket=Bad_name', null, visit)).toContain('value="beta"');
+		}
+		if (older === 'created') {
+			const resumed = await startPage(paid, '', null, { cookies, started: 'alpha' });
+			expect(resumed).toContain('You started with <strong>alpha</strong>');
 		}
 	}
 );

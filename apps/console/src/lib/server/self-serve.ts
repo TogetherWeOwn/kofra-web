@@ -85,18 +85,11 @@ export async function firstBucketName(workspace: string): Promise<string> {
 }
 
 const bucketMaxAge = 30 * 60;
-const bucketRevision = /^\d{16}_[0-9a-f-]{36}_\d{12}$/;
-let bucketWriter: string | undefined;
+const bucketRevision = /^(\d{16})_(?:1_\d{12}_|0_\d{12}_([a-z0-9-]{3,63}))$/;
 let bucketSequence = 0;
 
-// Capture the order before doing any asynchronous work. The writer ID keeps
-// equal timestamps from different Worker instances distinct and sortable.
 export function bucketSubmission() {
-	const time = Date.now();
-	bucketWriter ??= crypto.randomUUID();
-	const sequence = String(++bucketSequence).padStart(12, '0');
-	const revision = `${String(time).padStart(16, '0')}_${bucketWriter}_${sequence}`;
-	return { time, revision };
+	return { time: Date.now(), sequence: ++bucketSequence };
 }
 
 export async function bucketRecovery(cookies: Cookies, workspace: string) {
@@ -107,11 +100,12 @@ export async function bucketRecovery(cookies: Cookies, workspace: string) {
 	let bucket: string | null = null;
 	for (const { name, value } of entries) {
 		const revision = name.slice(prefix.length);
-		if (!bucketRevision.test(revision) || revision <= latest) continue;
-		const time = Number(revision.slice(0, 16));
+		const match = bucketRevision.exec(revision);
+		if (!match || revision <= latest) continue;
+		const [, timestamp, choice = ''] = match;
+		const time = Number(timestamp);
 		const age = now - time;
-		if (age < 0 || age >= bucketMaxAge * 1000 || !value.startsWith(`${time}:`)) continue;
-		const choice = value.slice(String(time).length + 1);
+		if (age < 0 || age >= bucketMaxAge * 1000 || value !== `${time}:${choice}`) continue;
 		if (choice !== '' && !BUCKET_NAME.test(choice)) continue;
 		latest = revision;
 		bucket = choice || null;
@@ -122,7 +116,10 @@ export async function bucketRecovery(cookies: Cookies, workspace: string) {
 			if (name !== keep) cookies.delete(name, { path: '/', secure: true });
 		}
 	};
-	const record = ({ time, revision }: ReturnType<typeof bucketSubmission>, choice: string) => {
+	const record = ({ time, sequence }: ReturnType<typeof bucketSubmission>, choice: string) => {
+		// Workers can share a timestamp. At that resolution, a completion takes precedence.
+		// The sequence orders choices within a Worker, and distinct choices get distinct names.
+		const revision = `${String(time).padStart(16, '0')}_${choice ? '0' : '1'}_${String(sequence).padStart(12, '0')}_${choice}`;
 		if (revision <= latest) return;
 		discard();
 		cookies.set(`${prefix}${revision}`, `${time}:${choice}`, {

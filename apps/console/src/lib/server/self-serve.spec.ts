@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import type { Cookies } from '@sveltejs/kit';
+import { describe, expect, it, vi } from 'vitest';
 import {
 	BUCKET_NAME,
 	chosenPlan,
@@ -119,3 +120,44 @@ describe('defaults', () => {
 		expect(await firstBucketName('ws_other')).not.toBe(name);
 	});
 });
+
+it.for(['blocked', 'successful'] as const)(
+	'prefers same-millisecond success across Workers with the %s response delivered last',
+	async (last, { onTestFinished }) => {
+		vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 11, 5, 12));
+		// In the original ordering, these two Worker IDs put the earlier request first on reload.
+		vi.spyOn(crypto, 'randomUUID')
+			.mockReturnValueOnce('ffffffff-ffff-4fff-bfff-ffffffffffff')
+			.mockReturnValueOnce('00000000-0000-4000-8000-000000000000');
+		onTestFinished(() => {
+			vi.restoreAllMocks();
+		});
+		vi.resetModules();
+		const first = await import('./self-serve.js');
+		const blocked = first.bucketSubmission();
+		vi.resetModules();
+		const second = await import('./self-serve.js');
+		const successful = second.bucketSubmission();
+		const jar = (values = new Map<string, string>()) =>
+			({
+				getAll: () => Array.from(values, ([name, value]) => ({ name, value })),
+				set: (name: string, value: string) => values.set(name, value),
+				delete: (name: string) => values.delete(name)
+			}) as unknown as Cookies;
+		const blockedCookies = jar();
+		const successfulCookies = jar();
+		(await first.bucketRecovery(blockedCookies, 'ws_1')).save(blocked, 'blocked-choice');
+		(await second.bucketRecovery(successfulCookies, 'ws_1')).complete(successful);
+		const responses =
+			last === 'blocked'
+				? [successfulCookies, blockedCookies]
+				: [blockedCookies, successfulCookies];
+		const cookies = jar();
+		for (const response of responses)
+			for (const { name, value } of response.getAll()) cookies.set(name, value, { path: '/' });
+		const recovered = await second.bucketRecovery(cookies, 'ws_1');
+		expect(recovered.bucket).toBeNull();
+		recovered.prune();
+		expect(cookies.getAll().map(({ value }) => value)).toEqual([`${Date.now()}:`]);
+	}
+);
