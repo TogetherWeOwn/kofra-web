@@ -46,6 +46,19 @@ const validator = (pointer: string) =>
 
 const NOW = Date.parse('2026-11-20T12:00:00Z');
 
+/** The contract operations the demo API does not answer, each with the reason. */
+const NOT_IN_DEMO = {
+	'audit.list': 'no console page reads the audit log',
+	'keys.rotate': 'the console creates a new key and revokes the old one',
+	'objects.list': 'the console lists demo files with DemoApi.listFiles',
+	'objects.presign_write': 'the console records demo uploads with DemoApi.recordUpload',
+	'tokens.create': 'the console keeps demo tokens in tokensPort',
+	'tokens.list': 'the console keeps demo tokens in tokensPort',
+	'tokens.revoke': 'the console keeps demo tokens in tokensPort',
+	'tokens.roll': 'the console keeps demo tokens in tokensPort',
+	'tokens.verify': 'only a script asks about its own token'
+};
+
 function harness(state: DemoState = emptyState()) {
 	const demo = new DemoApi(state, { now: () => NOW });
 	const problems: string[] = [];
@@ -170,6 +183,8 @@ describe('demo API', () => {
 		expect(await problemCode(client.keys.revoke({ key_id: key.id }))).toBe('key_not_found');
 
 		const usage = await client.usage.get();
+		expect(usage.upload_24h.measured).toBe(true);
+		expect(usage.downloads.measured).toBe(true);
 		const buckets = (await client.buckets.list()).data;
 		expect(usage.stored_bytes).toBe(buckets.reduce((n, b) => n + b.stored_bytes, 0));
 		const days = await client.usage.days();
@@ -208,7 +223,7 @@ describe('demo API', () => {
 		expect(await problemCode(client.account.cancelDeletion())).toBe('deletion_not_requested');
 
 		expect(problems).toEqual([]);
-		expect([...covered].sort()).toEqual(OPS.map((o) => o.id).sort());
+		expect([...covered, ...Object.keys(NOT_IN_DEMO)].sort()).toEqual(OPS.map((o) => o.id).sort());
 	});
 
 	it('refuses requests without a token, unknown parameters and bad cursors', async () => {
@@ -415,6 +430,16 @@ describe('demo API edge cases', () => {
 		await client.buckets.create({ body: { name: 'constructor' } });
 		await client.buckets.create({ body: { name: 'project--backup' } });
 		expect(demo.listFiles('constructor', '')).toEqual({ folders: [], files: [] });
+	});
+
+	it('says that it measured the stored and uploaded amount of every day', async () => {
+		const days = (await harness().client.usage.days()).data;
+		expect(days).toHaveLength(30);
+		for (const day of days)
+			expect(day).toMatchObject({
+				peak_stored_bytes_measured: true,
+				uploaded_bytes_measured: true
+			});
 	});
 
 	it('changes only today when a file is uploaded, never a final day', async () => {

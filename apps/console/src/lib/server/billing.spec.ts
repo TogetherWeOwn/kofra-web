@@ -45,6 +45,13 @@ describe('live billing transport', () => {
 		await expect(openBilling(fetch, 'portal')).rejects.toMatchObject({ status: 502 });
 	});
 
+	it('keeps capacity paused when the subscription is missing its card', async () => {
+		const state = { status: 'checkout_pending', capacity_status: 'paused', card_missing: true };
+		const fetch = async () => Response.json(state);
+
+		await expect(getBilling(fetch)).resolves.toEqual(state);
+	});
+
 	it('keeps the failed billing response reference and omits it on a network failure', async () => {
 		const fetch = vi
 			.fn()

@@ -152,7 +152,11 @@ export const S3_BLOCKS: Block[] = [
 			['NoSuchKey', '404', 'No object has that key.'],
 			['NoSuchUpload', '404', 'The multipart upload ID is unknown, completed or aborted.'],
 			['MethodNotAllowed', '405', 'The HTTP method is not allowed on this resource.'],
-			['BucketNotEmpty', '409', 'Delete the objects first.'],
+			[
+				'BucketNotEmpty',
+				'409',
+				'Kofra keeps buckets that have ever held an object or a multipart upload.'
+			],
 			[
 				'ConditionalRequestConflict',
 				'409',

@@ -4,12 +4,19 @@ import type { Handle } from '@sveltejs/kit/hooks';
 import { AccountClient, AccountProblem } from './account/client.js';
 import { mintAssertion } from './account/assertion.js';
 import { checkCsrf } from './account/csrf.js';
-import { clearSession, loopback, nextPath, SESSION_COOKIE } from './account/session.js';
+import {
+	clearSession,
+	loopback,
+	nextPath,
+	SESSION_COOKIE,
+	twoFactorDestination
+} from './account/session.js';
 import type { ConsoleConfig } from './config.js';
 import { demoCookieName, demoSetCookie, openDemo } from './demo.js';
 import { demoFiles } from './files.js';
 import { applyHeaders } from './headers.js';
 import { LiveFiles } from './live-files.js';
+import { bucketSubmission } from './self-serve.js';
 import { sdkErrorResponse } from './support-reference.js';
 import { tokenKey } from './tokens.js';
 import { withTurnstile } from './turnstile-csp.js';
@@ -50,6 +57,18 @@ const accountPrefixes = [
 ];
 const accountRoute = (path: string) =>
 	accountPrefixes.some((p) => path === p || path.startsWith(`${p}/`));
+
+/** The query of the page a form was on: SvelteKit names the action in it, as `?/name`. */
+const withoutAction = (url: URL) => {
+	const parts = [...url.searchParams]
+		.filter(([name]) => name[0] !== '/')
+		.map(([name, value]) =>
+			value === ''
+				? new URLSearchParams([[name, '']]).toString().slice(0, -1)
+				: new URLSearchParams([[name, value]]).toString()
+		);
+	return parts.length ? `?${parts.join('&')}` : '';
+};
 
 type Resolve = Parameters<Handle>[0]['resolve'];
 
@@ -118,6 +137,9 @@ export async function handleLive(
 		return finish(
 			new Response('Not found.', { status: 404, headers: { 'content-type': 'text/plain' } })
 		);
+	// Capture submission order before the session lookup can delay this request.
+	if (path === '/start' && event.request.method === 'POST' && url.searchParams.has('/provision'))
+		locals.bucketSubmission = bucketSubmission();
 
 	{
 		if (path === '/__fake/last-token') {
@@ -168,14 +190,27 @@ export async function handleLive(
 				return finish(new Response('This request is too large.', { status: 413 }));
 		}
 		if (!read && (!publicRoute || me)) {
-			if (!me) return finish(new Response('This request was refused.', { status: 403 }));
 			const type = event.request.headers.get('content-type') ?? '';
+			const form =
+				!passkey && /^(application\/x-www-form-urlencoded|multipart\/form-data)\b/i.test(type);
+			if (!me) {
+				if (!form || !event.route.id)
+					return finish(new Response('This request was refused.', { status: 403 }));
+				const back = new URLSearchParams({
+					ended: '1',
+					next:
+						path === '/two-factor'
+							? twoFactorDestination(url)
+							: nextPath(pathname + withoutAction(url))
+				});
+				const location = path === '/sign-out' ? '/sign-in' : `/sign-in?${back}`;
+				// `use:enhance` reads a redirect as JSON, the way SvelteKit answers for an action.
+				return event.request.headers.has('x-sveltekit-action')
+					? finish(Response.json({ type: 'redirect', status: 303, location }))
+					: redirect(location);
+			}
 			let csrf: FormDataEntryValue | null = event.request.headers.get('x-kofra-csrf');
-			if (
-				!passkey &&
-				csrf === null &&
-				/^(application\/x-www-form-urlencoded|multipart\/form-data)\b/i.test(type)
-			)
+			if (form && csrf === null)
 				csrf =
 					(
 						await event.request
@@ -183,8 +218,16 @@ export async function handleLive(
 							.formData()
 							.catch(() => null)
 					)?.get('_csrf') ?? null;
-			if (!checkCsrf(me.csrf, csrf))
-				return finish(new Response('This request was refused.', { status: 403 }));
+			if (!checkCsrf(me.csrf, csrf)) {
+				if (!csrf) return finish(new Response('This request was refused.', { status: 403 }));
+				// The page was opened under an earlier sign-in: another tab signed in since.
+				const message = 'You signed in again after this page was opened, so nothing was changed.';
+				return finish(
+					event.request.headers.get('accept')?.includes('text/html')
+						? new Response(`${message} Go back, reload the page and try again.`, { status: 403 })
+						: Response.json({ message, hint: 'Reload the page and try again.' }, { status: 403 })
+				);
+			}
 		}
 		if (path === '/start/first-put' && (!me || me.needs))
 			return finish(

@@ -88,6 +88,7 @@ it('says when there are more unfinished uploads than it counted', async () => {
 		}
 	} as unknown as Parameters<typeof load>[0]);
 	const { body } = render(Page, { props: { data, form: null } as unknown as PageProps });
+	expect(body).toContain('Deleting its files or stopping its uploads does not change that.');
 	expect(body).toContain('This bucket has more unfinished uploads than are counted here.');
 });
 

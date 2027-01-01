@@ -1,4 +1,3 @@
-// The Kofra API client for TypeScript and JavaScript.
 import { Core, type ClientOptions } from './core.ts';
 import { resources } from './operations.ts';
 
@@ -36,8 +35,11 @@ interface Page<T> {
 /**
  * Every item of a cursor-paged list:
  * `for await (const b of paginate((a) => kofra.buckets.list(a))) ...`.
- * Stops at the end of the list, or when a page comes back empty (the event
- * feed always returns a cursor to poll from).
+ * Stops at the end of the list, or at an empty page that hands back the
+ * cursor it was fetched with (the event feed has caught up: it always returns
+ * a cursor to poll from). An empty page with a new cursor is read past: a list
+ * can hold a page with no `data` (a page of only folder `prefixes`, or of
+ * buckets a token cannot see). Only `data` is yielded.
  */
 export async function* paginate<T, A extends { cursor?: string }>(
 	list: (args: A) => Promise<Page<T>>,
@@ -46,14 +48,12 @@ export async function* paginate<T, A extends { cursor?: string }>(
 	let cursor = args.cursor;
 	for (;;) {
 		const page = await list({ ...args, cursor });
-		// A non-empty page that hands back the cursor it was fetched with would
-		// repeat forever; refuse it before yielding its rows.
 		if (page.data.length > 0 && cursor !== undefined && page.next_cursor === cursor)
 			throw new Error(
 				'Kofra: the list returned the same cursor again; stopping instead of looping.'
 			);
 		yield* page.data;
-		if (!page.next_cursor || page.data.length === 0) return;
+		if (!page.next_cursor || (page.data.length === 0 && page.next_cursor === cursor)) return;
 		cursor = page.next_cursor;
 	}
 }

@@ -12,18 +12,19 @@
 		enabled,
 		hasPasskeys,
 		disable,
+		codes,
 		csrf,
 		result
 	}: {
 		enabled: boolean;
 		hasPasskeys: boolean;
 		disable: boolean;
+		codes: string[] | null;
 		csrf?: string;
 		result: {
 			section: string;
 			secret?: string;
 			qr?: string;
-			codes?: string[] | null;
 			confirming?: boolean;
 			field?: string;
 			problem?: ShownProblem;
@@ -43,14 +44,14 @@
 	<h2 id="two-step">Two-step verification</h2>
 	<p>Use an authenticator app to add a second step to sign-in.</p>
 	<p>{enabled ? 'On' : 'Off'}</p>
-	{#if result?.codes}<RecoveryReveal codes={result.codes} />{/if}
+	{#if codes}<RecoveryReveal {codes} />{/if}
 	{#if enabled}
 		{#if disable || result?.section === 'totpDisable'}
 			<p>
 				Turn off the authenticator app? {#if !hasPasskeys}Your recovery codes will also stop
 					working.{/if}
 			</p>
-			<ActionForm action="?/totpDisable" {csrf} {result}>
+			<ActionForm action="?/totpDisable&disable=1" {csrf} {result}>
 				<div class="actions">
 					<Button type="submit">Turn off</Button>
 					<a href="{accountUrl}?resetSetup=1#two-step" onclick={discardSetup}>Cancel</a>

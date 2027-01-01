@@ -7,6 +7,7 @@
 	import Notice from '#lib/components/Notice.svelte';
 	import UsageTile from '#lib/components/UsageTile.svelte';
 	import { bytes, count, dateTime, percent, shortDay } from '#lib/format.js';
+	import { storedDay } from '#lib/usage-days.js';
 
 	let { data } = $props();
 	const traffic = $derived(data.ws.features.traffic);
@@ -18,20 +19,20 @@
 			u.stored_bytes >= u.storage_limit_bytes
 	);
 	const dl = $derived(u.downloads);
+	const downloadsMeasured = $derived(dl.measured === true);
 	const days = $derived(data.days ?? []);
-	const stored = $derived(
-		days.map((d) => ({
-			day: d.day,
-			value: d.peak_stored_bytes,
-			provisional: d.status !== 'final'
-		}))
+	const stored = $derived(days.map(storedDay));
+	const gapNote = $derived(
+		stored.some((d) => typeof d.value !== 'number')
+			? ' A gap means the amount was not measured or is unknown.'
+			: ''
 	);
 	const downloads = $derived(
 		days.map((d) => ({
 			day: d.day,
 			value: d.downloaded_bytes,
 			provisional: d.status !== 'final',
-			current: d.day >= dl.period_start.slice(0, 10)
+			...(downloadsMeasured ? { current: d.day >= dl.period_start.slice(0, 10) } : {})
 		}))
 	);
 	const requests = $derived(days.reduce((n, d) => n + d.requests_approx, 0));
@@ -93,6 +94,7 @@
 <ul class="tiles">
 	<UsageTile
 		label="Stored now"
+		measured
 		used={u.stored_bytes}
 		limit={u.storage_limit_bytes}
 		meterLabel="Storage used of the plan"
@@ -101,6 +103,7 @@
 	{#if traffic}
 		<UsageTile
 			label="Uploads, last 24 hours"
+			measured={u.upload_24h.measured}
 			used={u.upload_24h.used_bytes}
 			limit={u.upload_24h.limit_bytes}
 			meterLabel="Uploads used of the 24-hour limit"
@@ -108,6 +111,7 @@
 		/>
 		<UsageTile
 			label="Downloads this month"
+			measured={dl.measured}
 			used={dl.used_bytes}
 			limit={dl.allowance_bytes}
 			meterLabel="Downloads used of the included allowance"
@@ -143,7 +147,7 @@
 			id="stored"
 			kind="step"
 			title="Stored per day"
-			description="Highest amount stored each day, {range}. Billing uses the monthly average."
+			description="Highest amount stored each day, {range}. Billing uses the monthly average.{gapNote}"
 			valueLabel="Stored"
 			days={stored}
 			reference={u.storage_limit_bytes === null
@@ -160,7 +164,7 @@
 			description="Bytes downloaded each day, {range}."
 			valueLabel="Downloaded"
 			days={downloads}
-			legend={{ current: 'This month', context: 'Earlier' }}
+			legend={downloadsMeasured ? { current: 'This month', context: 'Earlier' } : null}
 		/>
 	</section>
 {/if}
@@ -188,7 +192,7 @@
 			<tbody>
 				{#each sorted as b (b.bucket)}
 					<tr>
-						<th scope="row">
+						<th scope="row" class="wrap-cell">
 							{#if !data.open || data.open.includes(b.bucket)}
 								<a class="cell-link" href={bucketHref(b.bucket)}>{b.bucket}</a>
 							{:else}

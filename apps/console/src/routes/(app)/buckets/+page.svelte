@@ -72,7 +72,7 @@
 				<tbody>
 					{#each data.buckets as b (b.name)}
 						<tr>
-							<th scope="row">
+							<th scope="row" class="wrap-cell">
 								<a class="cell-link" href={bucketHref(b.name)}>
 									<Icon icon={Database} class="icon" />{b.name}
 								</a>
@@ -140,7 +140,7 @@
 				<tbody>
 					{#each data.others as b (b.name)}
 						<tr>
-							<th scope="row">
+							<th scope="row" class="wrap-cell">
 								<span class="cell-plain"><Icon icon={Database} class="icon" />{b.name}</span>
 							</th>
 							<td class="num">{bytes(b.stored_bytes)}</td>

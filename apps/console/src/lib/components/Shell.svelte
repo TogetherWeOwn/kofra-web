@@ -62,7 +62,16 @@
 
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="app">
-	<aside class="side" class:open id="side" aria-label="Console" bind:this={side}>
+	<!-- Account can rotate the session without a reload. Back would reuse a preloaded form. -->
+	<aside
+		class="side"
+		class:open
+		id="side"
+		aria-label="Console"
+		bind:this={side}
+		data-sveltekit-preload-data={path === '/account' ? 'false' : undefined}
+		data-sveltekit-preload-code="hover"
+	>
 		<div class="side-top">
 			<Logo href={resolve('/(app)')} />
 		</div>
@@ -172,6 +181,7 @@
 	}
 	.side-acct {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		border: 1px solid var(--color-line);
 		border-radius: var(--radius-md);
 		padding: 10px 12px;
@@ -218,6 +228,9 @@
 		border-top: 1px solid var(--color-line);
 		padding-top: var(--space-3);
 	}
+	.app-main {
+		min-width: 0;
+	}
 	.topbar {
 		display: flex;
 		align-items: center;
@@ -237,6 +250,9 @@
 		min-height: 40px;
 		padding: 0 var(--space-3);
 		cursor: pointer;
+	}
+	.crumbs {
+		min-width: 0;
 	}
 	.crumbs ol {
 		display: flex;
@@ -268,6 +284,7 @@
 	.app-content {
 		padding: var(--space-7);
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-5);
 		align-content: start;
 		max-width: 1280px;

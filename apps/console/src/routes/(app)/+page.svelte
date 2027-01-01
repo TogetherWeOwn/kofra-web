@@ -115,6 +115,7 @@
 	<ul class="tiles">
 		<UsageTile
 			label="Stored"
+			measured
 			used={u.stored_bytes}
 			limit={u.storage_limit_bytes}
 			meterLabel="Storage used of the plan"
@@ -123,6 +124,7 @@
 		{#if f.traffic}
 			<UsageTile
 				label="Uploads, last 24 hours"
+				measured={u.upload_24h.measured}
 				used={u.upload_24h.used_bytes}
 				limit={u.upload_24h.limit_bytes}
 				meterLabel="Uploads used of the 24-hour limit"
@@ -132,6 +134,7 @@
 			/>
 			<UsageTile
 				label="Downloads this month"
+				measured={dl.measured}
 				used={dl.used_bytes}
 				limit={dl.allowance_bytes}
 				meterLabel="Downloads used of the included allowance"
@@ -207,6 +210,7 @@
 <style>
 	.events {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-2);
 		font-size: var(--font-size-sm);
 	}
@@ -217,10 +221,14 @@
 		border-bottom: 1px solid var(--color-line);
 		padding-bottom: var(--space-2);
 	}
+	.events li > :first-child {
+		min-width: 0;
+	}
 	.events li:last-child {
 		border-bottom: 0;
 	}
-	.events time {
+	.events .muted {
 		white-space: nowrap;
+		flex: none;
 	}
 </style>

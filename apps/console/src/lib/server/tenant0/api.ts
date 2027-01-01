@@ -71,7 +71,7 @@ export function mapStorage(
 			case 'BucketNotEmpty':
 				return new HttpProblem(
 					'bucket_not_empty',
-					`The bucket "${subject.bucket ?? ''}" has held files or uploads before, so it is kept. An empty bucket costs nothing.`
+					`The bucket "${subject.bucket ?? ''}" has held a file or a multipart upload, so Kofra keeps it even when empty.`
 				);
 			case 'GrantNarrowingRefused':
 				return new HttpProblem(
@@ -526,7 +526,7 @@ export class Tenant0Api {
 				body: {
 					dry_run: true,
 					operation: 'buckets.delete',
-					summary: `Deletes the bucket ${name}, unless storage keeps it.${losing}`,
+					summary: `Delete ${name} only if it has never held a file or a multipart upload. This preview cannot check past use.${losing}`,
 					reversible: false,
 					effects: [{ resource: 'bucket', id: name, change: 'delete' }],
 					totals: { buckets: 1, objects: 0, stored_bytes: 0, keys: capped ? 0 : keys }

@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { Button } from '@kofra/ui';
 	import { onMount, tick } from 'svelte';
@@ -12,27 +11,29 @@
 	import ActionForm from './ActionForm.svelte';
 	import Field from './Field.svelte';
 	import RecoveryReveal from './RecoveryReveal.svelte';
+	import { keptCodes } from './kept-codes.js';
 
 	let {
 		passkeys,
 		defaultName,
 		removeId,
 		needsPassword,
-		recoveryCodesLeft,
-		codesReplaced = false,
+		codes,
 		csrf,
-		result
+		result,
+		onregistered
 	}: {
-		recoveryCodesLeft: number;
-		codesReplaced?: boolean;
+		codes: string[] | null;
 		passkeys: Passkey[];
 		needsPassword: boolean;
 		defaultName: string;
 		removeId: string | null;
 		csrf?: string;
 		result: { saved?: boolean; problem?: ShownProblem } | null;
+		onregistered: (passkey: Passkey, codes: string[] | null) => Promise<void>;
 	} = $props();
 
+	const kept = keptCodes();
 	const accountUrl = resolve('/(app)/account');
 	const removing = $derived(passkeys.find((key) => key.id === removeId));
 	let supported = $state(false);
@@ -43,10 +44,6 @@
 	});
 	let busy = $state(false);
 	let problem = $state('');
-	let codes = $state<string[] | null>(null);
-	$effect(() => {
-		if (codesReplaced || recoveryCodesLeft === 0) codes = null;
-	});
 
 	onMount(() => {
 		supported = supportsPasskeys();
@@ -73,23 +70,25 @@
 			return;
 		}
 		busy = true;
+		const release = kept?.hold();
 		problem = '';
 		try {
 			const answer = await passkeyCeremony<
 				PublicKeyCredentialCreationOptionsJSON,
 				{
+					passkey: Passkey;
 					recovery_codes: string[] | null;
 				}
 			>('/account/passkey', createPasskey, csrf, name, password);
 			if (answer) {
-				if (answer.recovery_codes) codes = answer.recovery_codes;
 				adding = false;
-				await invalidateAll();
+				await onregistered(answer.passkey, answer.recovery_codes);
 			}
 		} catch (err) {
 			problem = err instanceof Error ? err.message : 'The passkey did not work. Try again.';
 		} finally {
 			busy = false;
+			release?.();
 		}
 	}
 </script>
@@ -97,7 +96,7 @@
 <section class="card pad" aria-labelledby="passkeys">
 	<h2 id="passkeys">Passkeys</h2>
 	<p>Sign in with your fingerprint, face or device PIN instead of a password.</p>
-	{#if codes && recoveryCodesLeft > 0}<RecoveryReveal {codes} />{/if}
+	{#if codes}<RecoveryReveal {codes} />{/if}
 	{#if result?.problem}<ProblemNotice problem={result.problem} />{/if}
 	{#if result?.saved}<Notice tone="success" live><p>Passkey renamed.</p></Notice>{/if}
 	{#if passkeys.length}
