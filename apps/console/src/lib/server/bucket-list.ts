@@ -21,7 +21,14 @@ export async function bucketList(locals: App.Locals, name: string, url: URL) {
 			locals.countsComplete(),
 			locals.countsCapped?.(bucket.name) ?? false
 		]);
+		const features = locals.workspace.features;
 		return {
+			canWrite: access === 'read_write',
+			canDeleteBucket:
+				features.deleteBuckets &&
+				(access === 'read_write' || features.sample) &&
+				!locals.workspace.protectedBuckets.includes(bucket.name),
+			canDelete: features.deleteFiles && access === 'read_write',
 			bucket,
 			prefix,
 			cursor: cursor ?? null,

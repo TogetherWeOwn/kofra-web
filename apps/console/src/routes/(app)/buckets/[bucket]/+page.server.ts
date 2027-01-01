@@ -8,16 +8,10 @@ const count = (v: string | null) => (v && /^[0-9]{1,4}$/.test(v) ? Number(v) : 0
 
 export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const list = await bucketList(locals, params.bucket, url);
-	const { bucket, prefix, access } = list;
+	const { bucket, prefix } = list;
 	const features = locals.workspace.features;
 	return {
 		...list,
-		canWrite: access === 'read_write',
-		canDeleteBucket:
-			features.deleteBuckets &&
-			(access === 'read_write' || features.sample) &&
-			!locals.workspace.protectedBuckets.includes(bucket.name),
-		canDelete: features.deleteFiles && access === 'read_write',
 		maxDelete: locals.files.maxDelete,
 		sample: features.sample,
 		canOpen: locals.files.details !== undefined,

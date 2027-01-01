@@ -633,7 +633,9 @@ test('an unfinished upload left behind can be stopped from the delete page', asy
 	await page.getByLabel('Stop the unfinished uploads in scratch').check();
 	await page.getByRole('button', { name: 'Stop unfinished uploads' }).click();
 	await expect(page).toHaveURL(/\/buckets\/scratch\/delete$/);
-	const plan = page.getByText('Deletes the bucket scratch, unless storage keeps it.');
+	const plan = page.getByText(
+		'Delete scratch only if it has never held a file or a multipart upload.'
+	);
 	await expect(plan).toBeVisible();
 	await page.getByLabel('Type scratch to confirm').fill('scratch');
 	await page.getByRole('button', { name: 'Delete bucket' }).click();

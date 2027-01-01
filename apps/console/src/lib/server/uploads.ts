@@ -35,8 +35,26 @@ export async function answer(step: () => Promise<unknown>) {
 export async function readJson(request: Request): Promise<Record<string, unknown>> {
 	if (!(request.headers.get('content-type') ?? '').startsWith('application/json'))
 		error(415, { message: 'Send JSON.' });
-	const text = await request.text();
-	if (text.length > 1_000_000) error(413, { message: 'Too large.' });
+	const reader = request.body?.getReader();
+	if (!reader) error(400, { message: 'Send a JSON object.' });
+	const decoder = new TextDecoder();
+	let remaining = 1_000_000;
+	let text = '';
+	try {
+		for (;;) {
+			const chunk = await reader.read();
+			if (chunk.done) break;
+			remaining -= chunk.value.byteLength;
+			if (remaining < 0) {
+				void reader.cancel().catch(() => {});
+				error(413, { message: 'Too large.' });
+			}
+			text += decoder.decode(chunk.value, { stream: true });
+		}
+		text += decoder.decode();
+	} finally {
+		reader.releaseLock();
+	}
 	try {
 		const v: unknown = JSON.parse(text);
 		if (typeof v === 'object' && v !== null && !Array.isArray(v))
