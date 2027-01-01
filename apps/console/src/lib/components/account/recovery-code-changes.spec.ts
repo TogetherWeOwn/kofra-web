@@ -140,11 +140,11 @@ it('returns false from startRemoval after leaving Account or when storage is una
 	leaving.close();
 	expect(finishLeaving()).toBe(false);
 
-	const blocked = Object.assign(new EventTarget(), {
-		get localStorage() {
+	const blocked = Object.assign(new EventTarget(), { crypto });
+	Object.defineProperty(blocked, 'localStorage', {
+		get() {
 			throw new Error('blocked');
-		},
-		crypto
+		}
 	});
 	const changes = trackRecoveryCodeChanges(blocked as unknown as Window, 'account', vi.fn());
 	const finish = changes.startRemoval();
