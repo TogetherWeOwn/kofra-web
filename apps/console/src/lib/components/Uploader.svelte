@@ -1,18 +1,10 @@
-<script module lang="ts">
-	import { fileHref } from '#lib/links.js';
-
-	export function queuedUpload(id: number, bucket: string, key: string, size: number) {
-		return { id, key, size, href: fileHref(bucket, key), sent: 0, state: 'waiting' as const };
-	}
-</script>
-
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
 	import { Upload } from '#lib/icons.js';
 	import { onDestroy } from 'svelte';
 	import { page } from '$app/state';
 	import { bytes } from '#lib/format.js';
-	import { bucketListingHref } from '#lib/links.js';
+	import { bucketListingHref, fileHref } from '#lib/links.js';
 	import { uploadKey, validKey } from '#lib/paths.js';
 	import type { BucketList } from '#lib/server/bucket-list.js';
 	import { TransferError, upload, type Transfer } from '#lib/transfer.js';
@@ -32,8 +24,8 @@
 	} = $props();
 
 	interface Item {
-		id: number;
 		href: string;
+		id: number;
 		key: string;
 		size: number;
 		sent: number;
@@ -76,7 +68,14 @@
 		for (const { file, path } of files) {
 			const id = next++;
 			const key = uploadKey(prefix, path);
-			items.push(queuedUpload(id, bucket, key, file.size));
+			items.push({
+				id,
+				key,
+				href: fileHref(bucket, key),
+				size: file.size,
+				sent: 0,
+				state: 'waiting'
+			});
 			transfers.set(id, upload(bucket, key, file, page.data.csrf as string | undefined));
 			queue.push(id);
 		}

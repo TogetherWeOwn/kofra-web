@@ -156,6 +156,59 @@ test('download through a short-lived presigned link', async ({ page, request }) 
 	).toBe(403);
 });
 
+test('unconfirmed uploads keep their original bucket links after navigation and retry', async ({
+	page
+}) => {
+	// Give both fake buckets the file details capability, like a live workspace.
+	await page.route(/\/buckets\/(files|scratch)\/__data\.json/, async (route) => {
+		const response = await route.fetch();
+		const data = await response.json();
+		const props = data.nodes.at(-1).data[0];
+		props.canOpen = props.canWrite;
+		await route.fulfill({ response, json: data });
+	});
+	await page.goto('/buckets');
+	await ready(page);
+	// A direct client-side navigation keeps the same uploader mounted.
+	async function openBucket(bucket: string) {
+		await page.evaluate((name) => {
+			const link = document.createElement('a');
+			link.href = `/buckets/${name}`;
+			document.body.appendChild(link);
+			link.click();
+			link.remove();
+		}, bucket);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText(bucket);
+	}
+	const first = Promise.withResolvers<Route>();
+	const unconfirmed = { status: 409, json: { code: 'replaced' } };
+	await page.route('**/buckets/*/upload/object?*', (route) => route.fulfill(unconfirmed));
+	await page.route('**/buckets/scratch/upload/object?*', first.resolve, { times: 1 });
+	const choose = () =>
+		page.locator('input[type="file"]').setInputFiles({
+			name: 'a b.txt',
+			mimeType: 'text/plain',
+			buffer: Buffer.from('test')
+		});
+	await openBucket('scratch');
+	await choose();
+	const pending = await first.promise;
+	await openBucket('files');
+	await choose();
+	await pending.fulfill(unconfirmed);
+	const links = page.getByRole('link', { name: 'Open the file in a new tab' });
+	async function checkLinks() {
+		await expect(links).toHaveCount(2);
+		await expect(links.first()).toHaveAttribute('href', '/buckets/scratch/file?key=a%20b.txt');
+		await expect(links.last()).toHaveAttribute('href', '/buckets/files/file?key=a%20b.txt');
+	}
+	await checkLinks();
+	const retry = page.waitForResponse('**/buckets/scratch/upload/object?*');
+	await page.getByRole('button', { name: 'Retry a b.txt' }).first().click();
+	await retry;
+	await checkLinks();
+});
+
 test('upload a small and a multipart file; an existing name is never replaced', async ({
 	page,
 	request
