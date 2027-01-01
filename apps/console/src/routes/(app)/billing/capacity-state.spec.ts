@@ -351,7 +351,9 @@ test.each([
 	expect(await startPage(paid, '', null, { cookies })).toContain(`value="${bucket}"`);
 });
 
-test('resumes the created key when its successful provision response is lost', async ({ onTestFinished }) => {
+test('resumes the created key when its successful provision response is lost', async ({
+	onTestFinished
+}) => {
 	const now = Date.UTC(2026, 11, 5, 12);
 	vi.useFakeTimers({ now, toFake: ['Date'] });
 	onTestFinished(() => {
@@ -450,29 +452,32 @@ test('orders submissions before a delayed session lookup', async ({ onTestFinish
 	expect(await startPage(paid, '', null, { cookies })).toContain('value="second-choice"');
 });
 
-test.each([
+test.for([
 	{ bucket: 'gamma-pick', status: 409 },
 	{ bucket: 'delta-pick', status: 503 }
-])('recovers $bucket after a $status and a separate Billing visit', async ({ bucket, status }, { onTestFinished }) => {
-	vi.useFakeTimers({ now: Date.UTC(2026, 11, 5, 12), toFake: ['Date'] });
-	onTestFinished(() => {
-		vi.useRealTimers();
-	});
-	const visit = { cookies: cookieJar(), started: 'older-key-bucket' };
-	await blockedProvision(true, false, 'alpha-pick', visit);
-	expect(await startPage(paid, '', null, visit)).toContain('value="alpha-pick"');
-	const pending = { ...cardRemoved, card_missing: false };
-	const event = eventFor('/start', pending, visit);
-	if (status === 503) event.locals.apiFetch = async () => new Response(null, { status });
-	const result = await postBucket(event, ` ${bucket.toUpperCase()} `);
-	if (!isActionFailure(result)) throw new Error('Expected provision to fail');
-	expect(result.status).toBe(status);
-	expect(await startPage(pending, '', result.data, visit)).toContain('href="/billing"');
-	await billingPage(paid, '', visit);
-	const body = await startPage(paid, '', null, visit);
-	expect(body).toContain(`value="${bucket}"`);
-	expect(body).not.toMatch(/alpha-pick|You started with|role="alert"/);
-});
+])(
+	'recovers $bucket after a $status and a separate Billing visit',
+	async ({ bucket, status }, { onTestFinished }) => {
+		vi.useFakeTimers({ now: Date.UTC(2026, 11, 5, 12), toFake: ['Date'] });
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
+		const visit = { cookies: cookieJar(), started: 'older-key-bucket' };
+		await blockedProvision(true, false, 'alpha-pick', visit);
+		expect(await startPage(paid, '', null, visit)).toContain('value="alpha-pick"');
+		const pending = { ...cardRemoved, card_missing: false };
+		const event = eventFor('/start', pending, visit);
+		if (status === 503) event.locals.apiFetch = async () => new Response(null, { status });
+		const result = await postBucket(event, ` ${bucket.toUpperCase()} `);
+		if (!isActionFailure(result)) throw new Error('Expected provision to fail');
+		expect(result.status).toBe(status);
+		expect(await startPage(pending, '', result.data, visit)).toContain('href="/billing"');
+		await billingPage(paid, '', visit);
+		const body = await startPage(paid, '', null, visit);
+		expect(body).toContain(`value="${bucket}"`);
+		expect(body).not.toMatch(/alpha-pick|You started with|role="alert"/);
+	}
+);
 
 test('keeps the last valid choice and only describes a key matching the displayed name', async () => {
 	const visit = { cookies: cookieJar(), started: 'alpha-pick' };
@@ -606,7 +611,15 @@ test.for([
 			expect(await startPage(paid, '?bucket=Bad_name', null, visit)).toContain('value="beta"');
 		}
 		if (older === 'created') {
-			const resumed = await startPage(paid, '', null, { cookies, started: 'alpha' });
+			const olderKey = await startPage(paid, '', null, { cookies, started: 'alpha' });
+			expect(olderKey).toContain('value="beta"');
+			expect(olderKey).not.toContain('You started with');
+			const resumed = await startPage(paid, '', null, {
+				cookies,
+				started: 'alpha',
+				startedAt: '2026-12-05T12:00:00.020Z'
+			});
+			expect(resumed).toContain('value="alpha"');
 			expect(resumed).toContain('You started with <strong>alpha</strong>');
 		}
 	}
