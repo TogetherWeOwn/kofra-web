@@ -401,17 +401,51 @@ test('keeps an edited default when a retry is interrupted during key creation', 
 	expect(await startPage(paid, '', null, { cookies })).toContain(`value="${edited}"`);
 });
 
-test.for(['blocked', 'created'] as const)(
-	'ignores a late blocked response after the newer choice was %s',
-	async (outcome, { onTestFinished }) => {
+test.for([
+	{ scenario: 'newer blocked choice', newer: 'blocked' },
+	{ scenario: 'newer successful choice', newer: 'created' },
+	{ scenario: 'newer success with no setup cookie', newer: 'created', noSetup: true },
+	{ scenario: 'newer blocked choice in the same millisecond', newer: 'blocked', sameTime: true },
+	{
+		scenario: 'newer blocked choice in the same millisecond, delivered last',
+		newer: 'blocked',
+		sameTime: true,
+		deliverOldFirst: true
+	},
+	{ scenario: 'newer blocked choice after older success', older: 'created', newer: 'blocked' }
+] satisfies {
+	scenario: string;
+	older?: 'created';
+	newer: 'created' | 'blocked';
+	noSetup?: boolean;
+	sameTime?: boolean;
+	deliverOldFirst?: boolean;
+}[])(
+	'keeps the $scenario',
+	async (
+		{ older = 'blocked' as const, newer, noSetup, sameTime, deliverOldFirst },
+		{ onTestFinished }
+	) => {
 		vi.useFakeTimers({ now: Date.UTC(2026, 11, 5, 12), toFake: ['Date'] });
 		onTestFinished(() => {
 			vi.useRealTimers();
 		});
 		const cookies = cookieJar();
-		await startPage(paid, '', null, { cookies });
+		if (!noSetup) await startPage(paid, '', null, { cookies });
+		function provisionEvent(
+			outcome: 'blocked' | 'created',
+			snapshot: ReturnType<typeof cookies.request>
+		) {
+			const event = eventFor('/start', outcome === 'created' ? paid : cardRemoved, snapshot);
+			Object.assign(event.locals.api, { buckets: { create: async () => ({}) } });
+			Object.assign(event.locals.api.keys, {
+				create: async () => ({ id: 'key_2', secret_access_key: 'example' })
+			});
+			return event;
+		}
+
 		const first = cookies.request();
-		const slow = eventFor('/start', cardRemoved, first);
+		const slow = provisionEvent(older, first);
 		const billing = slow.locals.apiFetch;
 		const startedBilling = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
@@ -422,38 +456,51 @@ test.for(['blocked', 'created'] as const)(
 		};
 		const alpha = postBucket(slow, 'alpha');
 		await startedBilling.promise;
-		vi.advanceTimersByTime(10);
-		const second = cookies.request();
-		if (outcome === 'blocked') {
-			await blockedProvision(true, false, 'beta', second);
-		} else {
-			const event = eventFor('/start', paid, second);
-			Object.assign(event.locals.api, { buckets: { create: async () => ({ name: 'beta' }) } });
-			Object.assign(event.locals.api.keys, {
-				create: async () => ({ id: 'key_2', secret_access_key: 'example' })
-			});
-			expect(await postBucket(event, 'beta')).toMatchObject({ created: { bucket: 'beta' } });
-		}
-		second.deliver();
-		release.resolve();
-		expect(await alpha).toMatchObject({ status: 409 });
-		first.deliver();
+		if (!sameTime) vi.advanceTimersByTime(10);
 
-		const visit = { cookies, started: outcome === 'created' ? 'beta' : 'older-bucket' };
+		const second = cookies.request();
+		const beta = await postBucket(provisionEvent(newer, second), 'beta');
+		expect(beta).toMatchObject(
+			newer === 'created' ? { created: { bucket: 'beta' } } : { status: 409 }
+		);
+		if (!deliverOldFirst) second.deliver();
+		release.resolve();
+		expect(await alpha).toMatchObject(
+			older === 'created' ? { created: { bucket: 'alpha' } } : { status: 409 }
+		);
+		first.deliver();
+		if (deliverOldFirst) second.deliver();
+
+		const started = newer === 'created' ? 'beta' : older === 'created' ? 'alpha' : 'older-bucket';
+		const visit = { cookies, started };
 		const page = await startPage(paid, '', null, visit);
 		expect(page).toContain('value="beta"');
-		expect(page.includes('You started with')).toBe(outcome === 'created');
+		expect(page.includes('You started with')).toBe(newer === 'created');
 		expect(cookies.getAll().some(({ value }) => value.endsWith(':alpha'))).toBe(false);
 		expect(await startPage(paid, '?bucket=explicit-name', null, visit)).toContain(
 			'value="explicit-name"'
 		);
-		if (outcome === 'created') {
+		if (newer === 'created') {
 			expect(await startPage(paid, '', null, { cookies })).toMatch(/value="files-[a-z0-9]{6}"/);
 		} else {
 			expect(await startPage(paid, '?bucket=Bad_name', null, visit)).toContain('value="beta"');
 		}
 	}
 );
+
+test('a late initial setup load cannot erase a bucket chosen from the first reply', async () => {
+	const cookies = cookieJar();
+	const first = cookies.request();
+	const second = cookies.request();
+	await startPage(paid, '', null, first);
+	await startPage(paid, '', null, second);
+	first.deliver();
+	const post = cookies.request();
+	await blockedProvision(true, false, 'newer-choice', post);
+	post.deliver();
+	second.deliver();
+	expect(await startPage(paid, '', null, { cookies })).toContain('value="newer-choice"');
+});
 
 test('retries each blocked bucket and clears only this workspace’s hint and alert on success', async () => {
 	const cookies = cookieJar();

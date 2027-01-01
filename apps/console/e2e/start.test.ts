@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 
 // Exercise Kit's same-page navigation without a live workspace. The demo has no /start
 // loader, so supply just the paid page node and keep the demo layout.
@@ -11,6 +11,30 @@ async function navigate(page: Page, path: string) {
 		link.remove();
 	}, path);
 	await expect(page).toHaveURL(path);
+}
+
+const retry = 'The bucket and key were not created. Try again.';
+
+async function failProvision(route: Route, bucket: string) {
+	// Match the native and enhanced responses so this fixture also runs before enhancement.
+	if (route.request().isNavigationRequest()) {
+		await route.fulfill({
+			status: 409,
+			contentType: 'text/html',
+			body: `<div role="alert"><p>That did not work</p><p>${retry}</p></div>
+				<label for="bucket">Bucket name</label>
+				<input id="bucket" value="${bucket}">`
+		});
+		return;
+	}
+	await route.fulfill({
+		status: 409,
+		json: {
+			type: 'failure',
+			status: 409,
+			data: JSON.stringify([{ bucket: 1, provisionBlocked: 2 }, bucket, true])
+		}
+	});
 }
 
 test.beforeEach(async ({ page }) => {
@@ -48,10 +72,11 @@ test('Back keeps the edited bucket and only offers to resume the matching name',
 	await expect(page).toHaveURL('/start?bucket=old-name');
 	await expect(input).toHaveValue('typed-new');
 	await expect.soft(note).toHaveCount(0);
-	await page.route('**/start?/provision', (route) => route.fulfill({ status: 204 }));
+	await page.route('**/start?/provision', (route) => failProvision(route, 'typed-new'));
 	const submitted = page.waitForRequest('**/start?/provision');
 	await page.getByRole('button', { name: 'Create bucket and key' }).click();
 	expect(new URLSearchParams((await submitted).postData() ?? '').get('bucket')).toBe('typed-new');
+	await expect(page.getByRole('alert').getByText(retry, { exact: true })).toBeVisible();
 });
 
 test('clearing and retrying after Forward updates the resume note', async ({ page }) => {
@@ -86,4 +111,54 @@ test('a pristine bucket follows an explicit choice and Back', async ({ page }) =
 	await page.goBack();
 	await expect(input).toHaveValue('old-name');
 	await expect(page.getByText('You started with old-name')).toBeVisible();
+});
+
+test('a late provision failure keeps a bucket edited after Back', async ({ page }) => {
+	const input = page.getByLabel('Bucket name');
+	await navigate(page, '/start?bucket=explicit-name');
+	await page.goBack();
+	await expect(input).toHaveValue('old-name');
+
+	const release = Promise.withResolvers<void>();
+	await page.route('**/start?/provision', async (route) => {
+		await release.promise;
+		await failProvision(route, 'old-name');
+	});
+
+	const submitted = page.waitForRequest('**/start?/provision');
+	await input.evaluate((field: HTMLInputElement) => {
+		field.form!.requestSubmit();
+		field.value = 'post-back-edit';
+		field.dispatchEvent(new Event('input', { bubbles: true }));
+	});
+	expect(new URLSearchParams((await submitted).postData() ?? '').get('bucket')).toBe('old-name');
+	release.resolve();
+	await expect(page.getByRole('alert').getByText(retry, { exact: true })).toBeVisible();
+	await expect(input).toHaveValue('post-back-edit');
+});
+
+test('Back supersedes a pending provision reply', async ({ page }) => {
+	await navigate(page, '/start?bucket=explicit-name');
+	const release = Promise.withResolvers<void>();
+	const provision = '**/start?/provision';
+	await page.route(provision, async (route) => {
+		await release.promise;
+		await failProvision(route, 'explicit-name');
+	});
+
+	const submitted = page.waitForRequest(provision);
+	const button = page.getByRole('button', { name: 'Create bucket and key' });
+	await button.click();
+	await submitted;
+	await page.goBack();
+
+	const input = page.getByLabel('Bucket name');
+	await expect(input).toHaveValue('old-name');
+	await input.fill('post-back-edit');
+	const received = page.waitForResponse(provision);
+	release.resolve();
+	await received;
+	await expect(button).not.toHaveAttribute('aria-disabled', 'true');
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	await expect(input).toHaveValue('post-back-edit');
 });

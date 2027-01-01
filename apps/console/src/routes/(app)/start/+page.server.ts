@@ -16,6 +16,7 @@ import {
 import {
 	BUCKET_NAME,
 	bucketRecovery,
+	bucketSubmission,
 	chosenPlan,
 	planId,
 	firstUploadKey,
@@ -96,7 +97,7 @@ export const load: PageServerLoad = async ({
 	const kept = typed && BUCKET_NAME.test(typed) ? typed : null;
 	const recovery =
 		stage === 'paid' && !firstStored ? await bucketRecovery(cookies, locals.member.id) : null;
-	if (request.method === 'GET') recovery?.begin();
+	if (request.method === 'GET') recovery?.prune();
 	const bucket = kept ?? recovery?.bucket ?? started ?? (await firstBucketName(locals.member.id));
 	return {
 		stage,
@@ -137,7 +138,7 @@ export const actions: Actions = {
 	},
 	provision: async ({ locals, request, cookies }) => {
 		open(locals);
-		const submitted = Date.now();
+		const submitted = bucketSubmission();
 		const form = await request.formData();
 		// Bucket names are lowercase only, and phone keyboards capitalize the first letter.
 		const bucket = String(form.get('bucket') ?? '')
@@ -146,12 +147,12 @@ export const actions: Actions = {
 		if (!BUCKET_NAME.test(bucket)) return fail(400, { bucket, invalid: 'bucket' as const });
 		requireFreshStep(locals, confirmThenBack(bucket));
 		billingFor(locals);
-		const recovery = await bucketRecovery(cookies, locals.member!.id, submitted);
+		const recovery = await bucketRecovery(cookies, locals.member!.id);
 		const billing = await getBilling(locals.apiFetch!).catch(() => null);
 		if (billing?.capacity_status !== 'paid') {
 			const blocked = { bucket, provisionBlocked: true };
 			// Only a missing card starts recovery, but later blocked attempts can change the name.
-			if (billing?.card_missing || recovery.bucket) recovery.save(bucket);
+			if (billing?.card_missing || recovery.bucket) recovery.save(submitted, bucket);
 			if (billing?.card_missing)
 				return fail(409, { ...blocked, problem: { message: planHold(billing).message } });
 			return fail(billing ? 409 : 503, {
@@ -165,7 +166,7 @@ export const actions: Actions = {
 			});
 		}
 		const failed = (err: unknown) => {
-			if (recovery.bucket) recovery.save(bucket);
+			if (recovery.bucket) recovery.save(submitted, bucket);
 			return actionFailed(err, { bucket });
 		};
 		try {
@@ -184,7 +185,7 @@ export const actions: Actions = {
 		} catch (err) {
 			return failed(err);
 		}
-		recovery.clear();
+		recovery.complete(submitted);
 		if (!result.replay) return result;
 		const live = await newestFirstKey(locals, bucket).catch(() => null);
 		return live ? { replay: { id: live.id, bucket } } : result;

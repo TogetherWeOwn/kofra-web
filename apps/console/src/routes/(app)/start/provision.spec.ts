@@ -149,14 +149,18 @@ describe('/start provision', () => {
 		expect(create).not.toHaveBeenCalled();
 	});
 
-	it('creates the key with a stable idempotency key, shows the secret once and keeps no cookie', async () => {
+	it('creates the key with a stable idempotency key and stores only the completion marker', async () => {
 		const { create, revoke, set, event: e } = event({ bucket: 'files-ab12cd' });
 		const result = (await provision(e)) as Result;
 		expect(create).toHaveBeenCalledExactlyOnceWith(body, {
 			idempotencyKey: 'first-upload:ws_1:files-ab12cd'
 		});
 		expect(revoke).not.toHaveBeenCalled();
-		expect(set).not.toHaveBeenCalled();
+		expect(set).toHaveBeenCalledExactlyOnceWith(
+			expect.stringMatching(/^__Host-kofra_bucket_/),
+			`${T0}:`,
+			{ httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 1800 }
+		);
 		expect(result.created).toMatchObject({ secret: 'EXAMPLEsecret', bucket: 'files-ab12cd' });
 	});
 

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
 	import { CircleAlert } from '#lib/icons.js';
+	import { enhance } from '$app/forms';
+	import { beforeNavigate, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Csrf from '#lib/components/account/Csrf.svelte';
 	import CheckoutForm from '#lib/components/CheckoutForm.svelte';
@@ -9,9 +11,36 @@
 	import FirstUpload from '#lib/components/FirstUpload.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import ProblemNotice from '#lib/components/ProblemNotice.svelte';
+	import { enhanceOnce, showSecret } from '#lib/forms.js';
 
 	let { data, form } = $props();
 	let editedBucket = $state<string>();
+	let provisionVersion = 0;
+	beforeNavigate(() => {
+		provisionVersion++;
+	});
+
+	const provision = enhanceOnce(({ formElement }) => {
+		const version = ++provisionVersion;
+		const submittedEdit = editedBucket;
+		return async ({ result, update }) => {
+			if (provisionVersion !== version || !formElement.isConnected) return;
+			if (result.type === 'success') {
+				await showSecret(async (options) => {
+					if (provisionVersion === version) await update(options);
+				});
+				return;
+			}
+			if (result.type === 'failure') {
+				// Render the failure with the current billing state, as a native POST does.
+				await refreshAll();
+				if (provisionVersion !== version) return;
+				if (editedBucket === submittedEdit) editedBucket = undefined;
+			}
+			await update({ reset: false, navigate: false });
+		};
+	});
+
 	// The load after a failed POST may already see a different billing state.
 	const provisionBlocked = $derived(form?.provisionBlocked === true);
 	const created = $derived(form && 'created' in form ? form.created : null);
@@ -152,7 +181,7 @@
 			{#if data.resumed && bucket === data.bucket}<p>
 					You started with <strong>{bucket}</strong>. Continue to see its key and upload commands.
 				</p>{/if}
-			<form method="POST" action="?/provision" aria-labelledby="bucket-h">
+			<form method="POST" action="?/provision" aria-labelledby="bucket-h" use:enhance={provision}>
 				<Csrf />
 				<div class="field">
 					<label for="bucket">Bucket name</label>

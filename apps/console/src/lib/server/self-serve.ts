@@ -85,33 +85,36 @@ export async function firstBucketName(workspace: string): Promise<string> {
 }
 
 const bucketMaxAge = 30 * 60;
+const bucketRevision = /^\d{16}_[0-9a-f-]{36}_\d{12}$/;
+let bucketWriter: string | undefined;
+let bucketSequence = 0;
 
-// A completed setup drops its ID. A blocked response still in flight can then only
-// write to the old setup, even when completion saw no hint to delete.
-export async function bucketRecovery(cookies: Cookies, workspace: string, submitted = Date.now()) {
-	const hash = await workspaceHash(workspace);
-	const setup = `__Host-kofra_setup_${hash}`;
-	const id = cookies.get(setup)?.match(/^[0-9a-f-]{36}$/)?.[0];
-	const prefix = `__Host-kofra_bucket_${hash}`;
-	const scope = id ? `${prefix}_${id}` : prefix;
+// Capture the order before doing any asynchronous work. The writer ID keeps
+// equal timestamps from different Worker instances distinct and sortable.
+export function bucketSubmission() {
+	const time = Date.now();
+	bucketWriter ??= crypto.randomUUID();
+	const sequence = String(++bucketSequence).padStart(12, '0');
+	const revision = `${String(time).padStart(16, '0')}_${bucketWriter}_${sequence}`;
+	return { time, revision };
+}
+
+export async function bucketRecovery(cookies: Cookies, workspace: string) {
+	const prefix = `__Host-kofra_bucket_${await workspaceHash(workspace)}_`;
 	const now = Date.now();
-	const entries = cookies
-		.getAll()
-		.filter(({ name }) => name === prefix || name.startsWith(`${prefix}_`));
-	let latest = -1;
-	let selected: string | undefined;
+	const entries = cookies.getAll().filter(({ name }) => name.startsWith(prefix));
+	let latest = '';
 	let bucket: string | null = null;
 	for (const { name, value } of entries) {
-		const [time, choice, extra] = value.split(':');
-		if (!time || !/^\d+$/.test(time) || extra !== undefined) continue;
-		// A choice made before the first GET can still be waiting for recovery.
-		if (name !== prefix && name !== `${prefix}_${time}` && name !== `${scope}_${time}`) continue;
-		const age = now - Number(time);
-		if (age < 0 || age >= bucketMaxAge * 1000 || Number(time) <= latest) continue;
-		if (!choice || !BUCKET_NAME.test(choice)) continue;
-		latest = Number(time);
-		selected = name;
-		bucket = choice;
+		const revision = name.slice(prefix.length);
+		if (!bucketRevision.test(revision) || revision <= latest) continue;
+		const time = Number(revision.slice(0, 16));
+		const age = now - time;
+		if (age < 0 || age >= bucketMaxAge * 1000 || !value.startsWith(`${time}:`)) continue;
+		const choice = value.slice(String(time).length + 1);
+		if (choice !== '' && !BUCKET_NAME.test(choice)) continue;
+		latest = revision;
+		bucket = choice || null;
 	}
 
 	const discard = (keep?: string) => {
@@ -119,24 +122,25 @@ export async function bucketRecovery(cookies: Cookies, workspace: string, submit
 			if (name !== keep) cookies.delete(name, { path: '/', secure: true });
 		}
 	};
+	const record = ({ time, revision }: ReturnType<typeof bucketSubmission>, choice: string) => {
+		if (revision <= latest) return;
+		discard();
+		cookies.set(`${prefix}${revision}`, `${time}:${choice}`, {
+			...planCookie,
+			maxAge: bucketMaxAge
+		});
+	};
 	return {
 		bucket,
-		begin() {
-			discard(selected);
-			if (!id) cookies.set(setup, crypto.randomUUID(), planCookie);
+		prune() {
+			discard(`${prefix}${latest}`);
 		},
-		// Order submissions before awaiting billing. Only discard entries this request saw.
-		save(choice: string) {
-			if (!BUCKET_NAME.test(choice)) return;
-			discard();
-			cookies.set(`${scope}_${submitted}`, `${submitted}:${choice}`, {
-				...planCookie,
-				maxAge: bucketMaxAge
-			});
+		save(submitted: ReturnType<typeof bucketSubmission>, choice: string) {
+			if (BUCKET_NAME.test(choice)) record(submitted, choice);
 		},
-		clear() {
-			discard();
-			if (id) cookies.delete(setup, { path: '/', secure: true });
+		// An empty choice supersedes earlier replies, even if they arrive after success.
+		complete(submitted: ReturnType<typeof bucketSubmission>) {
+			record(submitted, '');
 		}
 	};
 }
