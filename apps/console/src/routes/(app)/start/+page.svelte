@@ -11,6 +11,7 @@
 	import ProblemNotice from '#lib/components/ProblemNotice.svelte';
 
 	let { data, form } = $props();
+	let editedBucket = $state<string>();
 	// The load after a failed POST may already see a different billing state.
 	const provisionBlocked = $derived(form?.provisionBlocked === true);
 	const created = $derived(form && 'created' in form ? form.created : null);
@@ -145,7 +146,7 @@
 			<p><a href={resolve('/(app)/buckets')}>Open your buckets</a></p>
 		</Notice>
 	{:else}
-		{@const bucket = form && 'bucket' in form ? form.bucket : data.bucket}
+		{@const bucket = editedBucket ?? (form && 'bucket' in form ? form.bucket : data.bucket)}
 		<section class="card pad" aria-labelledby="bucket-h">
 			<h2 id="bucket-h">2. Create your first bucket and key</h2>
 			{#if data.resumed && bucket === data.bucket}<p>
@@ -164,7 +165,7 @@
 						autocomplete="off"
 						autocapitalize="none"
 						spellcheck="false"
-						defaultValue={bucket}
+						bind:value={() => bucket, (value) => (editedBucket = value)}
 						aria-describedby="bucket-help{invalid === 'bucket' ? ' bucket-err' : ''}"
 						aria-invalid={invalid === 'bucket' ? 'true' : undefined}
 					/>

@@ -64,7 +64,7 @@ function event(
 		set,
 		event: {
 			request: new Request('https://console.example.test/start', { method: 'POST', body: form }),
-			cookies: { get: () => undefined, set, delete: vi.fn() },
+			cookies: { getAll: () => [], get: () => undefined, set, delete: vi.fn() },
 			locals: {
 				mode: 'live',
 				selfServe: { on: true, turnstileSiteKey: null, webdavEndpoint: null },

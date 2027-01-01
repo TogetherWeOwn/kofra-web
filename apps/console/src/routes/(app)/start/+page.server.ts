@@ -15,12 +15,11 @@ import {
 } from '#lib/server/checkout.js';
 import {
 	BUCKET_NAME,
-	bucketHint,
+	bucketRecovery,
 	chosenPlan,
 	planId,
 	firstUploadKey,
 	markStart,
-	setBucketHint,
 	setPlan,
 	firstBucketName,
 	taxRegion
@@ -95,9 +94,10 @@ export const load: PageServerLoad = async ({
 			: [null, null];
 	const typed = url.searchParams.get('bucket');
 	const kept = typed && BUCKET_NAME.test(typed) ? typed : null;
-	const hint =
-		stage === 'paid' && !firstStored && !kept ? await bucketHint(cookies, locals.member.id) : null;
-	const bucket = kept ?? hint ?? started ?? (await firstBucketName(locals.member.id));
+	const recovery =
+		stage === 'paid' && !firstStored ? await bucketRecovery(cookies, locals.member.id) : null;
+	if (request.method === 'GET') recovery?.begin();
+	const bucket = kept ?? recovery?.bucket ?? started ?? (await firstBucketName(locals.member.id));
 	return {
 		stage,
 		...startWait(url, stage),
@@ -137,6 +137,7 @@ export const actions: Actions = {
 	},
 	provision: async ({ locals, request, cookies }) => {
 		open(locals);
+		const submitted = Date.now();
 		const form = await request.formData();
 		// Bucket names are lowercase only, and phone keyboards capitalize the first letter.
 		const bucket = String(form.get('bucket') ?? '')
@@ -145,14 +146,12 @@ export const actions: Actions = {
 		if (!BUCKET_NAME.test(bucket)) return fail(400, { bucket, invalid: 'bucket' as const });
 		requireFreshStep(locals, confirmThenBack(bucket));
 		billingFor(locals);
+		const recovery = await bucketRecovery(cookies, locals.member!.id, submitted);
 		const billing = await getBilling(locals.apiFetch!).catch(() => null);
 		if (billing?.capacity_status !== 'paid') {
 			const blocked = { bucket, provisionBlocked: true };
-			const workspace = locals.member!.id;
 			// Only a missing card starts recovery, but later blocked attempts can change the name.
-			if (billing?.card_missing || (await bucketHint(cookies, workspace))) {
-				await setBucketHint(cookies, workspace, bucket);
-			}
+			if (billing?.card_missing || recovery.bucket) recovery.save(bucket);
 			if (billing?.card_missing)
 				return fail(409, { ...blocked, problem: { message: planHold(billing).message } });
 			return fail(billing ? 409 : 503, {
@@ -165,24 +164,27 @@ export const actions: Actions = {
 				}
 			});
 		}
+		const failed = (err: unknown) => {
+			if (recovery.bucket) recovery.save(bucket);
+			return actionFailed(err, { bucket });
+		};
 		try {
 			await locals.api.buckets.create({ body: { name: bucket } });
 		} catch (err) {
-			if (!(err instanceof KofraError && err.code === 'bucket_already_exists'))
-				return actionFailed(err, { bucket });
+			if (!(err instanceof KofraError && err.code === 'bucket_already_exists')) return failed(err);
 			try {
 				await locals.api.buckets.get({ bucket });
 			} catch {
-				return actionFailed(err, { bucket });
+				return failed(err);
 			}
 		}
 		let result;
 		try {
 			result = await firstKey(locals, bucket, firstUploadKey(locals.member!.id, bucket));
 		} catch (err) {
-			return actionFailed(err, { bucket });
+			return failed(err);
 		}
-		await setBucketHint(cookies, locals.member!.id, null);
+		recovery.clear();
 		if (!result.replay) return result;
 		const live = await newestFirstKey(locals, bucket).catch(() => null);
 		return live ? { replay: { id: live.id, bucket } } : result;

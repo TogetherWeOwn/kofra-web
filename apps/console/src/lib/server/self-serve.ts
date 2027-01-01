@@ -84,26 +84,59 @@ export async function firstBucketName(workspace: string): Promise<string> {
 	return `files-${(BigInt(`0x${hex}`) % 36n ** 6n).toString(36).padStart(6, '0')}`;
 }
 
-// Separate names let two workspaces recover independently, even in different tabs.
-const bucketCookie = async (workspace: string) =>
-	`__Host-kofra_bucket_${await workspaceHash(workspace)}`;
 const bucketMaxAge = 30 * 60;
 
-export async function setBucketHint(cookies: Cookies, workspace: string, bucket: string | null) {
-	const name = await bucketCookie(workspace);
-	if (bucket === null) {
-		if (cookies.get(name)) cookies.delete(name, { path: '/', secure: true });
-	} else if (BUCKET_NAME.test(bucket)) {
-		cookies.set(name, `${Date.now()}:${bucket}`, { ...planCookie, maxAge: bucketMaxAge });
+// A completed setup drops its ID. A blocked response still in flight can then only
+// write to the old setup, even when completion saw no hint to delete.
+export async function bucketRecovery(cookies: Cookies, workspace: string, submitted = Date.now()) {
+	const hash = await workspaceHash(workspace);
+	const setup = `__Host-kofra_setup_${hash}`;
+	const id = cookies.get(setup)?.match(/^[0-9a-f-]{36}$/)?.[0];
+	const prefix = `__Host-kofra_bucket_${hash}`;
+	const scope = id ? `${prefix}_${id}` : prefix;
+	const now = Date.now();
+	const entries = cookies
+		.getAll()
+		.filter(({ name }) => name === prefix || name.startsWith(`${prefix}_`));
+	let latest = -1;
+	let selected: string | undefined;
+	let bucket: string | null = null;
+	for (const { name, value } of entries) {
+		const [time, choice, extra] = value.split(':');
+		if (!time || !/^\d+$/.test(time) || extra !== undefined) continue;
+		// A choice made before the first GET can still be waiting for recovery.
+		if (name !== prefix && name !== `${prefix}_${time}` && name !== `${scope}_${time}`) continue;
+		const age = now - Number(time);
+		if (age < 0 || age >= bucketMaxAge * 1000 || Number(time) <= latest) continue;
+		if (!choice || !BUCKET_NAME.test(choice)) continue;
+		latest = Number(time);
+		selected = name;
+		bucket = choice;
 	}
-}
 
-export async function bucketHint(cookies: Cookies, workspace: string) {
-	const saved = cookies.get(await bucketCookie(workspace));
-	if (!saved) return null;
-	const [time, bucket, extra] = saved.split(':');
-	if (!time || !/^\d+$/.test(time) || extra !== undefined) return null;
-	if (!bucket || !BUCKET_NAME.test(bucket)) return null;
-	const age = Date.now() - Number(time);
-	return age >= 0 && age < bucketMaxAge * 1000 ? bucket : null;
+	const discard = (keep?: string) => {
+		for (const { name } of entries) {
+			if (name !== keep) cookies.delete(name, { path: '/', secure: true });
+		}
+	};
+	return {
+		bucket,
+		begin() {
+			discard(selected);
+			if (!id) cookies.set(setup, crypto.randomUUID(), planCookie);
+		},
+		// Order submissions before awaiting billing. Only discard entries this request saw.
+		save(choice: string) {
+			if (!BUCKET_NAME.test(choice)) return;
+			discard();
+			cookies.set(`${scope}_${submitted}`, `${submitted}:${choice}`, {
+				...planCookie,
+				maxAge: bucketMaxAge
+			});
+		},
+		clear() {
+			discard();
+			if (id) cookies.delete(setup, { path: '/', secure: true });
+		}
+	};
 }

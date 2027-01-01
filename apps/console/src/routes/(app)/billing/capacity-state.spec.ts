@@ -1,3 +1,4 @@
+import { KofraError } from '@kofra/api';
 import { isActionFailure } from '@sveltejs/kit';
 import type { ComponentProps } from 'svelte';
 import { render } from 'svelte/server';
@@ -14,12 +15,22 @@ vi.mock('$app/state', () => ({ page: { data: {} } }));
 
 type Capacity = Pick<BillingState, 'status' | 'capacity_status' | 'card_missing'>;
 
-function cookieJar() {
-	const values = new Map<string, string>();
+function cookieJar(values = new Map<string, string>()) {
 	return {
 		get: (name: string) => values.get(name),
+		getAll: () => Array.from(values, ([name, value]) => ({ name, value })),
+
+		// Each request sees a snapshot. Only its Set-Cookie headers reach other tabs.
+		request() {
+			const snapshot = cookieJar(new Map(values));
+			const deliver = () => {
+				for (const [name] of snapshot.delete.mock.calls) values.delete(name);
+				for (const [name, value] of snapshot.set.mock.calls) values.set(name, value);
+			};
+			return { cookies: snapshot, deliver };
+		},
 		set: vi.fn((name: string, value: string) => values.set(name, value)),
-		delete: (name: string) => values.delete(name)
+		delete: vi.fn((name: string) => values.delete(name))
 	};
 }
 
@@ -360,6 +371,89 @@ test('keeps the last valid choice and only describes a key matching the displaye
 	expect(recovered).toContain('value="alpha-pick"');
 	expect(recovered).not.toContain('You started with');
 });
+
+test('keeps an edited default when a retry is interrupted during key creation', async () => {
+	const cookies = cookieJar();
+	const initial = await startPage(paid, '', null, { cookies });
+	const generated = initial.match(/value="(files-[a-z0-9]{6})"/)?.[1];
+	if (!generated) throw new Error('Expected a generated bucket name');
+	await blockedProvision(true, false, generated, { cookies });
+	const event = eventFor('/start', paid, { cookies });
+	Object.assign(event.locals.api, { buckets: { create: async () => ({}) } });
+	Object.assign(event.locals.api.keys, {
+		create: async () => {
+			throw new KofraError({
+				type: 'test',
+				title: 'Key limit',
+				status: 409,
+				code: 'key_limit_reached',
+				detail: 'Key limit reached.',
+				hint: '',
+				docs_url: '',
+				request_id: 'req_1',
+				retryable: false
+			});
+		}
+	});
+	const edited = `${generated}-photos`;
+	expect(await postBucket(event, edited)).toMatchObject({ status: 409 });
+	await billingPage(paid, '', { cookies });
+	expect(await startPage(paid, '', null, { cookies })).toContain(`value="${edited}"`);
+});
+
+test.for(['blocked', 'created'] as const)(
+	'ignores a late blocked response after the newer choice was %s',
+	async (outcome, { onTestFinished }) => {
+		vi.useFakeTimers({ now: Date.UTC(2026, 11, 5, 12), toFake: ['Date'] });
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
+		const cookies = cookieJar();
+		await startPage(paid, '', null, { cookies });
+		const first = cookies.request();
+		const slow = eventFor('/start', cardRemoved, first);
+		const billing = slow.locals.apiFetch;
+		const startedBilling = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		slow.locals.apiFetch = async (path) => {
+			startedBilling.resolve();
+			await release.promise;
+			return billing(path);
+		};
+		const alpha = postBucket(slow, 'alpha');
+		await startedBilling.promise;
+		vi.advanceTimersByTime(10);
+		const second = cookies.request();
+		if (outcome === 'blocked') {
+			await blockedProvision(true, false, 'beta', second);
+		} else {
+			const event = eventFor('/start', paid, second);
+			Object.assign(event.locals.api, { buckets: { create: async () => ({ name: 'beta' }) } });
+			Object.assign(event.locals.api.keys, {
+				create: async () => ({ id: 'key_2', secret_access_key: 'example' })
+			});
+			expect(await postBucket(event, 'beta')).toMatchObject({ created: { bucket: 'beta' } });
+		}
+		second.deliver();
+		release.resolve();
+		expect(await alpha).toMatchObject({ status: 409 });
+		first.deliver();
+
+		const visit = { cookies, started: outcome === 'created' ? 'beta' : 'older-bucket' };
+		const page = await startPage(paid, '', null, visit);
+		expect(page).toContain('value="beta"');
+		expect(page.includes('You started with')).toBe(outcome === 'created');
+		expect(cookies.getAll().some(({ value }) => value.endsWith(':alpha'))).toBe(false);
+		expect(await startPage(paid, '?bucket=explicit-name', null, visit)).toContain(
+			'value="explicit-name"'
+		);
+		if (outcome === 'created') {
+			expect(await startPage(paid, '', null, { cookies })).toMatch(/value="files-[a-z0-9]{6}"/);
+		} else {
+			expect(await startPage(paid, '?bucket=Bad_name', null, visit)).toContain('value="beta"');
+		}
+	}
+);
 
 test('retries each blocked bucket and clears only this workspace’s hint and alert on success', async () => {
 	const cookies = cookieJar();
