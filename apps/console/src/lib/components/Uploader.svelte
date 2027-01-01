@@ -1,10 +1,18 @@
+<script module lang="ts">
+	import { fileHref } from '#lib/links.js';
+
+	export function queuedUpload(id: number, bucket: string, key: string, size: number) {
+		return { id, key, size, href: fileHref(bucket, key), sent: 0, state: 'waiting' as const };
+	}
+</script>
+
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
 	import { Upload } from '#lib/icons.js';
 	import { onDestroy } from 'svelte';
 	import { page } from '$app/state';
 	import { bytes } from '#lib/format.js';
-	import { bucketListingHref, fileHref } from '#lib/links.js';
+	import { bucketListingHref } from '#lib/links.js';
 	import { uploadKey, validKey } from '#lib/paths.js';
 	import type { BucketList } from '#lib/server/bucket-list.js';
 	import { TransferError, upload, type Transfer } from '#lib/transfer.js';
@@ -25,6 +33,7 @@
 
 	interface Item {
 		id: number;
+		href: string;
 		key: string;
 		size: number;
 		sent: number;
@@ -67,7 +76,7 @@
 		for (const { file, path } of files) {
 			const id = next++;
 			const key = uploadKey(prefix, path);
-			items.push({ id, key, size: file.size, sent: 0, state: 'waiting' });
+			items.push(queuedUpload(id, bucket, key, file.size));
 			transfers.set(id, upload(bucket, key, file, page.data.csrf as string | undefined));
 			queue.push(id);
 		}
@@ -235,7 +244,7 @@
 							{#if it.unsure}
 								Keep your original file, and check what is stored under this name.
 								{#if canOpen}
-									<a href={fileHref(bucket, it.key)} target="_blank">Open the file in a new tab</a>
+									<a href={it.href} target="_blank">Open the file in a new tab</a>
 								{/if}
 							{/if}
 							{#if !it.final}

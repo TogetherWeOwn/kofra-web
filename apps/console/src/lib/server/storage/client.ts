@@ -475,8 +475,7 @@ export function createStorageClient(cfg: Tenant0Config['storage'], now: () => nu
 					query: [['delete', '']],
 					headers: { 'content-type': 'application/xml', 'x-amz-checksum-sha256': b.checksum },
 					body: b.body,
-					payloadHash: b.payloadHash,
-					stream: true
+					payloadHash: b.payloadHash
 				});
 				return (await ok(res)).text();
 			});

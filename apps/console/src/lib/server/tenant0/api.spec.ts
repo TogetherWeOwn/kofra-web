@@ -132,6 +132,24 @@ const stream = (bytes: Uint8Array) =>
 		}
 	});
 
+it('leaves bulk deletion unconfirmed when the storage deadline expires', async () => {
+	const { cfg } = setup();
+	const fetchWithTimeout = vi.fn(
+		async (_request: Request, _timeoutMs: number): Promise<Response> => {
+			throw new DOMException('Timed out', 'TimeoutError');
+		}
+	);
+	const fetch = vi.fn(async () => new Response(null, { status: 500 }));
+	const storage = createStorageClient({ ...cfg.storage, upstream: { fetch, fetchWithTimeout } });
+	const result = await storage.deleteVersions('scratch', [{ key: 'note.txt', generation: 'g_1' }]);
+	expect(fetchWithTimeout).toHaveBeenCalledExactlyOnceWith(
+		expect.objectContaining({ method: 'POST' }),
+		20_000
+	);
+	expect(fetch).not.toHaveBeenCalled();
+	expect(result.get('note.txt')).toBe('unknown');
+});
+
 it('passes storage timeouts as numbers and keeps uploads on the untimed transport', async () => {
 	const { cfg } = setup();
 	const fetchWithTimeout = vi.fn<(request: Request, timeoutMs: number) => Promise<Response>>(

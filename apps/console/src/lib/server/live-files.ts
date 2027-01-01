@@ -164,7 +164,10 @@ export class LiveFiles extends StoredFiles {
 			generation: generationOf(h),
 			unkept: [...h]
 				// Storage answers every file with no-transform; alone it was not stored with the file.
-				.filter(([name, value]) => UNKEPT.test(name) && value !== 'no-transform')
+				.filter(
+					([name, value]) =>
+						UNKEPT.test(name) && !(name === 'cache-control' && value === 'no-transform')
+				)
 				.map(([name]) => name)
 				.sort(),
 			encoded: !['', 'identity'].includes(h.get('content-encoding') ?? '')
