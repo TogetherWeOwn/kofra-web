@@ -27,3 +27,26 @@ it.each([
 		expect(resolve).toHaveBeenCalledTimes(reads);
 	}
 );
+
+it('redirects with no factor snapshot when the read after removing a passkey fails', async () => {
+	const removePasskey = vi.fn().mockResolvedValue(undefined);
+	const resolve = vi.fn().mockRejectedValue(new Error('Account read failed'));
+	const event = {
+		request: new Request('http://localhost/account?/removePasskey', {
+			method: 'POST',
+			headers: { 'x-sveltekit-action': 'true' },
+			body: new URLSearchParams({ id: 'last-passkey', stay: '1' })
+		}),
+		locals: { account: { resolve, removePasskey } }
+	} as unknown as Parameters<typeof actions.removePasskey>[0];
+
+	await expect(actions.removePasskey(event)).rejects.toMatchObject({
+		status: 303,
+		location: '/account#passkeys'
+	});
+	expect(removePasskey).toHaveBeenCalledExactlyOnceWith('last-passkey');
+	expect(resolve).toHaveBeenCalledOnce();
+	expect(resolve.mock.invocationCallOrder[0]).toBeGreaterThan(
+		removePasskey.mock.invocationCallOrder[0]!
+	);
+});

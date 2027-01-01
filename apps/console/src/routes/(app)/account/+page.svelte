@@ -21,6 +21,7 @@
 	type News = {
 		passkeys: Passkey[];
 		passkeyCount: number;
+		factorsUnknown: boolean;
 		sessions: SessionRow[];
 		codesLeft: number;
 		totp: boolean;
@@ -69,7 +70,9 @@
 			: passkeys.length > 0 || (!news?.passkeys && user.passkeys > 0)
 	);
 	const recoveryCodesLeft = $derived(
-		codes?.list.length ?? news?.codesLeft ?? user.recovery_codes_left
+		news?.factorsUnknown
+			? null
+			: (codes?.list.length ?? news?.codesLeft ?? user.recovery_codes_left)
 	);
 	/** The question a link opened. A shallow navigation changes the address and not `data`. */
 	const asked = $derived(page.shallow?.url.searchParams);
@@ -111,40 +114,46 @@
 			if (action === 'recovery' || removesFactor(action)) codes = null;
 		},
 		changed(action, sent, answer) {
-			const { totp, passkeyCount } = answer ?? {};
-			const factorsKnown = typeof totp === 'boolean' && typeof passkeyCount === 'number';
-			if (factorsKnown && !totp && passkeyCount === 0) {
-				recoveryRevocation += 1;
-				codes = null;
-				learn({ passkeys: [], passkeyCount, totp, codesLeft: 0, readLater: false });
+			const id = sent.get('id');
+			if (removesFactor(action)) {
+				const { totp, passkeyCount } = answer ?? {};
+				const factorsKnown = typeof totp === 'boolean' && typeof passkeyCount === 'number';
+				const removed =
+					action === 'removePasskey'
+						? { passkeys: passkeys.filter((key) => key.id !== id) }
+						: { totp: false };
+				if (factorsKnown && !totp && passkeyCount === 0) {
+					recoveryRevocation += 1;
+					codes = null;
+					learn({
+						passkeys: [],
+						passkeyCount,
+						totp,
+						codesLeft: 0,
+						factorsUnknown: false,
+						readLater: false
+					});
+				} else if (!factorsKnown) {
+					recoveryRevocation += 1;
+					codes = null;
+					learn({ ...removed, passkeyCount: undefined, factorsUnknown: true, readLater: false });
+				} else if (!news?.factorsUnknown && (news?.totp !== false || news.passkeyCount !== 0)) {
+					// A positive snapshot can predate a removal that already cleared the codes.
+					learn({ ...removed, totp, passkeyCount, readLater: true });
+				}
 				return;
 			}
-			const id = sent.get('id');
 			learn({ readLater: true });
-			if (action === 'removePasskey')
-				learn({ passkeys: passkeys.filter((key) => key.id !== id), passkeyCount: undefined });
-			else if (action === 'renamePasskey') {
+			if (action === 'renamePasskey') {
 				const name = String(sent.get('name')).trim();
 				learn({ passkeys: passkeys.map((key) => (key.id === id ? { ...key, name } : key)) });
 			} else if (action === 'totpConfirm') learn({ totp: true });
-			else if (action === 'totpDisable') learn({ totp: false, passkeyCount: undefined });
 			else if (action === 'revoke') learn({ sessions: sessions.filter((row) => row.id !== id) });
 			else if (action === 'revokeOthers')
 				learn({ sessions: sessions.filter((row) => row.current) });
 			else if (action === 'password' && answer?.csrf) {
 				const row = { ...sessions.find((session) => session.current)!, id: String(answer.session) };
 				learn({ csrf: String(answer.csrf), sessions: [row] });
-			}
-			if (factorsKnown) {
-				learn({ totp, passkeyCount });
-				return;
-			}
-			// Keep the local fallback if the post-removal read failed.
-			const removed = removesFactor(action);
-			if ((codes || (removed && waiting)) && !totpEnabled && !hasPasskeys) {
-				if (removed) recoveryRevocation += 1;
-				codes = null;
-				learn({ codesLeft: 0, readLater: false });
 			}
 		}
 	});
@@ -219,7 +228,7 @@
 	onregistered={recordPasskey}
 />
 <Recovery
-	enabled={totpEnabled || hasPasskeys}
+	enabled={!news?.factorsUnknown && (totpEnabled || hasPasskeys)}
 	count={recoveryCodesLeft}
 	codes={codesOf('recovery')}
 	{csrf}

@@ -1002,6 +1002,96 @@ test('a delayed Create new codes answer cannot reveal codes revoked by the last 
 	await expect(createCodes).toHaveCount(0);
 });
 
+async function holdAccountAnswer(page: Page, posts: string) {
+	const ready = Promise.withResolvers<number>();
+	const release = Promise.withResolvers<void>();
+	await page.route(posts, async (route) => {
+		const response = await route.fetch({ maxRedirects: 0 });
+		ready.resolve(response.status());
+		await release.promise;
+		await route.fulfill({ response });
+	});
+	return { status: ready.promise, release: release.resolve };
+}
+
+test('removing a passkey without a factor snapshot clears codes and discards a pending reveal', async ({
+	page
+}) => {
+	const { codes, passkeys } = await firstPasskeyCodes(page, ['Removed elsewhere', 'Last']);
+	const other = await page.context().newPage();
+	await other.goto('/account');
+	await other.getByRole('link', { name: 'Remove Removed elsewhere' }).click();
+	await other.getByRole('button', { name: 'Remove passkey' }).click();
+	await expect(other.getByRole('cell', { name: 'Removed elsewhere' })).toHaveCount(0);
+
+	const recovery = page.getByRole('region', { name: 'Recovery codes' });
+	const createCodes = recovery.getByRole('button', { name: 'Create new codes' });
+	// Track the pending callback even if the form is removed from the page.
+	const button = await createCodes.elementHandle();
+	const pending = await holdAccountAnswer(page, '**/account?/recovery');
+	try {
+		await createCodes.click();
+		expect(await pending.status).toBe(200);
+
+		// The delete succeeded, but the Account action could not return a factor snapshot.
+		await page.route('**/account?/removePasskey*', async (route) => {
+			const response = await route.fetch({ maxRedirects: 0 });
+			expect((await response.json()).type).toBe('success');
+			await route.fulfill({
+				response,
+				json: { type: 'redirect', status: 303, location: '/account#passkeys' }
+			});
+		});
+		await page.getByRole('link', { name: 'Remove Last' }).click();
+		await page.getByRole('button', { name: 'Remove passkey' }).click();
+		await expect(passkeys.getByRole('cell', { name: 'Last', exact: true })).toHaveCount(0);
+		await expect(codes).toHaveCount(0);
+		await expect(createCodes).toHaveCount(0);
+	} finally {
+		pending.release();
+	}
+	await page.waitForFunction((node) => !node.hasAttribute('aria-disabled'), button);
+	await expect(passkeys.getByText('No passkeys yet.')).toBeVisible();
+	await expect(codes).toHaveCount(0);
+});
+
+test('a late factor snapshot cannot re-enable recovery after the last passkey removal', async ({
+	page
+}) => {
+	const { codes } = await firstPasskeyCodes(page, ['Last authenticator']);
+	const twoStep = page.getByRole('region', { name: 'Two-step verification' });
+	await twoStep.getByRole('button', { name: 'Set up' }).click();
+	await page.locator('#totp-code').fill('123456');
+	await twoStep.getByRole('button', { name: 'Confirm setup' }).click();
+	const turnOff = twoStep.getByRole('link', { name: 'Turn off', exact: true });
+	await expect(turnOff).toBeVisible();
+
+	const recovery = page.getByRole('region', { name: 'Recovery codes' });
+	const createCodes = recovery.getByRole('button', { name: 'Create new codes' });
+	const pending = await holdAccountAnswer(page, '**/account?/recovery');
+	const older = await holdAccountAnswer(page, '**/account?/totpDisable*');
+	try {
+		await createCodes.click();
+		expect(await pending.status).toBe(200);
+		await turnOff.click();
+		const confirm = twoStep.getByRole('button', { name: 'Turn off', exact: true });
+		const button = await confirm.elementHandle();
+		await confirm.click();
+		expect(await older.status).toBe(200);
+
+		await removeOnlyPasskey(page, 'Last authenticator');
+		await expect(createCodes).toHaveCount(0);
+
+		older.release();
+		await page.waitForFunction((node) => !node.hasAttribute('aria-disabled'), button);
+		await expect(createCodes).toHaveCount(0);
+		await expect(codes).toHaveCount(0);
+	} finally {
+		older.release();
+		pending.release();
+	}
+});
+
 test('a lost answer to removing one of two passkeys takes the recovery codes away', async ({
 	page
 }) => {
@@ -1182,8 +1272,12 @@ test('Account forms still work after closing an open question with the sidebar l
 	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
 	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
 
-	const account = page.getByRole('link', { name: 'Account', exact: true });
-	await account.click();
+	const menu = page.getByRole('button', { name: 'Menu' });
+	async function openAccount() {
+		if (await menu.isVisible()) await menu.click();
+		await page.getByRole('link', { name: 'Account', exact: true }).click();
+	}
+	await openAccount();
 	const twoStep = page.getByRole('region', { name: 'Two-step verification' });
 	await twoStep.getByRole('link', { name: 'Turn off', exact: true }).click();
 	const question = twoStep.getByText('Turn off the authenticator app?', { exact: false });
@@ -1198,7 +1292,7 @@ test('Account forms still work after closing an open question with the sidebar l
 	await expect(codes).toBeVisible();
 	await expect(question).toBeVisible();
 
-	await account.click();
+	await openAccount();
 	await expect(page).toHaveURL('/account');
 	await expect(question).toHaveCount(0);
 	await expect(codes).toHaveCount(0);
