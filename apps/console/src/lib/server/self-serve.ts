@@ -85,52 +85,89 @@ export async function firstBucketName(workspace: string): Promise<string> {
 }
 
 const bucketMaxAge = 30 * 60;
-const bucketRevision = /^(\d{16})_(?:1_\d{12}_|0_\d{12}_([a-z0-9-]{3,63}))$/;
+const bucketRevision = /^(\d{16})_([01])_(?:([a-f0-9]{32})_)?(\d{12})_([a-z0-9-]{3,63})?$/;
+let bucketWorker: string | undefined;
 let bucketSequence = 0;
 
 export function bucketSubmission() {
-	return { time: Date.now(), sequence: ++bucketSequence };
+	return {
+		time: Date.now(),
+		worker: (bucketWorker ??= crypto.randomUUID().replaceAll('-', '')),
+		sequence: ++bucketSequence
+	};
+}
+
+type BucketRevision = {
+	name: string;
+	time: number;
+	worker?: string;
+	sequence: number;
+	choice: string;
+};
+
+function compareBucketRevisions(a: BucketRevision, b: BucketRevision) {
+	// At equal timestamps, a completion wins. Counters only order replies from the same Worker.
+	return (
+		a.time - b.time ||
+		Number(!a.choice) - Number(!b.choice) ||
+		(a.worker && a.worker === b.worker ? a.sequence - b.sequence : 0)
+	);
 }
 
 export async function bucketRecovery(cookies: Cookies, workspace: string) {
 	const prefix = `__Host-kofra_bucket_${await workspaceHash(workspace)}_`;
 	const now = Date.now();
 	const entries = cookies.getAll().filter(({ name }) => name.startsWith(prefix));
-	let latest = '';
-	let bucket: string | null = null;
+	let latest: BucketRevision[] = [];
 	for (const { name, value } of entries) {
-		const revision = name.slice(prefix.length);
-		const match = bucketRevision.exec(revision);
-		if (!match || revision <= latest) continue;
-		const [, timestamp, choice = ''] = match;
+		const match = bucketRevision.exec(name.slice(prefix.length));
+		if (!match) continue;
+		const [, timestamp, kind, worker, sequence, choice = ''] = match;
 		const time = Number(timestamp);
 		const age = now - time;
 		if (age < 0 || age >= bucketMaxAge * 1000 || value !== `${time}:${choice}`) continue;
-		if (choice !== '' && !BUCKET_NAME.test(choice)) continue;
-		latest = revision;
-		bucket = choice || null;
+		if (kind === '0' ? !BUCKET_NAME.test(choice) : choice !== '') continue;
+		const revision = { name, time, worker, sequence: Number(sequence), choice };
+		if (latest.some((current) => compareBucketRevisions(revision, current) < 0)) continue;
+		latest = latest.filter((current) => compareBucketRevisions(revision, current) === 0);
+		latest.push(revision);
 	}
 
-	const discard = (keep?: string) => {
+	const discard = (keep: BucketRevision[]) => {
+		const names = new Set(keep.map(({ name }) => name));
 		for (const { name } of entries) {
-			if (name !== keep) cookies.delete(name, { path: '/', secure: true });
+			if (!names.has(name)) cookies.delete(name, { path: '/', secure: true });
 		}
 	};
-	const record = ({ time, sequence }: ReturnType<typeof bucketSubmission>, choice: string) => {
-		// Workers can share a timestamp. At that resolution, a completion takes precedence.
-		// The sequence orders choices within a Worker, and distinct choices get distinct names.
-		const revision = `${String(time).padStart(16, '0')}_${choice ? '0' : '1'}_${String(sequence).padStart(12, '0')}_${choice}`;
-		if (revision <= latest) return;
-		discard();
-		cookies.set(`${prefix}${revision}`, `${time}:${choice}`, {
+	const record = (
+		{ time, worker, sequence }: ReturnType<typeof bucketSubmission>,
+		choice: string
+	) => {
+		const name = `${prefix}${String(time).padStart(16, '0')}_${choice ? '0' : '1'}_${worker}_${String(sequence).padStart(12, '0')}_${choice}`;
+		const revision = { name, time, worker, sequence, choice };
+		if (
+			latest.some(
+				(current) => current.name === name || compareBucketRevisions(revision, current) < 0
+			)
+		)
+			return;
+		discard(latest.filter((current) => compareBucketRevisions(revision, current) === 0));
+		cookies.set(name, `${time}:${choice}`, {
 			...planCookie,
 			maxAge: bucketMaxAge
 		});
 	};
+	const recoveredChoice = latest[0]?.choice;
+	const recoveredBucket =
+		recoveredChoice && latest.every((revision) => revision.choice === recoveredChoice)
+			? recoveredChoice
+			: null;
 	return {
-		bucket,
+		bucket: recoveredBucket,
+		time: recoveredBucket ? latest[0]!.time : null,
 		prune() {
-			discard(`${prefix}${latest}`);
+			// Keep conflicting replies together so another load reaches the same result.
+			discard(latest);
 		},
 		save(submitted: ReturnType<typeof bucketSubmission>, choice: string) {
 			if (BUCKET_NAME.test(choice)) record(submitted, choice);

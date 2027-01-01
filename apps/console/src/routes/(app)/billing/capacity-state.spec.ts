@@ -41,6 +41,7 @@ type Visit = {
 	cookies?: ReturnType<typeof cookieJar>;
 	workspace?: string;
 	started?: string;
+	startedAt?: string;
 	stored?: boolean;
 	member?: string;
 };
@@ -96,7 +97,7 @@ async function startPage(
 		const key = {
 			id: 'key_1',
 			name: 'First upload',
-			created_at: '2026-12-01T10:00:00Z',
+			created_at: visit.startedAt ?? '2026-12-01T10:00:00Z',
 			grants: [{ bucket: visit.started, access: 'read_write' }]
 		};
 		Object.assign(event.locals.api.keys, {
@@ -350,9 +351,16 @@ test.each([
 	expect(await startPage(paid, '', null, { cookies })).toContain(`value="${bucket}"`);
 });
 
-test('resumes the created key when its successful provision response is lost', async () => {
+test('resumes the created key when its successful provision response is lost', async ({ onTestFinished }) => {
+	const now = Date.UTC(2026, 11, 5, 12);
+	vi.useFakeTimers({ now, toFake: ['Date'] });
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
 	const cookies = cookieJar();
 	await blockedProvision(true, false, 'stale-choice', { cookies });
+	vi.advanceTimersByTime(1000);
+	const createdAt = new Date(now + 1000).toISOString();
 	const success = cookies.request();
 	const event = eventFor('/start', paid, success);
 	Object.assign(event.locals.api, { buckets: { create: async () => ({}) } });
@@ -363,7 +371,11 @@ test('resumes the created key when its successful provision response is lost', a
 	expect(await postBucket(event, 'created-bucket')).toMatchObject({
 		created: { bucket: 'created-bucket' }
 	});
-	const page = await startPage(paid, '', null, { cookies, started: 'created-bucket' });
+	const page = await startPage(paid, '', null, {
+		cookies,
+		started: 'created-bucket',
+		startedAt: createdAt
+	});
 	expect(page).toContain('value="created-bucket"');
 	expect(page).toContain('You started with <strong>created-bucket</strong>');
 });
@@ -441,8 +453,12 @@ test('orders submissions before a delayed session lookup', async ({ onTestFinish
 test.each([
 	{ bucket: 'gamma-pick', status: 409 },
 	{ bucket: 'delta-pick', status: 503 }
-])('recovers $bucket after a $status and a separate Billing visit', async ({ bucket, status }) => {
-	const visit = { cookies: cookieJar() };
+])('recovers $bucket after a $status and a separate Billing visit', async ({ bucket, status }, { onTestFinished }) => {
+	vi.useFakeTimers({ now: Date.UTC(2026, 11, 5, 12), toFake: ['Date'] });
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
+	const visit = { cookies: cookieJar(), started: 'older-key-bucket' };
 	await blockedProvision(true, false, 'alpha-pick', visit);
 	expect(await startPage(paid, '', null, visit)).toContain('value="alpha-pick"');
 	const pending = { ...cardRemoved, card_missing: false };

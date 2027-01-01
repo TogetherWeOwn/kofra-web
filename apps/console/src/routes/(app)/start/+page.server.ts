@@ -83,22 +83,26 @@ export const load: PageServerLoad = async ({
 						: live.plan
 							? ('billing' as const)
 							: ('waiting' as const);
-	const [firstStored, started] =
+	const [firstStored, startedKey] =
 		stage === 'paid'
 			? await Promise.all([
 					firstPutStored(locals.apiFetch!).catch(() => null),
-					newestFirstKey(locals).then(
-						(k) => k?.bucket ?? null,
-						() => null
-					)
+					newestFirstKey(locals).catch(() => null)
 				])
 			: [null, null];
+	const started = startedKey?.bucket ?? null;
 	const typed = url.searchParams.get('bucket');
 	const kept = typed && BUCKET_NAME.test(typed) ? typed : null;
 	const recovery =
 		stage === 'paid' && !firstStored ? await bucketRecovery(cookies, locals.member.id) : null;
 	if (request.method === 'GET') recovery?.prune();
-	const bucket = kept ?? started ?? recovery?.bucket ?? (await firstBucketName(locals.member.id));
+	const recovered =
+		recovery?.bucket &&
+		(!startedKey ||
+			(Number.isFinite(startedKey.at) && recovery.time !== null && recovery.time > startedKey.at))
+			? recovery.bucket
+			: null;
+	const bucket = kept ?? recovered ?? started ?? (await firstBucketName(locals.member.id));
 	return {
 		stage,
 		...startWait(url, stage),
