@@ -15,6 +15,7 @@ import type { ConsoleConfig } from './config.js';
 import { demoCookieName, demoSetCookie, openDemo } from './demo.js';
 import { demoFiles, liveFiles } from './files.js';
 import { applyHeaders } from './headers.js';
+import { bucketSubmission } from './self-serve.js';
 import { sdkErrorResponse } from './support-reference.js';
 import { withTurnstile } from './turnstile-csp.js';
 import { DEMO_WORKSPACE, liveWorkspace } from './workspace.js';
@@ -134,6 +135,9 @@ export async function handleLive(
 		return finish(
 			new Response('Not found.', { status: 404, headers: { 'content-type': 'text/plain' } })
 		);
+	// Capture submission order before the session lookup can delay this request.
+	if (path === '/start' && event.request.method === 'POST' && url.searchParams.has('/provision'))
+		locals.bucketSubmission = bucketSubmission();
 
 	{
 		if (path === '/__fake/last-token') {
