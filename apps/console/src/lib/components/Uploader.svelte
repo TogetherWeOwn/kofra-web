@@ -24,6 +24,7 @@
 	} = $props();
 
 	interface Item {
+		href: string;
 		id: number;
 		key: string;
 		size: number;
@@ -67,7 +68,14 @@
 		for (const { file, path } of files) {
 			const id = next++;
 			const key = uploadKey(prefix, path);
-			items.push({ id, key, size: file.size, sent: 0, state: 'waiting' });
+			items.push({
+				id,
+				key,
+				href: fileHref(bucket, key),
+				size: file.size,
+				sent: 0,
+				state: 'waiting'
+			});
 			transfers.set(id, upload(bucket, key, file, page.data.csrf as string | undefined));
 			queue.push(id);
 		}
@@ -235,7 +243,7 @@
 							{#if it.unsure}
 								Keep your original file, and check what is stored under this name.
 								{#if canOpen}
-									<a href={fileHref(bucket, it.key)} target="_blank">Open the file in a new tab</a>
+									<a href={it.href} target="_blank">Open the file in a new tab</a>
 								{/if}
 							{/if}
 							{#if !it.final}

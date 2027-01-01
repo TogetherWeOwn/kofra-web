@@ -975,6 +975,10 @@ it('names what a copy would lose, and refuses one that would change the content'
 		'cache-control',
 		'x-amz-meta-owner'
 	]);
+	world.put('one/custom.txt', 'c', {
+		headers: { 'cache-control': 'no-transform', 'x-amz-meta-note': 'no-transform' }
+	});
+	expect((await files.details('one', 'custom.txt')).unkept).toEqual(['x-amz-meta-note']);
 	world.put('one/plain.txt', 'p', { headers: { 'cache-control': 'no-transform' } });
 	expect((await files.details('one', 'plain.txt')).unkept).toEqual([]);
 	world.put('one/z.txt', 'z', { headers: { 'content-encoding': 'br' } });
