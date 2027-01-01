@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import type { Cookies } from '@sveltejs/kit';
+import { describe, expect, it, vi } from 'vitest';
 import {
 	BUCKET_NAME,
 	chosenPlan,
@@ -119,3 +120,113 @@ describe('defaults', () => {
 		expect(await firstBucketName('ws_other')).not.toBe(name);
 	});
 });
+
+const bucketJar = (values = new Map<string, string>()) =>
+	({
+		getAll: () => Array.from(values, ([name, value]) => ({ name, value })),
+		set: (name: string, value: string) => values.set(name, value),
+		delete: (name: string) => values.delete(name)
+	}) as unknown as Cookies;
+
+function deliverBucketReplies(...responses: Cookies[]) {
+	const cookies = bucketJar();
+	for (const response of responses)
+		for (const { name, value } of response.getAll()) cookies.set(name, value, { path: '/' });
+	return cookies;
+}
+
+describe.each(['older', 'newer'] as const)('with the %s bucket response delivered last', (last) => {
+	it.for([
+		{
+			scenario: 'different Workers with counters (1,1)',
+			firstSequence: 1,
+			elapsed: 0,
+			expected: null
+		},
+		{
+			scenario: 'different Workers with counters (9,1)',
+			firstSequence: 9,
+			elapsed: 0,
+			expected: null
+		},
+		{
+			scenario: 'different Workers one millisecond apart',
+			firstSequence: 9,
+			elapsed: 1,
+			expected: 'alpha-new'
+		},
+		{
+			scenario: 'the same Worker with counters (1,2)',
+			firstSequence: 1,
+			elapsed: 0,
+			sameWorker: true,
+			expected: 'alpha-new'
+		}
+	])(
+		'recovers $expected for $scenario',
+		async ({ firstSequence, elapsed, sameWorker, expected }, { onTestFinished }) => {
+			const now = Date.UTC(2026, 11, 5, 12);
+			vi.useFakeTimers({ now, toFake: ['Date'] });
+			vi.spyOn(crypto, 'randomUUID')
+				.mockReturnValueOnce('ffffffff-ffff-4fff-bfff-ffffffffffff')
+				.mockReturnValueOnce('00000000-0000-4000-8000-000000000000');
+			onTestFinished(() => {
+				vi.useRealTimers();
+				vi.restoreAllMocks();
+			});
+			vi.resetModules();
+			const first = await import('./self-serve.js');
+			for (let i = 1; i < firstSequence; i++) first.bucketSubmission();
+			const older = first.bucketSubmission();
+			if (!sameWorker) vi.resetModules();
+			const second = await import('./self-serve.js');
+			vi.setSystemTime(now + elapsed);
+			const newer = second.bucketSubmission();
+			const olderCookies = bucketJar();
+			const newerCookies = bucketJar();
+			(await first.bucketRecovery(olderCookies, 'ws_1')).save(older, 'zebra-old');
+			(await second.bucketRecovery(newerCookies, 'ws_1')).save(newer, 'alpha-new');
+			const cookies =
+				last === 'older'
+					? deliverBucketReplies(newerCookies, olderCookies)
+					: deliverBucketReplies(olderCookies, newerCookies);
+			const recovered = await second.bucketRecovery(cookies, 'ws_1');
+			expect(recovered.bucket).toBe(expected);
+			recovered.prune();
+			expect((await second.bucketRecovery(cookies, 'ws_1')).bucket).toBe(expected);
+		}
+	);
+});
+
+it.for(['blocked', 'successful'] as const)(
+	'prefers same-millisecond success across Workers with the %s response delivered last',
+	async (last, { onTestFinished }) => {
+		const fixedNow = Date.UTC(2026, 11, 5, 12);
+		vi.spyOn(Date, 'now').mockReturnValue(fixedNow);
+		// In the original ordering, these two Worker IDs put the earlier request first on reload.
+		vi.spyOn(crypto, 'randomUUID')
+			.mockReturnValueOnce('ffffffff-ffff-4fff-bfff-ffffffffffff')
+			.mockReturnValueOnce('00000000-0000-4000-8000-000000000000');
+		onTestFinished(() => {
+			vi.restoreAllMocks();
+		});
+		vi.resetModules();
+		const first = await import('./self-serve.js');
+		const blocked = first.bucketSubmission();
+		vi.resetModules();
+		const second = await import('./self-serve.js');
+		const successful = second.bucketSubmission();
+		const blockedCookies = bucketJar();
+		const successfulCookies = bucketJar();
+		(await first.bucketRecovery(blockedCookies, 'ws_1')).save(blocked, 'blocked-choice');
+		(await second.bucketRecovery(successfulCookies, 'ws_1')).complete(successful);
+		const cookies =
+			last === 'blocked'
+				? deliverBucketReplies(successfulCookies, blockedCookies)
+				: deliverBucketReplies(blockedCookies, successfulCookies);
+		const recovered = await second.bucketRecovery(cookies, 'ws_1');
+		expect(recovered.bucket).toBeNull();
+		recovered.prune();
+		expect(cookies.getAll().map(({ value }) => value)).toEqual([`${fixedNow}:`]);
+	}
+);

@@ -64,7 +64,7 @@ function event(
 		set,
 		event: {
 			request: new Request('https://console.example.test/start', { method: 'POST', body: form }),
-			cookies: { get: () => undefined, set, delete: vi.fn() },
+			cookies: { getAll: () => [], get: () => undefined, set, delete: vi.fn() },
 			locals: {
 				mode: 'live',
 				selfServe: { on: true, turnstileSiteKey: null, webdavEndpoint: null },
@@ -115,28 +115,69 @@ type Result = {
 };
 
 describe('/start provision', () => {
-	it('creates nothing before the payment is confirmed', async () => {
-		const { create, event: e } = event({ bucket: 'files-ab12cd' });
-		const locals = e.locals as unknown as {
-			apiFetch: () => Promise<Response>;
-			api: { buckets: { create: () => unknown } };
-		};
-		locals.apiFetch = async () => Response.json({ capacity_status: 'pending' });
-		expect(((await provision(e)) as Result).status).toBe(409);
-		expect(locals.api.buckets.create).not.toHaveBeenCalled();
+	it.each([
+		{
+			label: 'payment pending',
+			billing: () => Response.json({ status: 'checkout_pending', capacity_status: 'paused' }),
+			status: 409,
+			message: 'Your payment is not confirmed yet.'
+		},
+		{
+			label: 'card removed',
+			billing: () =>
+				Response.json({
+					status: 'checkout_pending',
+					capacity_status: 'paused',
+					card_missing: true
+				}),
+			status: 409,
+			message: 'Paid storage is paused because your subscription has no card.'
+		},
+		{
+			label: 'Billing unavailable',
+			billing: () => new Response(null, { status: 503 }),
+			status: 503,
+			message: 'Billing is temporarily unavailable.'
+		}
+	])('creates nothing with $label and explains why', async ({ billing, status, message }) => {
+		const bucket = 'files-ab12cd';
+		const { create, event: e } = event({ bucket });
+		e.locals.apiFetch = vi.fn(async () => billing());
+		expect(await provision(e)).toMatchObject({ status, data: { bucket, problem: { message } } });
+		expect(e.locals.apiFetch).toHaveBeenCalledExactlyOnceWith('/billing/v1/state', undefined);
+		expect(e.locals.api!.buckets.create).not.toHaveBeenCalled();
 		expect(create).not.toHaveBeenCalled();
 	});
 
-	it('creates the key with a stable idempotency key, shows the secret once and keeps no cookie', async () => {
+	it('creates the key with a stable idempotency key and stores only the completion marker', async () => {
 		const { create, revoke, set, event: e } = event({ bucket: 'files-ab12cd' });
 		const result = (await provision(e)) as Result;
 		expect(create).toHaveBeenCalledExactlyOnceWith(body, {
 			idempotencyKey: 'first-upload:ws_1:files-ab12cd'
 		});
 		expect(revoke).not.toHaveBeenCalled();
-		expect(set).not.toHaveBeenCalled();
+		expect(set).toHaveBeenCalledExactlyOnceWith(
+			expect.stringMatching(/^__Host-kofra_bucket_/),
+			`${T0}:`,
+			{ httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 1800 }
+		);
 		expect(result.created).toMatchObject({ secret: 'EXAMPLEsecret', bucket: 'files-ab12cd' });
 	});
+
+	it.each(['buckets', 'keys'] as const)(
+		'saves the first bucket choice when %s.create fails',
+		async (resource) => {
+			const bucket = 'team-photos';
+			const { set, event: e } = event({ bucket });
+			vi.mocked(e.locals.api[resource].create).mockRejectedValueOnce(problem(409, 'conflict'));
+			expect(await provision(e)).toMatchObject({ status: 409, data: { bucket } });
+			expect(set).toHaveBeenCalledExactlyOnceWith(
+				expect.stringMatching(/^__Host-kofra_bucket_/),
+				`${T0}:${bucket}`,
+				expect.objectContaining({ maxAge: 1800 })
+			);
+		}
+	);
 
 	it('lowercases a capitalized bucket name instead of refusing it', async () => {
 		const { create, event: e } = event({ bucket: ' Files-AB12cd ' });

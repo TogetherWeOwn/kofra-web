@@ -1,6 +1,8 @@
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
 	import { CircleAlert } from '#lib/icons.js';
+	import { enhance } from '$app/forms';
+	import { beforeNavigate, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Csrf from '#lib/components/account/Csrf.svelte';
 	import CheckoutForm from '#lib/components/CheckoutForm.svelte';
@@ -9,8 +11,38 @@
 	import FirstUpload from '#lib/components/FirstUpload.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import ProblemNotice from '#lib/components/ProblemNotice.svelte';
+	import { enhanceOnce, showSecret } from '#lib/forms.js';
 
 	let { data, form } = $props();
+	let editedBucket = $state<string>();
+	let provisionVersion = 0;
+	beforeNavigate(() => {
+		provisionVersion++;
+	});
+
+	const provision = enhanceOnce(({ formElement }) => {
+		const version = ++provisionVersion;
+		const submittedEdit = editedBucket;
+		return async ({ result, update }) => {
+			if (provisionVersion !== version || !formElement.isConnected) return;
+			if (result.type === 'success') {
+				await showSecret(async (options) => {
+					if (provisionVersion === version) await update(options);
+				});
+				return;
+			}
+			if (result.type === 'failure') {
+				// Render the failure with the current billing state, as a native POST does.
+				await refreshAll();
+				if (provisionVersion !== version) return;
+				if (editedBucket === submittedEdit) editedBucket = undefined;
+			}
+			await update({ reset: false, navigate: false });
+		};
+	});
+
+	// The load after a failed POST may already see a different billing state.
+	const provisionBlocked = $derived(form?.provisionBlocked === true);
 	const created = $derived(form && 'created' in form ? form.created : null);
 	const replay = $derived(form && 'replay' in form ? form.replay : null);
 	const upload = $derived(
@@ -47,7 +79,20 @@
 	</div>
 </div>
 
-{#if form?.problem}<ProblemNotice problem={form.problem} />{/if}
+{#if provisionBlocked}
+	{#if !data.hold}
+		<ProblemNotice
+			problem={{
+				message:
+					data.stage === 'paid' && !data.firstStored
+						? 'The bucket and key were not created. Try again.'
+						: 'The bucket and key were not created.'
+			}}
+		/>
+	{/if}
+{:else if form?.problem}
+	<ProblemNotice problem={form.problem} />
+{/if}
 {#if data.checkoutReturn && !created && !replay}
 	<CheckoutReturn status={data.checkoutReturn} route="/(app)/start" />
 {/if}
@@ -93,10 +138,14 @@
 	</Notice>
 {:else if data.stage === 'billing'}
 	{#if data.hold}
-		<Notice tone="info" title={data.hold.title}>
+		<Notice
+			tone={provisionBlocked ? 'danger' : 'info'}
+			title={data.hold.title}
+			live={provisionBlocked}
+		>
 			<p>{data.hold.message}</p>
 			{#if data.hold.portal}
-				<form method="POST" action="{resolve('/(app)/billing')}?/portal">
+				<form method="POST" action="{resolve('/(app)/billing')}?/portal" class="portal-form">
 					<Csrf />
 					<button class="btn-plain" type="submit">{data.hold.action}</button>
 				</form>
@@ -126,13 +175,13 @@
 			<p><a href={resolve('/(app)/buckets')}>Open your buckets</a></p>
 		</Notice>
 	{:else}
+		{@const bucket = editedBucket ?? (form && 'bucket' in form ? form.bucket : data.bucket)}
 		<section class="card pad" aria-labelledby="bucket-h">
 			<h2 id="bucket-h">2. Create your first bucket and key</h2>
-			{#if data.resumed}<p>
-					You started with <strong>{data.bucket}</strong>. Continue to see its key and upload
-					commands.
+			{#if data.resumed && bucket === data.bucket}<p>
+					You started with <strong>{bucket}</strong>. Continue to see its key and upload commands.
 				</p>{/if}
-			<form method="POST" action="?/provision" aria-labelledby="bucket-h">
+			<form method="POST" action="?/provision" aria-labelledby="bucket-h" use:enhance={provision}>
 				<Csrf />
 				<div class="field">
 					<label for="bucket">Bucket name</label>
@@ -145,7 +194,7 @@
 						autocomplete="off"
 						autocapitalize="none"
 						spellcheck="false"
-						defaultValue={form && 'bucket' in form ? form.bucket : data.bucket}
+						bind:value={() => bucket, (value) => (editedBucket = value)}
 						aria-describedby="bucket-help{invalid === 'bucket' ? ' bucket-err' : ''}"
 						aria-invalid={invalid === 'bucket' ? 'true' : undefined}
 					/>
@@ -160,3 +209,9 @@
 		</section>
 	{/if}
 {/if}
+
+<style>
+	.portal-form {
+		margin-top: var(--space-2);
+	}
+</style>

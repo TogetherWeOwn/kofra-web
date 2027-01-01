@@ -34,6 +34,8 @@ function parseMetaRefresh(head: string, currentUrl: URL) {
 	return { content, delay, nextUrl };
 }
 
+const emptyCookies = () => ({ getAll: () => [], get: () => undefined, set: vi.fn() });
+
 const T0 = Date.UTC(2026, 11, 5, 12);
 beforeEach(() => {
 	vi.useFakeTimers({ now: T0, toFake: ['Date'] });
@@ -68,7 +70,7 @@ function paidLoad(search: string, stepAt: string, keys: unknown[] | Error = []) 
 	});
 	const result = load({
 		url: new URL(`https://console.example.test/start${search}`),
-		cookies: { get: () => undefined },
+		cookies: emptyCookies(),
 		request: new Request('https://console.example.test/start'),
 		platform: undefined,
 		depends: vi.fn(),
@@ -185,7 +187,7 @@ describe('waiting stages', () => {
 	const start = (search: string, state: string, billing: object) =>
 		load({
 			url: new URL(`https://console.example.test/start${search}`),
-			cookies: { get: () => undefined },
+			cookies: emptyCookies(),
 			request: new Request('https://console.example.test/start'),
 			platform: undefined,
 			depends: vi.fn(),
@@ -342,7 +344,7 @@ describe('waiting stages', () => {
 			);
 			const data = (await load({
 				url: currentUrl,
-				cookies: { get: () => undefined },
+				cookies: emptyCookies(),
 				request: new Request(currentUrl),
 				platform: undefined,
 				depends: vi.fn(),

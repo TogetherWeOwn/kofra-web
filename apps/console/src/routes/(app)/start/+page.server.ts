@@ -15,6 +15,8 @@ import {
 } from '#lib/server/checkout.js';
 import {
 	BUCKET_NAME,
+	bucketRecovery,
+	bucketSubmission,
 	chosenPlan,
 	planId,
 	firstUploadKey,
@@ -81,19 +83,26 @@ export const load: PageServerLoad = async ({
 						: live.plan
 							? ('billing' as const)
 							: ('waiting' as const);
-	const [firstStored, started] =
+	const [firstStored, startedKey] =
 		stage === 'paid'
 			? await Promise.all([
 					firstPutStored(locals.apiFetch!).catch(() => null),
-					newestFirstKey(locals).then(
-						(k) => k?.bucket ?? null,
-						() => null
-					)
+					newestFirstKey(locals).catch(() => null)
 				])
 			: [null, null];
+	const started = startedKey?.bucket ?? null;
 	const typed = url.searchParams.get('bucket');
 	const kept = typed && BUCKET_NAME.test(typed) ? typed : null;
-	const bucket = kept ?? started ?? (await firstBucketName(locals.member.id));
+	const recovery =
+		stage === 'paid' && !firstStored ? await bucketRecovery(cookies, locals.member.id) : null;
+	if (request.method === 'GET') recovery?.prune();
+	const recovered =
+		recovery?.bucket &&
+		(!startedKey ||
+			(Number.isFinite(startedKey.at) && recovery.time !== null && recovery.time > startedKey.at))
+			? recovery.bucket
+			: null;
+	const bucket = kept ?? recovered ?? started ?? (await firstBucketName(locals.member.id));
 	return {
 		stage,
 		...startWait(url, stage),
@@ -131,8 +140,9 @@ export const actions: Actions = {
 		if (plan) setPlan(cookies, plan);
 		return liveAction(locals, 'checkout', selection, cookies);
 	},
-	provision: async ({ locals, request }) => {
+	provision: async ({ locals, request, cookies }) => {
 		open(locals);
+		const submitted = locals.bucketSubmission ?? bucketSubmission();
 		const form = await request.formData();
 		// Bucket names are lowercase only, and phone keyboards capitalize the first letter.
 		const bucket = String(form.get('bucket') ?? '')
@@ -141,38 +151,44 @@ export const actions: Actions = {
 		if (!BUCKET_NAME.test(bucket)) return fail(400, { bucket, invalid: 'bucket' as const });
 		requireFreshStep(locals, confirmThenBack(bucket));
 		billingFor(locals);
-		const paid = await getBilling(locals.apiFetch!).then(
-			(b) => b.capacity_status === 'paid',
-			() => null
-		);
-		if (paid !== true)
-			return fail(paid === false ? 409 : 503, {
-				bucket,
+		const recovery = await bucketRecovery(cookies, locals.member!.id);
+		const billing = await getBilling(locals.apiFetch!).catch(() => null);
+		if (billing?.capacity_status !== 'paid') {
+			const blocked = { bucket, provisionBlocked: true };
+			recovery.save(submitted, bucket);
+			if (billing?.card_missing)
+				return fail(409, { ...blocked, problem: { message: planHold(billing).message } });
+			return fail(billing ? 409 : 503, {
+				...blocked,
 				problem: {
-					message:
-						paid === false
-							? 'Your payment is not confirmed yet.'
-							: 'Billing is temporarily unavailable.',
+					message: billing
+						? 'Your payment is not confirmed yet.'
+						: 'Billing is temporarily unavailable.',
 					hint: 'Reload this page in a moment.'
 				}
 			});
+		}
+		const failed = (err: unknown) => {
+			recovery.save(submitted, bucket);
+			return actionFailed(err, { bucket });
+		};
 		try {
 			await locals.api.buckets.create({ body: { name: bucket } });
 		} catch (err) {
-			if (!(err instanceof KofraError && err.code === 'bucket_already_exists'))
-				return actionFailed(err, { bucket });
+			if (!(err instanceof KofraError && err.code === 'bucket_already_exists')) return failed(err);
 			try {
 				await locals.api.buckets.get({ bucket });
 			} catch {
-				return actionFailed(err, { bucket });
+				return failed(err);
 			}
 		}
 		let result;
 		try {
 			result = await firstKey(locals, bucket, firstUploadKey(locals.member!.id, bucket));
 		} catch (err) {
-			return actionFailed(err, { bucket });
+			return failed(err);
 		}
+		recovery.complete(submitted);
 		if (!result.replay) return result;
 		const live = await newestFirstKey(locals, bucket).catch(() => null);
 		return live ? { replay: { id: live.id, bucket } } : result;
